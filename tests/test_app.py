@@ -679,3 +679,10 @@ def test_add_and_remove_things_in_the_compartment_list(client):
     assert db.connect().execute("SELECT COUNT(*) FROM item WHERE name='Zzinline' COLLATE NOCASE").fetchone()[0] == 1
     client.post(f"/i/{t['id']}/leave", data={"parent_id": str(f1), "back": str(box)})
     assert db.connect().execute("SELECT COUNT(*) FROM item WHERE name='Zzinline'").fetchone()[0] == 0   # its only place: gone
+
+
+def test_inventory_switch_marks_the_active_view(client):
+    by_thing = client.get("/inventory?by=thing").text
+    assert 'class="on" href="/inventory?by=thing"' in by_thing and 'class="" href="/inventory"' in by_thing
+    by_place = client.get("/inventory").text
+    assert 'class="on" href="/inventory"' in by_place and 'class="" href="/inventory?by=thing"' in by_place
