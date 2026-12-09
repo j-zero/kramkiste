@@ -118,7 +118,7 @@ def structure(text: str, language: str) -> Structure:
 MAX_PHOTOS = 6
 
 
-def recognize(images: list[tuple[bytes, str]], language: str, text: str = "") -> Recognition:
+def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", value_names: list[str] | None = None) -> Recognition:
     """Look at one or more photos of the same object, storage item, place or label."""
     system = (
         "You help catalogue a home inventory (electronic parts, hardware, tools, household "
@@ -147,6 +147,8 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "") ->
         "- values: measurable or readable properties as 'Name: value' strings (for example "
         "'Resistance: 10 kOhm', 'Length: 20 mm', 'Thread: M4'); only what is visible or printed, empty list if none\n\n"
         f"{OUTLINE_RULES}\n\n"
+        + (("Names for values that already exist in this inventory (use exactly such a name when a value fits it, "
+            "instead of inventing a synonym): " + "; ".join(value_names[:60]) + "\n\n") if value_names else "") +
         f"Write name, description, contents and search_terms in {language}. Say only what the photos "
         "support; if unsure what the object is, describe it plainly instead of guessing a part number."
     )

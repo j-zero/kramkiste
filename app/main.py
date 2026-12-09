@@ -64,7 +64,27 @@ class Ctx:
         self.locale = locale
         self.t = i18n.translator(locale)
 
+    def seed_templates(self) -> None:
+        """Two example value templates, once, in the user's language."""
+        if not self.user or db.setting(self.con, "templates_seeded"):
+            return
+        db.set_setting(self.con, "templates_seeded", "1")
+        if db.templates(self.con):
+            return
+        t = self.t
+        for name, pattern, lines in (
+            (t("Potentiometer"), "{p} {r} {c} {d} {m}".format(p=t("Potentiometer"), r="{" + t("Resistance") + "}", c="{" + t("Curve") + "}",
+                                                             d="{" + t("Diameter") + "}", m="{" + t("Mounting") + "}"),
+             [t("Resistance") + ": 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Curve") + ": A | B | C | W", t("Diameter") + ": 9 mm | 16 mm | 24 mm",
+              t("Shaft") + ": " + t("straight") + " | " + t("knurled"), t("Mounting") + ": " + t("PCB") + " | " + t("Solder lug"), t("Channels") + ": Mono | Stereo"]),
+            (t("Resistor"), "{p} {v} {m} {w}".format(p=t("Resistor"), v="{" + t("Value") + "}", m="{" + t("Material") + "}", w="{" + t("Power") + "}"),
+             [t("Value") + ": 100 Ω | 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
+              t("Power") + ": 1/8 W | 1/4 W | 1/2 W | 1 W", t("Tolerance") + ": 1 % | 5 %"]),
+        ):
+            self.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?)", (name, "\n".join(lines), pattern))
+
     def render(self, template: str, **data) -> Response:
+        self.seed_templates()
         self.con.commit()
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
@@ -248,6 +268,17 @@ def _store_photo(upload: UploadFile | None) -> tuple[str, bytes, str] | None:
 
 def _store_photos(uploads: list[UploadFile] | None) -> list[tuple[str, bytes, str]]:
     return [s for s in (_store_photo(u) for u in (uploads or [])[:ai.MAX_PHOTOS]) if s]
+
+
+def _value_names(c: Ctx) -> list[str]:
+    """Value names of the templates and of existing things, so the AI reuses them."""
+    names: list[str] = []
+    for t in db.templates(c.con):
+        names += [f["name"] for f in t["fields"]]
+    for n in db.all_prop_names(c.con):
+        if n not in names:
+            names.append(n)
+    return names
 
 
 def _attach_pending(con, item_id: int, names: str) -> None:
@@ -640,7 +671,7 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         if images:
             hint = text.strip() or (f"This is the photo of the contents of the item '{it['name']}'."
                                     if not it["draft"] else "")
-            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint)
+            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c))
         else:
             found = ai.structure(text[:6000], language)
     except ai.AIError as e:
@@ -779,21 +810,9 @@ def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
 
 
 @app.get("/templates")
-def templates_page(c: Ctx = Depends(ctx), edit: int = 0):
-    if not db.setting(c.con, "templates_seeded"):
-        db.set_setting(c.con, "templates_seeded", "1")
-        if not db.templates(c.con):
-            t = c.t
-            for name, pattern, lines in (
-                (t("Potentiometer"), "{p} {r} {c} {d} {m}".format(p=t("Potentiometer"), r="{" + t("Resistance") + "}", c="{" + t("Curve") + "}",
-                                                                 d="{" + t("Diameter") + "}", m="{" + t("Mounting") + "}"), [t("Resistance") + ": 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Curve") + ": A | B | C | W",
-                                      t("Diameter") + ": 9 mm | 16 mm | 24 mm", t("Shaft") + ": " + t("straight") + " | " + t("knurled"),
-                                      t("Mounting") + ": " + t("PCB") + " | " + t("Solder lug"), t("Channels") + ": Mono | Stereo"]),
-                (t("Resistor"), "{p} {v} {m} {w}".format(p=t("Resistor"), v="{" + t("Value") + "}", m="{" + t("Material") + "}", w="{" + t("Power") + "}"), [t("Value") + ": 100 Ω | 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
-                                 t("Power") + ": 1/8 W | 1/4 W | 1/2 W | 1 W", t("Tolerance") + ": 1 % | 5 %"]),
-            ):
-                c.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?)", (name, "\n".join(lines), pattern))
-    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None))
+def templates_page(c: Ctx = Depends(ctx), edit: int = 0, edititem: int = 0):
+    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None),
+                    edititem=next((t for t in db.itemtpls(c.con) if t["id"] == edititem), None))
 
 
 @app.post("/templates")
@@ -806,6 +825,20 @@ def templates_save(c: Ctx = Depends(ctx), name: str = Form(""), fields: str = Fo
     tid = c.con.execute("SELECT id FROM vtemplate WHERE name=?", (name.strip(),)).fetchone()["id"]
     n = db.apply_template_everywhere(c.con, tid)
     return c.redirect("/templates", c.t("Saved, {n} items renamed.", n=n) if n else "Saved.")
+
+
+@app.post("/itemtpl")
+def itemtpl_save(c: Ctx = Depends(ctx), name: str = Form(""), kind: str = Form("thing"), description: str = Form(""),
+                 tags: str = Form(""), values: str = Form(""), compartments: str = Form(""), contents: str = Form("")):
+    """A template made from scratch (the other way: "Save as template" on an item)."""
+    if not name.strip():
+        return c.redirect("/templates", "A name is required.")
+    data = {"kind": kind if kind in db.KINDS else "thing", "description": description.strip(), "tags": ", ".join(db.parse_tags(tags)),
+            "values": "\n".join(f"{n}: {v}" for n, v in db.parse_props(values)),
+            "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "", "contents": contents.strip()}
+    c.con.execute("INSERT INTO itemtpl(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
+                  (name.strip(), json.dumps(data, ensure_ascii=False)))
+    return c.redirect("/templates", c.t("Saved as template: {name}", name=name.strip()))
 
 
 @app.post("/itemtpl/{tid}/delete")
@@ -1196,7 +1229,7 @@ def api_structure(c: Ctx = Depends(ctx), text: str = Form(""), photo: list[Uploa
         return JSONResponse({"error": c.t("A name or description is required.")}, status_code=400)
     try:
         if stored:
-            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text)
+            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text, value_names=_value_names(c))
             result = found.model_dump(exclude={"search_terms"})
             if found.visible_text and found.visible_text.lower() not in found.description.lower():
                 result["description"] = (found.description + "\n" + found.visible_text).strip()
@@ -1297,7 +1330,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
         try:
             language = i18n.ai_language(c.locale)
             if images:
-                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note)
+                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note, value_names=_value_names(c))
                 if not kind or kind == "thing":
                     new_kind = found.kind
                 fill("name", found.name)

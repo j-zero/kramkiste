@@ -340,5 +340,10 @@
  "Change place": "Ort ändern",
  "Which place": "Welcher Ort",
  "Move here": "Hierher verschieben",
- "Moved.": "Verschoben."
+ "Moved.": "Verschoben.",
+ "New item template": "Neue Eintrags-Vorlage",
+ "Edit item template": "Eintrags-Vorlage bearbeiten",
+ "New value template": "Neue Wert-Vorlage",
+ "Edit value template": "Wert-Vorlage bearbeiten",
+ "e.g. Sorting box 24 compartments": "z. B. Sortierkasten 24 Fächer"
 }

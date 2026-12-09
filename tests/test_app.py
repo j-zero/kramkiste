@@ -203,7 +203,7 @@ def test_multiple_photos(client, monkeypatch):
     from app import ai, db
     seen = {}
 
-    def fake_recognize(images, language, text=""):
+    def fake_recognize(images, language, text="", **kw):
         seen["n"], seen["text"] = len(images), text
         return ai.Recognition(kind="container", compartments=8, contents="Compartment 1: pot 10k", name="Pot box", description="blue",
                               quantity="", visible_text="POTS", search_terms=["pot"], tags=[], values=[])
@@ -384,7 +384,7 @@ def test_name_is_optional_and_save_and_next(client):
 def test_identify_keeps_what_the_user_entered(client, monkeypatch):
     from app import ai
     monkeypatch.setattr(ai, "enabled", lambda: True)
-    monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
         kind="container", compartments=4, contents="Compartment 2: screws", name="AI box", description="AI says blue",
         quantity="", visible_text="", search_terms=["box"], tags=[], values=[]))
     monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="new", item_id=0, reason="x"))
@@ -410,7 +410,7 @@ def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
     seen = {}
     monkeypatch.setattr(ai, "enabled", lambda: True)
 
-    def fake(images, language, text=""):
+    def fake(images, language, text="", **kw):
         seen["n"], seen["text"] = len(images), text
         return ai.Recognition(kind="thing", compartments=0, contents="", name="Gadget", description="blue",
                               quantity="20", visible_text="", search_terms=["gadget"], tags=[], values=[])
@@ -427,8 +427,9 @@ def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
 
 def test_save_form_as_draft(client):
     from app import db
+    before = db.connect().execute("SELECT COUNT(*) FROM item WHERE draft=1").fetchone()[0]
     client.post("/new", data={"kind": "thing", "name": "", "draft": "1"})
-    assert db.connect().execute("SELECT COUNT(*) FROM item WHERE draft=1").fetchone()[0] == 1
+    assert db.connect().execute("SELECT COUNT(*) FROM item WHERE draft=1").fetchone()[0] == before + 1
 
 
 def test_no_duplicate_question_for_boxes(client, monkeypatch):
@@ -443,7 +444,7 @@ def test_no_duplicate_question_for_boxes(client, monkeypatch):
     jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
 
     def recognise(kind, name):
-        monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
+        monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
             kind=kind, compartments=0, contents="", name=name, description="", quantity="", visible_text="", search_terms=[name], tags=[], values=[]))
 
     recognise("container", "Zzbox grey")
@@ -458,7 +459,7 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
     import re
     from app import ai, db
     monkeypatch.setattr(ai, "enabled", lambda: True)
-    monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
         kind="container", compartments=3, contents="Compartment 2: M3 screws", name="M3 screws", description="",
         quantity="", visible_text="", search_terms=["screws"], tags=[], values=[]))
     jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
@@ -567,7 +568,7 @@ def test_values_on_things_are_searchable(client, monkeypatch):
 def test_value_templates(client):
     from app import db
     client.post("/templates", data={"name": "Zzresistor", "fields": "Resistance: 1 kOhm | 10 kOhm\nPower"})
-    tpl = db.templates(db.connect())[0]
+    tpl = [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"][0]
     assert tpl["fields"][0] == {"name": "Resistance", "options": ["1 kOhm", "10 kOhm"]} and tpl["fields"][1]["options"] == []
     page = client.get("/new?nocode=1").text
     assert "data-tplbox" in page and "Zzresistor" in page
@@ -576,7 +577,7 @@ def test_value_templates(client):
     assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kOhm"}]
     assert "From a template" in client.get(f"/i/{t}").text and "Zzresistor" in client.get("/templates").text
     client.post(f"/templates/{tpl['id']}/delete")
-    assert db.templates(db.connect()) == []
+    assert not [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"]
 
 
 def test_template_name_and_seed(client):
@@ -701,3 +702,17 @@ def test_change_the_place_of_a_thing(client):
     con = db.connect()
     assert con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=?", (t,)).fetchone()[:] == (c2, "9")
     assert db.item(con, t)["parent_id"] == b
+
+
+def test_templates_are_seeded_and_item_template_from_scratch(client, monkeypatch):
+    from app import db
+    con = db.connect(); db.set_setting(con, "templates_seeded", ""); con.execute("DELETE FROM vtemplate"); con.commit()
+    page = client.get("/new?nocode=1").text                               # any page seeds them for the first user
+    assert "data-tplbox" in page and db.templates(db.connect())
+    client.post("/itemtpl", data={"name": "Zzbox24", "kind": "container", "compartments": "24", "tags": "Kleinteile", "contents": "Fach 1: 5x Schraube"})
+    tpl = [t for t in db.itemtpls(db.connect()) if t["name"] == "Zzbox24"][0]
+    assert tpl["data"]["compartments"] == 24 and tpl["data"]["tags"] == "kleinteile" and "Schraube" in tpl["data"]["contents"]
+    overview = client.get("/templates").text
+    assert "Zzbox24" in overview and "Potentiometer" in overview and f"edititem={tpl['id']}" in overview
+    assert "Zzbox24" in client.get(f"/templates?edititem={tpl['id']}").text
+    assert "/templates" in client.get("/").text and "/templates" in client.get("/new").text
