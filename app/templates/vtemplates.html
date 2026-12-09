@@ -2,18 +2,31 @@
 {% from "_macros.html" import kind_select with context %}
 {% block mainclass %}wide{% endblock %}
 {% block content %}
+{% if page == "list" %}
 <h1>{{ _("Templates") }}</h1>
 <p class="muted">{{ _("A template describes a kind of object: its values with suggestions, how its name is built and what a new one starts with. Maintain the template, everything made from it follows.") }}</p>
 <div class="list">
   {% for t in vtemplates %}
-  <div class="stock-row tpl-row"><a class="grow" href="/templates?edit={{ t.id }}#new-template">{{ kind_icon[t.data.kind] }} <strong>{{ t.name }}</strong>
+  <div class="stock-row tpl-row"><a class="grow" href="/templates/{{ t.id }}">{{ kind_icon[t.data.kind] }} <strong>{{ t.name }}</strong>
       <small class="muted">{{ t.pattern or (t.fields|map(attribute="name")|join(", ")) }}{% if t.data.compartments %} · {{ t.data.compartments }} {{ _("Compartments") }}{% endif %}</small></a>
-    {% if t.used %}<a class="pill" href="/search?q={{ t.name|urlencode }}">{{ _("{n} items", n=t.used) }}</a>{% endif %}
+    {% if t.used %}<a class="pill" href="/search?tpl={{ t.id }}">{{ _("{n} items", n=t.used) }}</a>{% endif %}
     <a class="button" href="/new?kind={{ t.data.kind }}&tpl={{ t.id }}">{{ _("New from it") }}</a>
     <form method="post" action="/templates/{{ t.id }}/delete" data-confirm="{{ _('Delete this template? Items made from it stay, but no longer follow it.') }}" class="inline"><button class="icon-btn del" title="{{ _('Delete') }}">×</button></form></div>
   {% else %}<p class="muted">{{ _("No templates yet.") }}</p>{% endfor %}
 </div>
-<h2 id="new-template">{{ _("Edit template") if edit else _("New template") }}</h2>
+<p><a class="button primary" href="/templates/new">+ {{ _("New template") }}</a></p>
+{% else %}
+<p class="crumbs"><a href="/templates">‹ {{ _("Templates") }}</a></p>
+<div class="title">
+  <h1>{% if edit %}{{ kind_icon[edit.data.kind] }} {{ edit.name }}{% else %}{{ _("New template") }}{% endif %}</h1>
+</div>
+{% if edit %}
+<div class="actions">
+  <a class="button primary" href="/new?kind={{ edit.data.kind }}&tpl={{ edit.id }}">{{ _("New from it") }}</a>
+  {% if edit.used %}<a class="button" href="/search?tpl={{ edit.id }}">{{ _("{n} items", n=edit.used) }}</a>{% endif %}
+  <form method="post" action="/templates/{{ edit.id }}/delete" data-confirm="{{ _('Delete this template? Items made from it stay, but no longer follow it.') }}" class="inline"><button class="link">{{ _("Delete") }}</button></form>
+</div>
+{% endif %}
 <form method="post" action="/templates" class="stack">
   <input type="hidden" name="tid" value="{{ edit.id if edit }}">
   <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}" {{ "autofocus" if new or edit }}></label>
@@ -48,7 +61,8 @@
   </details>
   <div class="actions savebar">
     <button class="primary">{{ _("Save") }}</button>
-    {% if edit %}<a class="button" href="/templates">{{ _("Cancel") }}</a>{% endif %}
+    <a class="button" href="/templates">{{ _("Cancel") }}</a>
   </div>
 </form>
+{% endif %}
 {% endblock %}

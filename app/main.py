@@ -1168,7 +1168,27 @@ def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
 
 @app.get("/templates")
 def templates_page(c: Ctx = Depends(ctx), edit: int = 0, new: int = 0):
-    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None), new=new,
+    """The list of templates; each one opens on a page of its own (older addresses lead there)."""
+    if edit:
+        return c.redirect(f"/templates/{edit}")
+    if new:
+        return c.redirect("/templates/new")
+    return c.render("vtemplates.html", page="list")
+
+
+@app.get("/templates/new")
+def template_new_page(c: Ctx = Depends(ctx)):
+    return c.render("vtemplates.html", page="edit", edit=None, new=1,
+                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
+
+
+@app.get("/templates/{tid}")
+def template_page(tid: int, c: Ctx = Depends(ctx)):
+    """One template on its own page: its form, the things made from it, new from it, delete."""
+    tpl = next((t for t in db.templates(c.con) if t["id"] == tid), None)
+    if not tpl:
+        return c.redirect("/templates", "Not found.")
+    return c.render("vtemplates.html", page="edit", edit=tpl, new=0,
                     collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
 
 
@@ -1190,7 +1210,7 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
     old_category = db.template_category(c.con, before) if before else ""
     if tid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tid),)).fetchone():
         if other and other["id"] != int(tid):
-            return c.redirect(f"/templates?edit={tid}", "A template with this name exists already.")
+            return c.redirect(f"/templates/{tid}", "A template with this name exists already.")
         c.con.execute("UPDATE vtemplate SET name=?, fields=?, pattern=?, data=? WHERE id=?", (name, fields.strip(), pattern.strip(), data, int(tid)))
         template_id = int(tid)
     elif other:
@@ -1206,7 +1226,7 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
             if new_category or db.category_of(c.con, r["id"]).casefold() == old_category.casefold():
                 db.set_category(c.con, r["id"], new_category)
     n = db.apply_template_everywhere(c.con, template_id)
-    return c.redirect("/templates", c.t("Saved, {n} items renamed.", n=n) if n else "Saved.")
+    return c.redirect(f"/templates/{template_id}", c.t("Saved, {n} items renamed.", n=n) if n else "Saved.")
 
 
 @app.post("/i/{item_id}/savetpl")

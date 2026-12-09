@@ -275,7 +275,7 @@ def test_new_place_shortcuts(client):
     home = client.get("/").text
     assert 'href="/new"' in home and 'href="/new?kind=place"' not in home          # one "New", it asks what
     what = client.get("/new").text
-    for href in ("/new?kind=thing", "/new?kind=container", "/new?kind=place", "/templates?new=1#new-template"):
+    for href in ("/new?kind=thing", "/new?kind=container", "/new?kind=place", "/templates/new"):
         assert f'href="{href}"' in what, href
     page = client.get("/new?kind=place").text
     assert '<option value="place" selected>' in page and 'name="code"' in page    # the form at once, no label step
@@ -763,8 +763,8 @@ def test_templates_are_seeded_and_item_template_from_scratch(client, monkeypatch
     tpl = db.template_by_name(db.connect(), "Zzbox24")
     assert tpl["data"]["compartments"] == 24 and tpl["data"]["tags"] == "kleinteile" and "Schraube" in tpl["data"]["contents"]
     overview = client.get("/templates").text
-    assert "Zzbox24" in overview and "Potentiometer" in overview and f"edit={tpl['id']}" in overview
-    assert "Zzbox24" in client.get(f"/templates?edit={tpl['id']}").text
+    assert "Zzbox24" in overview and "Potentiometer" in overview and f"/templates/{tpl['id']}\"" in overview, overview[overview.find("<main"):][:600]
+    assert "Zzbox24" in client.get(f"/templates/{tpl['id']}").text
     client.post("/templates", data={"tid": str(tpl["id"]), "name": "Zzbox24 renamed", "kind": "container"})      # renaming keeps the template
     assert db.template_by_name(db.connect(), "Zzbox24 renamed")["id"] == tpl["id"]
     assert "/templates" in client.get("/").text and "/templates" in client.get("/new").text
@@ -964,7 +964,7 @@ def test_template_values_have_name_suggestions_and_unit(client):
     tpl = db.template_by_name(db.connect(), "Ucap")
     assert tpl["fields"][0] == {"name": "Capacity", "unit": "µF", "options": ["10", "100"], "shown": ["10 µF", "100 µF"], "free": False}
     assert tpl["fields"][1] == {"name": "Voltage", "unit": "V", "options": [], "shown": [], "free": True} and tpl["fields"][2]["unit"] == ""
-    page = client.get(f"/templates?edit={tpl['id']}").text
+    page = client.get(f"/templates/{tpl['id']}").text
     assert 'data-valrows="fields"' in page and "Capacity [µF]: 10 | 100" in page
     assert 'data-valrows="values"' in client.get("/new?kind=thing").text
     con = db.connect(); thing = db.create(con, "thing", "Uthing"); con.commit(); con.close()
@@ -992,7 +992,7 @@ def test_listed_values_are_fixed_unless_own_values_are_allowed(client):
                                     "fields": "Curve: A (log) | B (lin)\nResistance [Ω]: 10k | …\nNote\nDiameter [mm]: 9 | 16"})
     tpl = db.template_by_name(db.connect(), "Fpot")
     assert [f["free"] for f in tpl["fields"]] == [False, True, True, False]       # listed values are fixed, "…" opens a field
-    assert tpl["fields"][1]["options"] == ["10k"] and "data-l-free=" in client.get(f"/templates?edit={tpl['id']}").text
+    assert tpl["fields"][1]["options"] == ["10k"] and "data-l-free=" in client.get(f"/templates/{tpl['id']}").text
     client.post("/new", data={"kind": "thing", "tplid": str(tpl["id"]), "tplname": "Fpot", "tplvalues": "Curve: W\nResistance: 4k7 Ω"})
     fields = db.template_by_name(db.connect(), "Fpot")["fields"]
     assert fields[0]["options"] == ["A (log)", "B (lin)"] and fields[1]["options"] == ["10k", "4.7k"] and fields[1]["free"] is True
@@ -1003,7 +1003,7 @@ def test_empty_value_stands_for_the_unit_alone(client):
     client.post("/templates", data={"name": "Eunit", "kind": "thing", "fields": "Scale [Ω]: (null) | k | M\nValue", "pattern": "Eunit {Value} {Scale}"})
     tpl = db.template_by_name(db.connect(), "Eunit")
     assert tpl["fields"][0] == {"name": "Scale", "unit": "Ω", "options": ["∅", "k", "M"], "shown": ["Ω", "kΩ", "MΩ"], "free": False}
-    assert "Scale [Ω]: (null) | k | M" in client.get(f"/templates?edit={tpl['id']}").text
+    assert "Scale [Ω]: (null) | k | M" in client.get(f"/templates/{tpl['id']}").text
     client.post("/new", data={"kind": "thing", "tplid": str(tpl["id"]), "tplname": "Eunit", "tplvalues": "Value: 470\nScale: Ω"})
     assert db.connect().execute("SELECT 1 FROM item WHERE name='Eunit 470 Ω'").fetchone()
 
@@ -1628,7 +1628,7 @@ def test_template_gives_its_collection(client):
     con.commit()
     client.post("/templates", data={"name": "Zzfleisch", "kind": "thing", "fields": "Sorte: Huhn | Rind", "collection_id": str(food)})
     tpl = db.template_by_name(db.connect(), "Zzfleisch")
-    assert tpl["data"]["collection_id"] == food and f'value="{food}" selected' in client.get(f"/templates?edit={tpl['id']}").text
+    assert tpl["data"]["collection_id"] == food and f'value="{food}" selected' in client.get(f"/templates/{tpl['id']}").text
     client.post("/new", data={"kind": "thing", "name": "Zzhuhn", "tplid": str(tpl["id"]), "tplname": "Zzfleisch", "tplvalues": "Sorte: Huhn"})
     client.post("/new", data={"kind": "thing", "name": "Zzrind", "parent_id": str(shed), "tplid": str(tpl["id"]), "tplname": "Zzfleisch", "tplvalues": "Sorte: Rind"})
     con = db.connect()
