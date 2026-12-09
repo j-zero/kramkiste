@@ -570,7 +570,7 @@ def learn_options(con, template_id: int, pairs: list[tuple[str, str]]) -> None:
         if not value or not f["free"]:
             continue
         amount = units.parse(value, f["unit"])
-        if amount and amount.unit:
+        if amount and (amount.unit or (amount.prefixed and not value.replace(" ", "").isdigit())):   # "1 k" is "1k"
             numbers = [a.value for a in (units.parse(o, f["unit"]) for o in f["options"]) if a]
             if any(abs(n - amount.value) <= 1e-9 * max(abs(n), abs(amount.value)) for n in numbers):
                 continue

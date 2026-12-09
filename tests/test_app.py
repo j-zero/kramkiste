@@ -1498,3 +1498,11 @@ def test_search_suggestions_while_typing(client):
     hits = client.get("/api/suggest", params={"q": "zzpotentiometer 5k"}).json()
     assert len(hits) == 1 and hits[0]["name"] == "Zzpotentiometer" and hits[0]["quantity"] == "3"
     assert client.get("/api/suggest", params={"q": "z"}).json() == []
+
+
+def test_a_value_with_prefix_is_not_learned_twice_without_unit(client):
+    client.post("/templates", data={"name": "Upot", "kind": "thing", "fields": "Widerstand: 1k | 5k | …"})
+    tid = db.template_by_name(db.connect(), "Upot")["id"]
+    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Upot", "tplvalues": "Widerstand: 1 k"})
+    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Upot", "tplvalues": "Widerstand: 25k"})
+    assert db.template_by_name(db.connect(), "Upot")["fields"][0]["options"] == ["1k", "5k", "25k"]
