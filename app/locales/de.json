@@ -246,5 +246,18 @@
  "Filter the list": "Liste filtern",
  "No things yet.": "Noch keine Dinge.",
  "By place": "Nach Ort",
- "By thing": "Nach Ding"
+ "By thing": "Nach Ding",
+ "Draft": "Entwurf",
+ "Drafts": "Entwürfe",
+ "No drafts.": "Keine Entwürfe.",
+ "not finished yet": "noch nicht fertig",
+ "Mark as finished": "Als fertig markieren",
+ "Draft finished.": "Entwurf fertiggestellt.",
+ "Another photo or a note? Then press Finish.": "Noch ein Foto oder eine Notiz? Dann auf „Fertigstellen“ tippen.",
+ "Note (optional)": "Notiz (optional)",
+ "Saved as a draft. You can finish it here or later on any device.": "Als Entwurf gespeichert. Du kannst hier weitermachen oder später auf jedem Gerät.",
+ "Edit now": "Jetzt bearbeiten",
+ "Later": "Später",
+ "Started on one device, finish them on another: open one and press Edit.": "Auf einem Gerät angefangen, auf einem anderen fertig machen: Eintrag öffnen und „Bearbeiten“ tippen.",
+ "Save as draft": "Als Entwurf speichern"
 }

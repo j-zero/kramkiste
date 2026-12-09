@@ -286,8 +286,10 @@ def home(c: Ctx = Depends(ctx)):
     favorites = c.con.execute(
         "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name",
         (uid,)).fetchall()
+    drafts = c.con.execute("SELECT * FROM item WHERE draft=1 ORDER BY id DESC LIMIT 20").fetchall()
     return c.render("home.html", roots=roots, collections=collections,
-                    favorites=[db._hit(c.con, f) for f in favorites])
+                    favorites=[db._hit(c.con, f) for f in favorites],
+                    drafts=[db._hit(c.con, r) for r in drafts])
 
 
 def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
@@ -477,7 +479,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
@@ -494,6 +496,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if not name.strip() and (kind != "thing" or code.strip()):
         # Boxes, places and compartments can be nameless: the label code (or the kind) names them.
         name = (db.norm_code(code) if code.strip() else c.t(KIND_LABEL[kind]))
+    if not name.strip() and draft:
+        name = f"{c.t('Draft')} {time.strftime('%d.%m. %H:%M')}"
     if not name.strip():
         return c.redirect("/new", "A name or description is required.")
     code = db.norm_code(code) if code.strip() else ""
@@ -508,6 +512,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     db.create_tree(c.con, outline.parse(contents), new_id)
     if code:
         db.assign_code(c.con, code, new_id)
+    if draft:
+        c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
     for stored in _store_photos(photo):
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
@@ -545,6 +551,7 @@ def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), na
               description: str = Form(""), quantity: str = Form("")):
     _get_item(c, item_id)
     db.update(c.con, item_id, kind, name, description, quantity)
+    c.con.execute("UPDATE item SET draft=0 WHERE id=?", (item_id,))      # saving the form finishes a draft
     return c.redirect(f"/i/{item_id}")
 
 
@@ -562,29 +569,60 @@ def add_contents(item_id: int, c: Ctx = Depends(ctx), contents: str = Form(""),
 
 
 @app.post("/i/{item_id}/recognize")
-def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[])):
-    """Photo of what is in a box (or on a shelf): the AI names it after the contents, if it still has a
-    generic name, adds what it sees and keeps the photos."""
+def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]),
+                   text: str = Form(""), finish: str = Form(""), code: str = Form("")):
+    """Photos of an item or of what is in a box: the AI names it (if it still has a generic name or is a
+    draft), fills what is empty, adds contents and keeps the photos. With finish=1 all photos of the
+    item are looked at together with the hint text and a draft opens in the edit form."""
     it = _get_item(c, item_id)
     stored = _store_photos(photo)
-    if not stored:
-        return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     for n, _d, _t in stored:
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, n))
+    code = db.norm_code(code) if code.strip() else ""
+    if code and db.code_valid(code) and not db.codes_of(c.con, item_id):
+        taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+        if not (taken and taken["item_id"]):
+            db.assign_code(c.con, code, item_id)
+    images: list[tuple[bytes, str]] = []
+    if finish:
+        for r in c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY id", (item_id,)):
+            f = db.PHOTO_DIR / r["file"]
+            sniffed = _sniff(f.read_bytes()) if f.is_file() else None
+            if sniffed:
+                images.append((f.read_bytes(), sniffed[1]))
+    else:
+        images = [(d, t) for _n, d, t in stored]
+    if not stored and not images and not text.strip():
+        return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    after = f"/i/{item_id}/edit" if (finish and it["draft"]) else f"/i/{item_id}"
     if not ai.enabled():
-        return c.redirect(f"/i/{item_id}", "AI is not set up.")
+        if text.strip() and not it["description"]:
+            db.update(c.con, item_id, it["kind"], it["name"], text, it["quantity"])
+        return c.redirect(after, "Photo added.")
+    language = i18n.ai_language(c.locale)
     try:
-        found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale),
-                             f"This is the photo of the contents of the item '{it['name']}'.")
+        if images:
+            hint = text.strip() or (f"This is the photo of the contents of the item '{it['name']}'."
+                                    if not it["draft"] else "")
+            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint)
+        else:
+            found = ai.structure(text[:6000], language)
     except ai.AIError as e:
-        return c.redirect(f"/i/{item_id}", c.t(str(e)))
+        return c.redirect(after, c.t(str(e)))
+    draft_name = c.t("Draft").lower() + " "
     generic = {"", "?", *(db.norm_code(x).lower() for x in db.codes_of(c.con, item_id)),
                *(v.lower() for v in KIND_LABEL.values()), *(c.t(v).lower() for v in KIND_LABEL.values())}
+    is_generic = it["name"].strip().lower() in generic or (it["draft"] and it["name"].lower().startswith(draft_name))
+    kind = found.kind if (it["kind"] == "thing" and it["draft"]) else it["kind"]
+    name = found.name if is_generic and found.name.strip() else it["name"]
+    description = it["description"] or (found.description + (
+        "\n" + found.visible_text if getattr(found, "visible_text", "") and found.visible_text.lower() not in found.description.lower() else "")).strip()
+    quantity = it["quantity"] or (found.quantity if kind == "thing" else "")
     parts = []
-    if it["name"].strip().lower() in generic and found.name.strip():
-        db.update(c.con, item_id, it["kind"], found.name, it["description"] or found.description, it["quantity"])
-        parts.append(c.t("Named: {name}", name=found.name))
-    if it["kind"] != "thing":
+    if name != it["name"]:
+        parts.append(c.t("Named: {name}", name=name))
+    db.update(c.con, item_id, kind, name, description, quantity)
+    if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         nodes = outline.parse(found.contents)
         if found.compartments > 0 and not existing:
@@ -592,7 +630,7 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         if nodes:
             db.create_tree(c.con, nodes, item_id)
             parts.append(c.t("Contents added."))
-    return c.redirect(f"/i/{item_id}", " ".join(parts) or c.t("Photo added."))
+    return c.redirect(after, " ".join(parts) or c.t("Photo added."))
 
 
 @app.post("/i/{item_id}/rename")
@@ -938,21 +976,44 @@ def identify_page(c: Ctx = Depends(ctx)):
     return c.render("identify.html")
 
 
-@app.get("/assistant")
-def assistant_page(c: Ctx = Depends(ctx)):
-    return c.render("assistant.html", pending_photo="", carry={})
-
-
 @app.post("/assistant")
-def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), pending_photo: str = Form(""),
+def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]),
                    kind: str = Form(""), code: str = Form(""), parent_id: str = Form(""), parent_text: str = Form("")):
-    """First step of the AI assistant: collect photos and a hint, the AI runs on "Finish" (/identify)."""
-    names = [n.strip() for n in pending_photo.split(",")
-             if PHOTO_NAME.match(n.strip()) and (db.PHOTO_DIR / n.strip()).is_file()]
-    names += [n for n, _d, _t in _store_photos(photo)]
-    carry = {k: v for k, v in (("kind", kind), ("code", code), ("parent_id", parent_id),
-                               ("parent_text", parent_text)) if v.strip()}
-    return c.render("assistant.html", pending_photo=",".join(names), carry=carry)
+    """The first photo creates a draft item at once (so it can be finished on another device). The page
+    then asks for more photos and a hint; "Finish" lets the AI fill the draft (/i/{id}/recognize)."""
+    stored = _store_photos(photo)
+    if not stored:
+        return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text))
+    for n, _d, _t in stored:
+        c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, n))
+    return c.render("assistant.html", item=db.item(c.con, new_id), photos=[n for n, _d, _t in stored])
+
+
+def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = None) -> int:
+    kind = kind if kind in db.KINDS else "thing"
+    name = f"{c.t('Draft')} {time.strftime('%d.%m. %H:%M')}"
+    new_id = db.create(c.con, kind, name, parent, "", "")
+    c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
+    code = db.norm_code(code) if code.strip() else ""
+    if code and db.code_valid(code):
+        taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+        if not (taken and taken["item_id"]):
+            db.assign_code(c.con, code, new_id)
+    return new_id
+
+
+@app.get("/drafts")
+def drafts_page(c: Ctx = Depends(ctx)):
+    rows = c.con.execute("SELECT * FROM item WHERE draft=1 ORDER BY id DESC").fetchall()
+    return c.render("drafts.html", drafts=[db._hit(c.con, r) for r in rows])
+
+
+@app.post("/i/{item_id}/done")
+def draft_done(item_id: int, c: Ctx = Depends(ctx)):
+    _get_item(c, item_id)
+    c.con.execute("UPDATE item SET draft=0 WHERE id=?", (item_id,))
+    return c.redirect(f"/i/{item_id}", "Draft finished.")
 
 
 @app.post("/identify")

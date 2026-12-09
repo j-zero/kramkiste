@@ -95,6 +95,8 @@ def init() -> None:
     con = connect()
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    if not any(r[1] == "draft" for r in con.execute("PRAGMA table_info(item)")):
+        con.execute("ALTER TABLE item ADD COLUMN draft INTEGER NOT NULL DEFAULT 0")
     if not con.execute("SELECT 1 FROM label_format").fetchone():
         con.executemany(
             "INSERT INTO label_format(name,page_w,page_h,margin_left,margin_top,cols,rows,"

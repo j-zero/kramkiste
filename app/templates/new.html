@@ -5,7 +5,7 @@
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if not pending_photo %}
-<form method="post" action="{{ '/assistant' if ai else '/identify' }}" enctype="multipart/form-data" class="assist" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
+<form method="post" action="/assistant" enctype="multipart/form-data" class="assist" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
   <label class="button big assist-btn">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Take photo") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
@@ -69,6 +69,7 @@
   <div class="actions savebar">
     <button class="primary">{{ _("Save") }}</button>
     <button name="again" value="1">{{ _("Save and next") }}</button>
+    <button name="draft" value="1" formnovalidate>{{ _("Save as draft") }}</button>
     {% if ai %}<button formaction="/identify" formnovalidate data-busy-text="{{ _('Working…') }}">{{ icon_ai(18) }} {{ _("Evaluate with AI") }}</button>{% endif %}
   </div>
 </form>

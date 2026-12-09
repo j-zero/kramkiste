@@ -27,6 +27,12 @@
   <span class="muted">{{ _("− took out · + added") }}</span>
 </form>
 {% endif %}
+{% if item.draft %}
+<div class="banner"><strong>{{ _("Draft") }}</strong> · {{ _("not finished yet") }}
+  <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
+  <form method="post" action="/i/{{ item.id }}/done" style="display:inline"><button class="primary">{{ _("Mark as finished") }}</button></form>
+</div>
+{% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
 {% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
 {% if ai and item.kind != "thing" %}

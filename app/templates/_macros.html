@@ -2,7 +2,7 @@
 <a class="row" href="/i/{{ i.id }}">
   <span class="icon">{{ kind_icon[i.kind] }}</span>
   <span class="grow">
-    <strong>{{ i.name }}</strong>{% if i.quantity %} <span class="pill">{{ i.quantity }}</span>{% endif %}
+    <strong>{{ i.name }}</strong>{% if i.draft %} <span class="pill draft">{{ _("Draft") }}</span>{% endif %}{% if i.quantity %} <span class="pill">{{ i.quantity }}</span>{% endif %}
     {% if show_path and i.path %}<small>{{ i.path }}</small>{% endif %}
     {% if i.description %}<small class="muted">{{ i.description|truncate(90) }}</small>{% endif %}
   </span>

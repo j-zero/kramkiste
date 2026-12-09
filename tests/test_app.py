@@ -396,28 +396,39 @@ def test_identify_keeps_what_the_user_entered(client, monkeypatch):
     assert "AI says blue" in page                                               # empty fields still get suggestions
 
 
-def test_assistant_step_collects_photos_then_finishes(client, monkeypatch):
+def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
     import re
-    from app import ai
+    from app import ai, db
     jpg = lambda n: ("photo", (n, JPEG, "image/jpeg"))
     page = client.post("/assistant", files=[jpg("a.jpg")]).text
-    names = re.findall(r'/media/([0-9a-f]{32}\.jpg)', page)
-    assert len(names) == 1 and "Finish" in page and 'name="text"' in page
-    page = client.post("/assistant", data={"pending_photo": names[0]}, files=[jpg("b.jpg")]).text
-    assert len(set(re.findall(r'/media/([0-9a-f]{32}\.jpg)', page))) == 2          # both are kept
+    ids = re.findall(r'/i/(\d+)/recognize', page)
+    assert len(ids) == 1 and "Finish" in page and 'name="text"' in page
+    item_id = int(ids[0])
+    row = db.item(db.connect(), item_id)
+    assert row["draft"] == 1 and row["kind"] == "thing"
+    assert "Drafts" in client.get("/").text and "Draft" in client.get("/drafts").text
     seen = {}
     monkeypatch.setattr(ai, "enabled", lambda: True)
 
     def fake(images, language, text=""):
         seen["n"], seen["text"] = len(images), text
-        return ai.Recognition(kind="thing", compartments=0, contents="", name="Gadget", description="",
+        return ai.Recognition(kind="thing", compartments=0, contents="", name="Gadget", description="blue",
                               quantity="20", visible_text="", search_terms=["gadget"])
 
     monkeypatch.setattr(ai, "recognize", fake)
-    monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="new", item_id=0, reason="x"))
-    both = ",".join(dict.fromkeys(re.findall(r'/media/([0-9a-f]{32}\.jpg)', page)))
-    done = client.post("/identify", data={"pending_photo": both, "text": "20 pieces, workshop"}).text
-    assert seen == {"n": 2, "text": "20 pieces, workshop"} and "Gadget" in done
+    r = client.post(f"/i/{item_id}/recognize", data={"finish": "1", "text": "20 pieces"}, files=[jpg("b.jpg")], follow_redirects=False)
+    assert r.headers["location"].split("?")[0] == f"/i/{item_id}/edit"
+    assert seen["n"] == 2 and seen["text"] == "20 pieces"
+    row = db.item(db.connect(), item_id)
+    assert (row["name"], row["quantity"], row["draft"]) == ("Gadget", "20", 1)
+    client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20"})
+    assert db.item(db.connect(), item_id)["draft"] == 0
+
+
+def test_save_form_as_draft(client):
+    from app import db
+    client.post("/new", data={"kind": "thing", "name": "", "draft": "1"})
+    assert db.connect().execute("SELECT COUNT(*) FROM item WHERE draft=1").fetchone()[0] == 1
 
 
 def test_no_duplicate_question_for_boxes(client, monkeypatch):
@@ -451,9 +462,10 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
         kind="container", compartments=3, contents="Compartment 2: M3 screws", name="M3 screws", description="",
         quantity="", visible_text="", search_terms=["screws"]))
     jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
-    # a free code carries its kind and code through the assistant step
-    step = client.post("/assistant", data={"kind": "container", "code": "QQ77"}, files=[jpg]).text
-    assert 'name="code" value="QQ77"' in step and 'name="kind" value="container"' in step
+    # a free code and its kind go into the draft the assistant creates from the first photo
+    page = client.post("/assistant", data={"kind": "container", "code": "QQ77"}, files=[jpg]).text
+    draft_id = int(re.findall(r'/i/(\d+)/recognize', page)[0])
+    assert db.item(db.connect(), draft_id)["kind"] == "container" and db.codes_of(db.connect(), draft_id) == ["QQ77"]
     # a nameless box gets named after its contents; a box with its own name keeps it
     con = db.connect()
     generic = db.create(con, "container", "Container", None, "", "")
@@ -474,7 +486,7 @@ def test_pages_know_the_instance_for_qr_in_photos(client):
     from app import db
     page = client.get("/").text
     assert f'data-instance="{db.instance_id(db.connect())}"' in page and "data-qr-redirect" in page
-    assert "data-qr-code" in client.get("/new?nocode=1").text and "data-qr-code" in client.post("/assistant", data={}).text
+    assert "data-qr-code" in client.get("/new?nocode=1").text and "data-qr-code" in client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
 
 
 def test_rename_from_item_page(client):

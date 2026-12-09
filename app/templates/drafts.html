@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row with context %}
+{% block content %}
+<h1>{{ _("Drafts") }} <small class="muted">{{ drafts|length }}</small></h1>
+<p class="muted">{{ _("Started on one device, finish them on another: open one and press Edit.") }}</p>
+<div class="list">{% for d in drafts %}{{ row(d, true) }}{% else %}<p class="muted">{{ _("No drafts.") }}</p>{% endfor %}</div>
+{% endblock %}

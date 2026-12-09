@@ -196,3 +196,6 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .seg a { flex: 1; text-align: center; padding: .55rem; border: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .seg a:first-child { border-radius: 8px 0 0 8px; } .seg a:last-child { border-radius: 0 8px 8px 0; }
 .seg a.on { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+
+.pill.draft { background: var(--danger); color: var(--bg); }
+.banner { border: 1px solid var(--accent); border-radius: 8px; padding: .6rem .8rem; margin: .5rem 0; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
