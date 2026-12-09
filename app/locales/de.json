@@ -297,7 +297,6 @@
  "straight": "gerade",
  "knurled": "geriffelt",
  "Mounting": "Anschluss",
- "PCB": "Print",
  "Solder lug": "Löt",
  "Channels": "Kanäle",
  "Resistor": "Widerstand",
@@ -443,5 +442,8 @@
  "own value": "eigener Wert",
  "As text (code)": "Als Text (Code)",
  "As rows": "Als Zeilen",
- "As text: one line per value, Name [unit]: suggestion | suggestion.": "Als Text: eine Zeile pro Wert, Name [Einheit]: Vorschlag | Vorschlag."
+ "Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.": "Ohne Haken: Nur die aufgeführten Werte sind wählbar. Mit Haken: Ein Wert lässt sich auch per Hand eintippen.",
+ "The listed values are fixed unless own value is checked. As text: one line per value, Name [unit]: value | value; a final | … allows own values.": "Die aufgeführten Werte sind fest, außer „eigener Wert“ ist angehakt. Als Text: eine Zeile pro Wert, Name [Einheit]: Wert | Wert; ein abschließendes | … erlaubt eigene Werte.",
+ "PCB (straight)": "Print (gerade)",
+ "PCB (angled)": "Print (gewinkelt)"
 }

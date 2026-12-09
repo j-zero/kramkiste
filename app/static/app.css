@@ -313,3 +313,7 @@ p.muted { overflow-wrap: anywhere; }
 @media (max-width: 520px) { .valrow { grid-template-columns: 1fr 5rem 2.2rem; } .valrow .vname { grid-column: 1 / -1; } }
 .valrows-bar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
 .valrows textarea { width: 100%; font-family: ui-monospace, monospace; margin-bottom: .4rem; }
+.valrow.with-free { grid-template-columns: minmax(7rem, 2fr) minmax(8rem, 4fr) minmax(4rem, 1fr) auto 2.2rem; }
+.valrow .vfree { display: flex; align-items: center; gap: .3rem; white-space: nowrap; height: 2.6rem; }
+.valrow .vfree input { width: auto; }
+@media (max-width: 520px) { .valrow.with-free { grid-template-columns: 1fr 5rem auto 2.2rem; } }

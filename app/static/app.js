@@ -184,6 +184,7 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     row.querySelector(".oq").value = q;
     row.querySelector(".on").value = n;
     row.addEventListener("input", serialize);
+    row.addEventListener("change", serialize);
     row.querySelector(".remove").addEventListener("click", () => { row.remove(); serialize(); });
     list.append(row);
     return row;
@@ -616,6 +617,7 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       const withUnit = (v) => (unit && v && !v.endsWith(unit) ? `${v} ${unit}` : v);
       // Always possible: a value of your own that is not among the suggestions (it is remembered as one).
       input.placeholder = (box.dataset.own || "") + (unit ? ` (${unit})` : "");
+      if (f.free === false && f.options.length) input.hidden = true;        // only the suggestions can be chosen
       if (unit) input.addEventListener("change", () => { input.value = withUnit(input.value.trim()); serialize(); });
       f.options.map(withUnit).forEach((o) => {
         const chip = document.createElement("button");
@@ -712,18 +714,19 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
   const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), { className: cls || "" }, props);
   const serialize = () => {
     area.value = [...rows.children].map((r) => {
-      const name = r.querySelector(".vname").value.trim().replace(/[:\[\]]/g, " ").trim();
+      const name = r.querySelector(".vname").value.trim().replace(/[:\[\]!]/g, " ").trim();
       const unit = r.querySelector(".vunit").value.trim().replace(/[\[\]|:]/g, "");
       if (!name) return "";
       if (fields) {
         const options = [...r.querySelectorAll(".chips .tag")].map((c) => c.dataset.value);
-        return `${name}${unit ? ` [${unit}]` : ""}${options.length ? `: ${options.join(" | ")}` : ""}`;
+        const free = options.length && r.querySelector(".vfree input").checked;
+        return `${name}${unit ? ` [${unit}]` : ""}${options.length ? `: ${options.join(" | ")}${free ? " | …" : ""}` : ""}`;
       }
       const value = r.querySelector(".vvalue").value.trim();
       return value ? `${name}: ${value}${unit && !value.endsWith(unit) ? ` ${unit}` : ""}` : "";
     }).filter(Boolean).join("\n");
   };
-  const addRow = (name = "", values = [], unit = "") => {
+  const addRow = (name = "", values = [], unit = "", free = false) => {
     const row = el("div", "valrow");
     const nameInput = el("input", "vname", { placeholder: box.dataset.lName, value: name, autocomplete: "off" });
     nameInput.setAttribute("list", "known-props");
@@ -733,6 +736,7 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
       const chips = el("div", "chips");
       const addChip = (text) => {
         const value = text.trim().replace(/[|]/g, "");
+        if (value === "…" || value === "...") { const box2 = row.querySelector(".vfree input"); if (box2) box2.checked = true; return; }
         if (!value || [...chips.children].some((c) => c.dataset.value === value)) return;
         const chip = el("button", "tag", { type: "button", textContent: `${value} ×`, title: box.dataset.lRemove });
         chip.dataset.value = value;
@@ -751,7 +755,12 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
     const unitInput = el("input", "vunit", { placeholder: box.dataset.lUnit, value: unit, autocomplete: "off" });
     const remove = el("button", "icon-btn del", { type: "button", textContent: "×", title: box.dataset.lRemove });
     remove.addEventListener("click", () => { row.remove(); serialize(); });
-    row.append(nameInput, middle, unitInput, remove);
+    if (fields) {
+      const label = el("label", "vfree check", { title: box.dataset.lFreeHelp || "" });
+      label.append(el("input", "", { type: "checkbox", checked: free }), ` ${box.dataset.lFree || ""}`);
+      row.append(nameInput, middle, unitInput, label, remove);
+      row.classList.add("with-free");
+    } else row.append(nameInput, middle, unitInput, remove);
     row.addEventListener("input", serialize);
     rows.append(row);
     return row;
@@ -762,8 +771,11 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
       const [head, ...rest] = line.split(":");
       const tail = rest.join(":").trim();
       if (!head.trim()) return;
-      const m = head.match(/^(.*?)\s*\[([^\]]*)\]\s*$/);
-      addRow((m ? m[1] : head).trim(), fields ? tail.split("|").map((v) => v.trim()).filter(Boolean) : [tail], m ? m[2].trim() : "");
+      const plain = head.replace(/!/g, " ");
+      const m = plain.match(/^(.*?)\s*\[([^\]]*)\]\s*$/);
+      const all = tail.split("|").map((v) => v.trim()).filter(Boolean);
+      const marks = ["…", "..."];
+      addRow((m ? m[1] : plain).trim(), fields ? all.filter((v) => !marks.includes(v)) : [tail], m ? m[2].trim() : "", all.some((v) => marks.includes(v)));
     });
     if (!rows.children.length && fields) addRow();
   };

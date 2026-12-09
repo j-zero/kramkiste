@@ -132,11 +132,13 @@ class Ctx:
         for name, pattern, lines in (
             (t("Potentiometer"), "{p} {r} {c} {d} {m}".format(p=t("Potentiometer"), r="{" + t("Resistance") + "}", c="{" + t("Curve") + "}",
                                                              d="{" + t("Diameter") + "}", m="{" + t("Mounting") + "}"),
-             [t("Resistance") + ": 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Curve") + ": A | B | C | W", t("Diameter") + ": 9 mm | 16 mm | 24 mm",
-              t("Shaft") + ": " + t("straight") + " | " + t("knurled"), t("Mounting") + ": " + t("PCB") + " | " + t("Solder lug"), t("Channels") + ": Mono | Stereo"]),
+             [t("Resistance") + " [Ω]: 1k | 5k | 10k | 50k | 100k | 500k | 1M | …", t("Curve") + ": A (log) | B (lin) | C (rev log) | W",
+              t("Diameter") + " [mm]: 9 | 16 | 24", t("Shaft") + ": " + t("straight") + " | " + t("knurled"),
+              t("Mounting") + ": " + t("PCB (straight)") + " | " + t("PCB (angled)") + " | " + t("Solder lug"),
+              t("Channels") + ": Mono | Stereo | Multi"]),
             (t("Resistor"), "{p} {v} {m} {w}".format(p=t("Resistor"), v="{" + t("Value") + "}", m="{" + t("Material") + "}", w="{" + t("Power") + "}"),
-             [t("Value") + ": 100 Ω | 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
-              t("Power") + ": 1/8 W | 1/4 W | 1/2 W | 1 W", t("Tolerance") + ": 1 % | 5 %"]),
+             [t("Value") + " [Ω]: 100 | 1k | 10k | 100k | 1M | …", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
+              t("Power") + " [W]: 1/8 | 1/4 | 1/2 | 1", t("Tolerance") + " [%]: 1 | 5"]),
         ):
             self.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?)", (name, "\n".join(lines), pattern))
 

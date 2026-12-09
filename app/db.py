@@ -323,6 +323,9 @@ def set_props(con, item_id: int, pairs: list[tuple[str, str]]) -> None:
     refresh_search(con, item_id)
 
 
+FREE_MARKS = ("…", "...")
+
+
 def templates(con) -> list[dict]:
     """Templates: a name, a name pattern, value fields ("Name" or "Name: option | option") and what a new
     item made from it starts with (kind, description, tags, compartments, contents)."""
@@ -332,11 +335,17 @@ def templates(con) -> list[dict]:
         for line in r["fields"].splitlines():
             name, _sep, opts = line.partition(":")
             unit = ""
+            name = name.replace("!", " ")
             m = re.match(r"^(.*?)\s*\[([^\]]*)\]\s*$", name)       # "Resistance [kΩ]: 1 | 10": the unit is optional
             if m:
                 name, unit = m.group(1), m.group(2).strip()
+            options = [o.strip() for o in opts.split("|") if o.strip()]
+            # The listed values are fixed: only they can be chosen. "…" as an entry ("10k | 100k | …") also allows a
+            # value typed by hand; a field without any values is always typed.
+            free = any(o in FREE_MARKS for o in options)
+            options = [o for o in options if o not in FREE_MARKS]
             if name.strip():
-                fields.append({"name": name.strip(), "unit": unit, "options": [o.strip() for o in opts.split("|") if o.strip()]})
+                fields.append({"name": name.strip(), "unit": unit, "options": options, "free": free or not options})
         try:
             data = json.loads(r["data"] or "{}")
         except ValueError:
@@ -357,7 +366,7 @@ def learn_options(con, template_id: int, pairs: list[tuple[str, str]]) -> None:
     changed = False
     for f in tpl["fields"]:
         value = given.get(f["name"].casefold())
-        if not value:
+        if not value or not f["free"]:
             continue
         if f["unit"] and value.endswith(f["unit"]):
             value = value[:-len(f["unit"])].strip()
@@ -366,7 +375,7 @@ def learn_options(con, template_id: int, pairs: list[tuple[str, str]]) -> None:
             f["options"].append(value)
             changed = True
     if changed:
-        lines = [f["name"] + (f" [{f['unit']}]" if f["unit"] else "") + (": " + " | ".join(f["options"]) if f["options"] else "")
+        lines = [f["name"] + (f" [{f['unit']}]" if f["unit"] else "") + (": " + " | ".join(f["options"] + (["…"] if f["free"] else [])) if f["options"] else "")
                  for f in tpl["fields"]]
         con.execute("UPDATE vtemplate SET fields=? WHERE id=?", ("\n".join(lines), template_id))
 
