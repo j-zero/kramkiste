@@ -418,11 +418,11 @@ def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
         by_parent.setdefault(r["parent_id"], []).append(r)
     for s in c.con.execute("SELECT item_id, parent_id, quantity FROM stock"):    # also lies here
         if s["item_id"] in by_id:
-            by_parent.setdefault(s["parent_id"], []).append({**dict(by_id[s["item_id"]]), "quantity": s["quantity"]})
+            by_parent.setdefault(s["parent_id"], []).append({**dict(by_id[s["item_id"]]), "quantity": s["quantity"], "extra": True})
 
     def build(r, depth=0):
         kids = [build(k, depth + 1) for k in by_parent.get(r["id"], [])] if depth < 30 else []
-        return {"id": r["id"], "name": r["name"], "kind": r["kind"], "quantity": r["quantity"],
+        return {"id": r["id"], "name": r["name"], "kind": r["kind"], "quantity": r["quantity"], "extra": bool(dict(r).get("extra")),
                 "children": kids, "count": sum(1 + k["count"] for k in kids)}
 
     def only_places(n):
@@ -496,8 +496,8 @@ def things_redirect(c: Ctx = Depends(ctx)):
 
 @app.get("/places")
 def places(c: Ctx = Depends(ctx), everything: int = 0):
-    """Only the places (buildings, rooms, shelves ...), with the number of items inside."""
-    return c.render("inventory.html", **_tree(c, everything, True))
+    """Everything by place, as a tree in which entries are moved directly: pick one, then tap where it belongs."""
+    return c.render("inventory.html", **{**_tree(c, everything, False), "places_only": True, "mover": True})
 
 
 def _all_places(nodes: list[dict]) -> list[dict]:
@@ -1303,8 +1303,13 @@ def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
     _get_item(c, item_id)
     target = None if to_top else _resolve_target(c, target_id, target_text)
     if not to_top and not target:
+        if c.request.headers.get("x-fetch") == "1":
+            return JSONResponse({"ok": False, "error": c.t("The storage location was not found or is ambiguous.")})
         return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
     error = db.move(c.con, item_id, target)
+    if c.request.headers.get("x-fetch") == "1":          # moved in the tree of places: the page reloads itself
+        c.con.commit()
+        return JSONResponse({"ok": not error, "error": c.t(error) if error else ""})
     return c.redirect(f"/i/{item_id}", error or "")
 
 

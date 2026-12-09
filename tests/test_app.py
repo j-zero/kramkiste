@@ -303,7 +303,7 @@ def test_places_tab(client):
     box = db.create(con, "container", "Box zqbox", shelf); db.create(con, "thing", "zqthing 10k", box); con.commit(); con.close()
     page = client.get("/places").text
     assert 'href="/places"' in client.get("/inventory?by=place").text and "Cellar zq" in page and "Shelf zq4" in page
-    assert "Box zqbox" not in page and "zqthing" not in page          # places only
+    assert "Box zqbox" in page and "zqthing" in page and "data-mover" in page          # everything by place, movable
 
 
 def test_add_places_form(client):
@@ -941,7 +941,7 @@ def test_header_tabs_are_icons_and_mark_the_current_page(client):
     page = client.get("/templates").text
     assert 'href="/templates" data-tip="Templates" aria-label="Templates" class=" on" aria-current="page"' in page
     assert 'href="/inventory" data-tip="Inventory" aria-label="Inventory" class="">' in page
-    assert "data-burger" in page and 'class="phone-only"' in page and 'href="/places" data-tip' not in page      # phone: burger menu; Places is part of Inventory
+    assert "data-burger" in page and 'class="phone-only"' in page and 'href="/places" data-tip="Places"' in page      # phone: burger menu; Places is a tab of its own
     assert 'class="on-wide"' in client.get("/assistant").text
     assert page.count('aria-current="page"') == 1 and "<h1>Inventory</h1>" in client.get("/inventory").text
 
@@ -1262,3 +1262,26 @@ def test_edit_form_moves_the_item(client):
     assert parent() == room
     client.post(f"/i/{shelf}/edit", data={"kind": "place", "name": "Regal X", "parent_id": str(room), "parent_text": "", "has_place": "1"})
     assert parent() is None                                                             # emptied: top level
+
+
+def test_places_tab_moves_entries(client):
+    con = db.connect(); room = db.create(con, "place", "Kammer Z"); shelf = db.create(con, "place", "Regal Z"); nut = db.create(con, "thing", "Mutter Z", shelf); con.commit(); con.close()
+    page = client.get("/places").text
+    assert 'href="/places"' in page and "data-mover" in page and f'data-node="{nut}"' in page and "data-pick" in page
+    assert "<div class=\"tree-root\" data-mover" not in client.get("/inventory?by=place").text
+    fetch = {"X-Fetch": "1"}
+    assert client.post(f"/i/{shelf}/move", data={"target_id": str(room)}, headers=fetch).json() == {"ok": True, "error": ""}
+    assert db.connect().execute("SELECT parent_id FROM item WHERE id=?", (shelf,)).fetchone()[0] == room
+    assert client.post(f"/i/{room}/move", data={"target_id": str(shelf)}, headers=fetch).json()["ok"] is False      # not into itself
+    assert client.post(f"/i/{shelf}/move", data={"to_top": "1"}, headers=fetch).json()["ok"]
+    assert db.connect().execute("SELECT parent_id FROM item WHERE id=?", (shelf,)).fetchone()[0] is None
+
+
+def test_thing_page_shows_container_code_and_photo_on_top(client):
+    con = db.connect(); room = db.create(con, "place", "Raum Q"); box = db.create(con, "container", "Kiste Q", room)
+    comp = db.create(con, "compartment", "Fach Q1", box); nut = db.create(con, "thing", "Mutter Q", comp); db.assign_code(con, "QQ77", box); con.commit(); con.close()
+    page = client.get(f"/i/{nut}").text
+    assert 'Kiste Q <span class="code row-ident">QQ77</span> › Fach Q1' in page and 'class="main-photo"' not in page
+    client.post(f"/i/{nut}/photo", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    page = client.get(f"/i/{nut}").text
+    assert page.index('class="main-photo"') < page.index('class="stepper"')

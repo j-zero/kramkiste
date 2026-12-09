@@ -627,6 +627,9 @@ def stocks(con, item_id: int) -> list[dict]:
         s["where"] = " › ".join(i["name"] for i in chain[:first])
         s["inside"] = " › ".join(i["name"] for i in chain[first:])
         s["container_id"] = chain[first]["id"] if first < len(chain) else 0
+        # every container with its code: that is what the label on the box says
+        s["inside_parts"] = [{"name": i["name"], "code": (codes_of(con, i["id"]) or [""])[0] if i["kind"] == "container" else ""}
+                             for i in chain[first:]]
         m = _NUMBER.match(s["quantity"] or "")
         s["num"] = m.group(1).replace(",", ".") if m else ("" if (s["quantity"] or "").strip() else "0")
         s["unit"] = m.group(2).strip() if m else ""

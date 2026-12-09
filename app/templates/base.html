@@ -16,7 +16,8 @@
   {% set here = request.url.path %}
   {% macro tab(href, label, ico, starts, cls="") %}<a href="{{ href }}" data-tip="{{ label }}" aria-label="{{ label }}" class="{{ cls }}{% for st in starts if here.startswith(st) %}{% if loop.first %} on{% endif %}{% endfor %}"{% for st in starts if here.startswith(st) %}{% if loop.first %} aria-current="page"{% endif %}{% endfor %}>{% if ico == "camera" %}{{ icon_ai(22, ai) }}{% else %}{{ icon(ico, 22) }}{% endif %}<span class="lbl">{{ label }}</span></a>{% endmacro %}
   <nav class="tabs">
-    {{ tab("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things", "/places"]) }}
+    {{ tab("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things"]) }}
+    {{ tab("/places", _("Places"), "pin", ["/places"]) }}
     {{ tab("/scan", _("Scan"), "scan", ["/scan", "/c/"]) }}
     {# Photo is its own tab on the phone only; on wide screens it is part of New #}
     {{ tab("/assistant", _("Photo"), "camera", ["/assistant", "/drafts"], "phone-only") }}

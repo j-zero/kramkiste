@@ -473,3 +473,32 @@ form.add-direct { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
   form.rename { flex-wrap: wrap; }
   form.rename input[name=name] { flex: 1 0 100%; }
 }
+/* Places tab: move entries right in the tree */
+.tree-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+details.tree > summary.tree-row { list-style-position: outside; }
+.tree-row .tree-name { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.tree-tools { margin-left: auto; display: flex; gap: .3rem; align-items: center; }
+.tree-pick { width: 2.2rem; height: 2rem; padding: 0; line-height: 1; color: var(--muted); }
+.tree-drop { display: none; padding: .25rem .6rem; }
+body.moving .tree-pick { visibility: hidden; }
+body.moving .carried > .tree-row .tree-pick, body.moving .carried.tree-row .tree-pick { visibility: visible; color: var(--accent); border-color: var(--accent); }
+body.moving .tree-drop { display: inline-block; }
+body.moving .carried .tree-drop { display: none; }
+.carried > .tree-row .tree-name, .carried.tree-row .tree-name { color: var(--accent); font-weight: 600; }
+.tree-row.drop-over { outline: 2px solid var(--accent); border-radius: 6px; }
+.tree-row[draggable] { cursor: grab; }
+.move-bar { position: sticky; top: .4rem; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between;
+  padding: .6rem .8rem; margin: .6rem 0; background: var(--card); border: 1px solid var(--accent); border-radius: 10px; }
+.move-bar[hidden] { display: none; }
+.move-bar .actions { margin: 0; }
+.thing-top { flex-direction: column; align-items: flex-start; }
+.thing-top .main-photo { margin: 0; }
+details.tree > summary.tree-row { list-style: none; }
+details.tree > summary.tree-row::-webkit-details-marker { display: none; }
+details.tree > summary.tree-row::before { content: "▸"; color: var(--muted); width: .8rem; flex: none; }
+details.tree[open] > summary.tree-row::before { content: "▾"; }
+.tree-row { flex-wrap: nowrap; }
+.tree-row .tree-name { flex: 0 1 auto; }
+.tree-tools { flex: none; }
+.move-bar { position: fixed; top: auto; left: .6rem; right: .6rem; bottom: .6rem; margin: 0; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
+body.moving main, body.moving .tree-root { padding-bottom: 6rem; }

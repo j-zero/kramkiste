@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% from "_macros.html" import picker, searchbar, invseg with context %}
+{% macro tools(n) %}{% if mover %}<span class="tree-tools">{% if not n.extra %}<button type="button" class="tree-pick" data-pick title="{{ _('Move') }}" aria-label="{{ _('Move') }}">⇅</button>{% endif %}{% if n.kind != "thing" %}<button type="button" class="tree-drop primary" data-drop title="{{ _('Move here') }}">{{ _("Put here") }}</button>{% endif %}</span>{% endif %}{% endmacro %}
 {% macro node(n) %}
 {% if n.children %}
-<details class="tree">
-  <summary><span class="icon">{{ kind_icon[n.kind] }}</span> <a href="/i/{{ n.id }}">{{ n.name }}</a>{% if n.quantity %} <span class="pill">{{ n.quantity }}</span>{% endif %} <small class="muted">{{ n.count }}</small></summary>
+<details class="tree" data-node="{{ n.id }}" data-kind="{{ n.kind }}"{% if n.extra %} data-extra{% endif %}>
+  <summary class="tree-row"{% if mover and not n.extra %} draggable="true"{% endif %}><span class="icon">{{ kind_icon[n.kind] }}</span> <a href="/i/{{ n.id }}" class="tree-name">{{ n.name }}</a>{% if n.quantity %} <span class="pill">{{ n.quantity }}</span>{% endif %} <small class="muted">{{ n.count }}</small>{{ tools(n) }}</summary>
   <div class="tree-children">{% for k in n.children %}{{ node(k) }}{% endfor %}</div>
 </details>
 {% else %}
-<div class="tree-leaf"><span class="icon">{{ kind_icon[n.kind] }}</span> <a href="/i/{{ n.id }}">{{ n.name }}</a>{% if n.quantity %} <span class="pill">{{ n.quantity }}</span>{% endif %}</div>
+<div class="tree-leaf tree-row" data-node="{{ n.id }}" data-kind="{{ n.kind }}"{% if n.extra %} data-extra{% endif %}{% if mover and not n.extra %} draggable="true"{% endif %}><span class="icon">{{ kind_icon[n.kind] }}</span> <a href="/i/{{ n.id }}" class="tree-name">{{ n.name }}</a>{% if n.quantity %} <span class="pill">{{ n.quantity }}</span>{% endif %}{{ tools(n) }}</div>
 {% endif %}
 {% endmacro %}
 {% block content %}
@@ -35,8 +36,11 @@
   </form>
 </details>
 {% endif %}
+{% if mover and tree %}<p class="muted">{{ _("Tap ⇅ on an entry, then the place where it belongs. On a computer you can also drag it there.") }}</p>
+<div class="move-bar" hidden><span><strong data-move-name></strong> – {{ _("tap where it belongs") }}</span>
+  <span class="actions"><button type="button" data-move-top>{{ _("To the top level") }}</button><button type="button" data-move-cancel>{{ _("Cancel") }}</button></span></div>{% endif %}
 {% if tree %}
-<div class="tree-root">{% for n in tree %}{{ node(n) }}{% endfor %}</div>
+<div class="tree-root"{% if mover %} data-mover{% endif %}>{% for n in tree %}{{ node(n) }}{% endfor %}</div>
 {% else %}
 <p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>
 {% endif %}
@@ -44,8 +48,82 @@
 {% endblock %}
 {% block scripts %}
 <script>
+  const treeKey = "kk-tree-open" + location.pathname;
+  const saveOpen = () => sessionStorage.setItem(treeKey, JSON.stringify([...document.querySelectorAll("details.tree[open]")].map((d) => d.dataset.node)));
+  try {
+    const open = new Set(JSON.parse(sessionStorage.getItem(treeKey) || "[]"));
+    document.querySelectorAll("details.tree").forEach((d) => { if (open.has(d.dataset.node)) d.open = true; });
+  } catch { /* start collapsed */ }
+  document.querySelectorAll("details.tree").forEach((d) => d.addEventListener("toggle", saveOpen));
   document.querySelectorAll("[data-tree]").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll("details.tree").forEach((d) => (d.open = b.dataset.tree === "open"));
   }));
+  // Moving in the tree: pick an entry (⇅ or drag), then tap the place where it belongs.
+  const root = document.querySelector(".tree-root[data-mover]");
+  if (root) {
+    const bar = document.querySelector(".move-bar");
+    const nodeOf = (el) => el.closest("[data-node]");
+    let carried = null;
+    const pick = (node) => {
+      root.querySelectorAll(".carried").forEach((n) => n.classList.remove("carried"));
+      carried = node;
+      document.body.classList.toggle("moving", !!node);
+      bar.hidden = !node;
+      if (!node) return;
+      node.classList.add("carried");
+      bar.querySelector("[data-move-name]").textContent = node.querySelector(".tree-name").textContent;
+    };
+    const allowed = (target) => carried && target && target.dataset.kind !== "thing" && !target.closest(".carried");
+    const move = async (target) => {
+      if (!carried || (target && !allowed(target))) return;
+      const body = new FormData();
+      if (target) body.append("target_id", target.dataset.node); else body.append("to_top", "1");
+      let answer = { ok: false, error: "" };
+      try { answer = await (await fetch(`/i/${carried.dataset.node}/move`, { method: "POST", body, headers: { "X-Fetch": "1" } })).json(); } catch { /* shown below */ }
+      if (!answer.ok) { alert(answer.error || "?"); return; }
+      saveOpen();
+      if (target) {                             // the target shows what it got, also if it was empty before
+        const open = new Set(JSON.parse(sessionStorage.getItem(treeKey) || "[]"));
+        open.add(target.dataset.node);
+        sessionStorage.setItem(treeKey, JSON.stringify([...open]));
+      }
+      sessionStorage.setItem("kk-tree-scroll", String(scrollY));
+      location.reload();
+    };
+    root.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-pick], [data-drop]");
+      if (!button) return;
+      e.preventDefault();                       // a button in a summary must not fold the branch
+      const node = nodeOf(button);
+      if (button.matches("[data-pick]")) pick(carried === node ? null : node); else move(node);
+    });
+    bar.querySelector("[data-move-cancel]").addEventListener("click", () => pick(null));
+    bar.querySelector("[data-move-top]").addEventListener("click", () => move(null));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") pick(null); });
+    // with a mouse: drag an entry onto a place
+    root.addEventListener("dragstart", (e) => {
+      const row = e.target.closest?.(".tree-row[draggable]");
+      if (!row) return;
+      pick(nodeOf(row));
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", carried.dataset.node);
+    });
+    root.addEventListener("dragover", (e) => {
+      const row = e.target.closest?.(".tree-row");
+      root.querySelectorAll(".drop-over").forEach((r) => r.classList.remove("drop-over"));
+      if (!row || !allowed(nodeOf(row))) return;
+      e.preventDefault();
+      row.classList.add("drop-over");
+    });
+    root.addEventListener("drop", (e) => {
+      const row = e.target.closest?.(".tree-row");
+      if (!row || !allowed(nodeOf(row))) return;
+      e.preventDefault();
+      move(nodeOf(row));
+    });
+    root.addEventListener("dragend", () => { root.querySelectorAll(".drop-over").forEach((r) => r.classList.remove("drop-over")); });
+    const y = sessionStorage.getItem("kk-tree-scroll");
+    if (y) { sessionStorage.removeItem("kk-tree-scroll"); scrollTo(0, Number(y)); }
+  }
 </script>
 {% endblock %}

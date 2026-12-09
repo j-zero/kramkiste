@@ -21,6 +21,7 @@
 </form>
 {% if item.kind == "thing" %}
 <div class="thing-top">
+{% if photos %}<a class="main-photo" href="/media/{{ photos[0].file }}" title="{{ _('Main photo') }}"><img src="/media/{{ photos[0].file }}" alt="{{ item.name }}" loading="lazy"></a>{% endif %}
 <form method="post" action="/i/{{ item.id }}/count" class="stepper" data-stepper>
   {% if stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in stocks %}<option value="{{ s.parent_id }}" data-num="{{ s.num }}" data-unit="{{ s.unit }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
   <button type="button" class="out" data-step="-1" title="{{ _('Took out') }}" aria-label="−1">−</button>
@@ -58,7 +59,7 @@
   {% for s in stocks %}
   <div class="stock-row">
     <div class="grow stock-place">
-      <a href="{{ '/i/%d' % s.parent_id if s.parent_id else '#' }}"><strong>{{ s.inside or s.where or _("Top level") }}</strong></a>
+      <a href="{{ '/i/%d' % s.parent_id if s.parent_id else '#' }}"><strong>{% if s.inside %}{% for part in s.inside_parts %}{{ " › " if not loop.first }}{{ part.name }}{% if part.code %} <span class="code row-ident">{{ part.code }}</span>{% endif %}{% endfor %}{% else %}{{ s.where or _("Top level") }}{% endif %}</strong></a>
       {% if s.inside %}<small class="muted">{% if s.where %}{{ _("stands in") }} {{ s.where }}{% else %}<a href="/i/{{ s.container_id }}">{{ _("The container has no place yet") }}</a>{% endif %}</small>{% endif %}
     </div>
     <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline"><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}"><button title="{{ _('Save') }}">✓</button></form>
