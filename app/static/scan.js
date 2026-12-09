@@ -4,8 +4,16 @@
   const video = document.getElementById("scan-video");
   const status = document.getElementById("scan-status");
   const open = (text) => {
-    const code = text.trim().replace(/\/+$/, "").split("/").pop();
+    // kramkiste://INSTANCE/CODE, an old http link ending in /c/CODE, or just the code
+    const parts = text.trim().replace(/\/+$/, "").split("/");
+    const code = parts.pop();
+    const instance = /^kramkiste:$/i.test(parts[0]) && parts.length === 3 ? parts[2] : "";
+    if (instance && instance.toUpperCase() !== status.dataset.instance) {
+      status.textContent = status.dataset.foreign;
+      return false;
+    }
     if (code) location.href = "/c/" + encodeURIComponent(code);
+    return true;
   };
   document.getElementById("scan-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -51,10 +59,10 @@
         const image = context.getImageData(0, 0, canvas.width, canvas.height);
         text = jsQR(image.data, image.width, image.height)?.data || "";
       }
-      if (text) {
+      if (text && open(text)) {
         done = true;
         video.srcObject.getTracks().forEach((track) => track.stop());
-        return open(text);
+        return;
       }
     }
     setTimeout(tick, 150);

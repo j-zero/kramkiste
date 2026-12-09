@@ -121,6 +121,15 @@ def set_setting(con, key: str, value: str) -> None:
 
 # ------------------------------------------------------------------------ codes
 
+def instance_id(con) -> str:
+    """ID of this Kramkiste instance; part of every QR code so apps can tell instances apart."""
+    value = setting(con, "instance_id")
+    if not value:
+        value = "".join(secrets.choice(ALPHABET) for _ in range(6))
+        set_setting(con, "instance_id", value)
+    return value
+
+
 def norm_code(text: str) -> str:
     """Turn typed input or a scanned link into the bare code."""
     text = text.strip().rstrip("/")

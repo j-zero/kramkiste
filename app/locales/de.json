@@ -99,7 +99,6 @@
  "Label format": "Etikettenformat",
  "Positions already used on the first sheet": "Schon benutzte Plätze auf dem ersten Bogen",
  "Create PDF": "PDF erzeugen",
- "Print at 100 % (no fit to page). The QR codes point to {url}.": "Mit 100 % drucken (nicht auf Seite anpassen). Die QR-Codes verweisen auf {url}.",
  "Label formats": "Etikettenformate",
  "Delete this format?": "Dieses Format löschen?",
  "Edit format": "Format bearbeiten",
@@ -147,8 +146,6 @@
  "AI is set up (model {model}).": "Die KI ist eingerichtet (Modell {model}).",
  "AI is not set up. Everything works without it; to enable it, set ANTHROPIC_API_KEY for the container.": "Die KI ist nicht eingerichtet. Alles funktioniert auch ohne sie; zum Einschalten ANTHROPIC_API_KEY für den Container setzen.",
  "System": "System",
- "Address printed into the QR codes": "Adresse in den QR-Codes",
- "Set this before printing labels: the address is part of every printed QR code. The short code below it works with any address.": "Stell das vor dem Drucken ein: Die Adresse steckt in jedem gedruckten QR-Code. Der kurze Code darunter funktioniert mit jeder Adresse.",
  "Length of new codes": "Länge neuer Codes",
  "Users": "Benutzer",
  "Administrator": "Administrator",
@@ -169,5 +166,9 @@
  "QR code only": "Nur QR-Code",
  "Mark in the middle of the QR code": "Zeichen in der Mitte des QR-Codes",
  "K for Kramkiste": "K für Kramkiste",
- "None": "Keins"
+ "None": "Keins",
+ "Print at 100 % (no fit to page). The QR codes contain kramkiste://ID/CODE and are opened by the Kramkiste app or its scan page.": "Mit 100 % drucken (nicht auf Seite anpassen). Die QR-Codes enthalten kramkiste://ID/CODE und werden von der Kramkiste-App oder der Scan-Seite geöffnet.",
+ "Instance ID": "Instanz-ID",
+ "Every QR code contains this ID (kramkiste://ID/CODE). Enter it in the Kramkiste app to tell instances apart, for example home and work. Changing it makes already printed labels unusable for the app.": "Jeder QR-Code enthält diese ID (kramkiste://ID/CODE). Trage sie in der Kramkiste-App ein, um Instanzen zu unterscheiden, zum Beispiel Zuhause und Arbeit. Wenn du sie änderst, passen bereits gedruckte Etiketten nicht mehr zur App.",
+ "This code belongs to another Kramkiste instance.": "Dieser Code gehört zu einer anderen Kramkiste-Instanz."
 }

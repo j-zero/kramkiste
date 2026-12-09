@@ -507,12 +507,12 @@ def qr_image(code: str, c: Ctx = Depends(ctx)):
     code = db.norm_code(code)
     if not db.code_valid(code):
         return Response(status_code=404)
-    return Response(labels.qr_svg(f"{c.base_url()}/c/{code}"), media_type="image/svg+xml")
+    return Response(labels.qr_svg(labels.code_uri(db.instance_id(c.con), code)), media_type="image/svg+xml")
 
 
 @app.get("/scan")
 def scan_page(c: Ctx = Depends(ctx)):
-    return c.render("scan.html")
+    return c.render("scan.html", instance_id=db.instance_id(c.con))
 
 
 # ----------------------------------------------------------------------- labels
@@ -527,7 +527,7 @@ def labels_page(c: Ctx = Depends(ctx), item: int = 0, children: int = 0, edit: i
         formats=c.con.execute("SELECT * FROM label_format ORDER BY id").fetchall(),
         edit=c.con.execute("SELECT * FROM label_format WHERE id=?", (edit,)).fetchone(),
         free=c.con.execute("SELECT COUNT(*) FROM code WHERE item_id IS NULL").fetchone()[0],
-        base_url=c.base_url(),
+        instance_id=db.instance_id(c.con),
     )
 
 
@@ -552,7 +552,7 @@ def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: int = Form
         pairs = [(code, "") for code in db.new_codes(c.con, max(1, min(count, 2000)))]
     if not pairs:
         return c.redirect("/labels", "There is nothing to print.")
-    pdf = labels.sheet_pdf(fmt, pairs, c.base_url(), skip, layout, mark == "k")
+    pdf = labels.sheet_pdf(fmt, pairs, db.instance_id(c.con), skip, layout, mark == "k")
     c.con.commit()
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": 'inline; filename="labels.pdf"'})
@@ -634,7 +634,7 @@ def settings_page(c: Ctx = Depends(ctx)):
     return c.render(
         "settings.html", locales=i18n.locales(),
         users=c.con.execute("SELECT id,name,admin,locale FROM users ORDER BY name").fetchall(),
-        base_url=db.setting(c.con, "base_url"), effective_base_url=c.base_url(),
+        instance_id=db.instance_id(c.con),
         code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.MODEL,
     )
 
@@ -651,8 +651,10 @@ def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str 
 
 
 @app.post("/settings/system")
-def save_system(c: Ctx = Depends(admin_ctx), base_url: str = Form(""), code_length: int = Form(4)):
-    db.set_setting(c.con, "base_url", base_url.strip().rstrip("/"))
+def save_system(c: Ctx = Depends(admin_ctx), instance_id: str = Form(""), code_length: int = Form(4)):
+    wanted = db.norm_code(instance_id)
+    if wanted and db.code_valid(wanted) and wanted != db.instance_id(c.con):
+        db.set_setting(c.con, "instance_id", wanted)
     db.set_setting(c.con, "code_length", str(max(3, min(code_length, 8))))
     return c.redirect("/settings", "Saved.")
 

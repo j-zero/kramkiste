@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gruvbox Dark -->
+    <color name="bg">#282828</color>
+    <color name="card">#3c3836</color>
+    <color name="text">#ebdbb2</color>
+    <color name="muted">#a89984</color>
+    <color name="accent">#fabd2f</color>
+    <color name="icon_background">#282828</color>
+
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+</resources>

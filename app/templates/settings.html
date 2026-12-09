@@ -17,10 +17,10 @@
 {% if user.admin %}
 <h2>{{ _("System") }}</h2>
 <form method="post" action="/settings/system" class="stack narrow">
-  <label>{{ _("Address printed into the QR codes") }}
-    <input name="base_url" value="{{ base_url }}" placeholder="{{ effective_base_url }}">
+  <label>{{ _("Instance ID") }}
+    <input name="instance_id" class="code" value="{{ instance_id }}" autocapitalize="characters" autocomplete="off">
   </label>
-  <p class="muted">{{ _("Set this before printing labels: the address is part of every printed QR code. The short code below it works with any address.") }}</p>
+  <p class="muted">{{ _("Every QR code contains this ID (kramkiste://ID/CODE). Enter it in the Kramkiste app to tell instances apart, for example home and work. Changing it makes already printed labels unusable for the app.") }}</p>
   <label>{{ _("Length of new codes") }}<input name="code_length" type="number" min="3" max="8" value="{{ code_length }}"></label>
   <button class="primary">{{ _("Save") }}</button>
 </form>

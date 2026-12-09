@@ -132,5 +132,9 @@ def test_label_layouts_and_mark(client):
     page = client.get("/labels").text
     assert "Compact: code below the QR code" in page and "QR code only" in page
     from app import labels
-    assert b">K</text>" in labels.qr_svg("https://x.example/c/ABCD")
-    assert b">K</text>" not in labels.qr_svg("https://x.example/c/ABCD", mark=False)
+    assert labels.code_uri("HOME42", "ABCD") == "kramkiste://HOME42/ABCD"
+    from app import db
+    con = db.connect()
+    assert len(db.instance_id(con)) == 6 and db.instance_id(con) == db.instance_id(con)  # stable
+    assert b">K</text>" in labels.qr_svg("kramkiste://HOME42/ABCD")
+    assert b">K</text>" not in labels.qr_svg("kramkiste://HOME42/ABCD", mark=False)

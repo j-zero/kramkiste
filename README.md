@@ -89,6 +89,30 @@ codes. Formats are millimetre-exact and editable; included are A4 cut-out sheets
 and some common Avery/Herma sheets, plus single-label printer sizes. Define your own in the UI.
 Print at 100 %. Use *positions already used* to continue a half-used sheet.
 
+## QR codes and instances
+
+A QR code contains only `kramkiste://INSTANCE/CODE`, for example `kramkiste://K7M2PX/F83G`: no
+web address, so a stranger who scans a label learns nothing about your server. Every instance
+has its own ID (Settings, admin). That way one phone can use several instances (home, work,
+another household): the app keeps a list of name, address and ID, and a scanned code opens the
+instance with the matching ID. The web app's scan page and the typed code field understand the
+same format (and plain codes).
+
+## Android app
+
+`android/` is a small WebView shell (no dependencies, Java, Android 10+). It stores your
+instances, lets the web page use the camera (scanning, photos), opens `kramkiste://` links from
+any camera app and shows label PDFs in a PDF viewer.
+
+```
+cd android && echo "sdk.dir=$HOME/Android/Sdk" > local.properties
+gradle assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On first start enter a name, the address of your server and the instance ID. Long press an
+instance in the list to remove it.
+
 Three layouts: **with room for handwriting** (small QR code, code beside it, ruled lines below),
 **compact** (code directly below the QR code, nothing else) and **QR code only**. By default a
 small **K** sits in the middle of every QR code, so a glance tells a Kramkiste code from any other.

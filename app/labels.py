@@ -15,6 +15,12 @@ TEXT_FONT = "Helvetica"
 EC = "h"            # highest error correction leaves room for the K mark in the middle
 MARK_RATIO = 0.2    # side of the K box relative to the QR code
 LAYOUTS = ("notes", "compact", "qr")
+SCHEME = "kramkiste"
+
+
+def code_uri(instance: str, code: str) -> str:
+    """What the QR code contains: no web address, the Kramkiste app opens it."""
+    return f"{SCHEME}://{instance}/{code}"
 
 
 def _matrix(content: str) -> list[list[int]]:
@@ -152,7 +158,7 @@ def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
                             _clip(name, TEXT_FONT, small, w - 2 * pad))
 
 
-def sheet_pdf(fmt, labels: list[tuple[str, str]], base_url: str, skip: int = 0,
+def sheet_pdf(fmt, labels: list[tuple[str, str]], instance: str, skip: int = 0,
               layout: str = "notes", mark: bool = True) -> bytes:
     """fmt: a label_format row. labels: (code, name) pairs. skip: used positions on the first sheet.
     layout: see _draw_label. mark: put a small K in the middle of the QR code."""
@@ -173,7 +179,7 @@ def sheet_pdf(fmt, labels: list[tuple[str, str]], base_url: str, skip: int = 0,
         col, row = pos % fmt["cols"], pos // fmt["cols"]
         x = (fmt["margin_left"] + col * (fmt["width"] + fmt["gap_x"])) * mm
         y = ph - (fmt["margin_top"] + row * (fmt["height"] + fmt["gap_y"])) * mm - h
-        _draw_label(c, x, y, w, h, f"{base_url}/c/{code}", code, name, layout, mark)
+        _draw_label(c, x, y, w, h, code_uri(instance, code), code, name, layout, mark)
         pos = (pos + 1) % per_page
     c.save()
     return out.getvalue()

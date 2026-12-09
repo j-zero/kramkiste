@@ -5,6 +5,8 @@
 <p id="scan-status" class="muted"
    data-starting="{{ _('Starting camera…') }}"
    data-aim="{{ _('Point the camera at a label.') }}"
+   data-instance="{{ instance_id }}"
+   data-foreign="{{ _('This code belongs to another Kramkiste instance.') }}"
    data-nocamera="{{ _('No camera available. Type the code instead, or open the label with the camera app of the phone.') }}"></p>
 <form id="scan-form" class="searchbar">
   <input id="scan-code" class="code" placeholder="{{ _('Type the code') }}" autocapitalize="characters" autocomplete="off">
