@@ -23,25 +23,24 @@
 </section>
 {% endif %}
 
-{% if ai and not pending_photo %}
-<section class="box" id="ai-box" data-working="{{ _('Working…') }}" data-failed="{{ _('That did not work.') }}">
-  <label>{{ _("Describe it in your own words") }}
-    <textarea id="ai-text" rows="3" placeholder="{{ _('Organizer with 8 compartments, linear pots 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M') }}"></textarea>
-  </label>
-  <button type="button" id="ai-button">{{ _("Fill in the form with AI") }}</button>
-  <span id="ai-status" class="muted"></span>
-</section>
-{% endif %}
-
 <form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" {{ "autofocus" if not ai }}></label>
-  <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
-  <label>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
-  <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <label>{{ _("Stored in") }}
     {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path) }}
   </label>
+  {% if ai and not pending_photo %}
+  <section class="box" id="ai-box" data-working="{{ _('Working…') }}" data-failed="{{ _('That did not work.') }}">
+    <label>{{ _("Describe it in your own words") }}
+      <textarea id="ai-text" rows="3" placeholder="{{ _('Organizer with 8 compartments, linear pots 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M') }}"></textarea>
+    </label>
+    <button type="button" id="ai-button">{{ _("Fill in the form with AI") }}</button>
+    <span id="ai-status" class="muted"></span>
+  </section>
+  {% endif %}
+  <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
+  <label>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
+  <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <details {{ "open" if kind != "thing" }}>
     <summary>{{ _("Contents and compartments") }}</summary>
     <label>{{ _("One line per thing or compartment") }}

@@ -179,11 +179,31 @@ def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
                             _clip(name, TEXT_FONT, small, w - 2 * pad))
 
 
+# Compact and QR-only labels need far less room than the format's cells, so on cut sheets
+# (the user cuts them out anyway) they are packed tighter to save paper. Sizes in mm.
+PACKED_SIZE = {"compact": (20, 27), "qr": (20, 20)}
+PACK_MARGIN = 10
+
+
+def pack(fmt, layout: str) -> dict:
+    """The format as a dict; for compact/QR-only layouts on cut sheets with a smaller grid."""
+    f = dict(fmt)
+    if layout in PACKED_SIZE and f["cut_lines"] and f["cols"] * f["rows"] > 1:
+        w, h = PACKED_SIZE[layout]
+        cols = int((f["page_w"] - 2 * PACK_MARGIN) // w)
+        rows = int((f["page_h"] - 2 * PACK_MARGIN) // h)
+        if cols >= 1 and rows >= 1 and cols * rows > f["cols"] * f["rows"]:
+            f.update(width=w, height=h, cols=cols, rows=rows, gap_x=0, gap_y=0,
+                     margin_left=(f["page_w"] - cols * w) / 2, margin_top=(f["page_h"] - rows * h) / 2)
+    return f
+
+
 def sheet_pdf(fmt, labels: list[tuple[str, str]], instance: str, skip: int = 0,
               layout: str = "notes", mark: bool = True) -> bytes:
     """fmt: a label_format row. labels: (code, name) pairs. skip: used positions on the first sheet.
     layout: see _draw_label. mark: put a small K in the middle of the QR code."""
     layout = layout if layout in LAYOUTS else "notes"
+    fmt = pack(fmt, layout)
     out = io.BytesIO()
     pw, ph = fmt["page_w"] * mm, fmt["page_h"] * mm
     c = canvas.Canvas(out, pagesize=(pw, ph))

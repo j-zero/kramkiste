@@ -170,5 +170,8 @@
  "Print at 100 % (no fit to page). The QR codes contain kramkiste://ID/CODE and are opened by the Kramkiste app or its scan page.": "Mit 100 % drucken (nicht auf Seite anpassen). Die QR-Codes enthalten kramkiste://ID/CODE und werden von der Kramkiste-App oder der Scan-Seite geöffnet.",
  "Instance ID": "Instanz-ID",
  "Every QR code contains this ID (kramkiste://ID/CODE). Enter it in the Kramkiste app to tell instances apart, for example home and work. Changing it makes already printed labels unusable for the app.": "Jeder QR-Code enthält diese ID (kramkiste://ID/CODE). Trage sie in der Kramkiste-App ein, um Instanzen zu unterscheiden, zum Beispiel Zuhause und Arbeit. Wenn du sie änderst, passen bereits gedruckte Etiketten nicht mehr zur App.",
- "This code belongs to another Kramkiste instance.": "Dieser Code gehört zu einer anderen Kramkiste-Instanz."
+ "This code belongs to another Kramkiste instance.": "Dieser Code gehört zu einer anderen Kramkiste-Instanz.",
+ "On cut sheets, compact and QR-only labels are packed smaller (20 × 27 mm and 20 × 20 mm) to save paper.": "Auf Schneidebögen werden kompakte und reine QR-Etiketten kleiner gepackt (20 × 27 mm und 20 × 20 mm), um Papier zu sparen.",
+ "AI: {model}": "KI: {model}",
+ "AI: off": "KI: aus"
 }

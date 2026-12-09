@@ -146,3 +146,22 @@ def test_label_previews(client):
             r = client.get(f"/labels/preview.svg?layout={layout}&mark={mark}")
             assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg")
     assert 'type="radio" name="layout"' in client.get("/labels").text
+
+
+def test_packed_cut_sheets(client):
+    import re
+    from app import db, labels
+    fmt = db.connect().execute("SELECT * FROM label_format WHERE id=1").fetchone()
+    pages = lambda pdf: len(re.findall(rb"/Type\s*/Page[^s]", pdf))
+    codes = [(f"AB{i:03d}", "") for i in range(100)]
+    assert pages(labels.sheet_pdf(fmt, codes, "HOME42", 0, "notes")) == 4   # 32 per sheet
+    assert pages(labels.sheet_pdf(fmt, codes, "HOME42", 0, "qr")) == 1      # 117 per sheet
+    assert pages(labels.sheet_pdf(fmt, codes, "HOME42", 0, "compact")) == 2  # 90 per sheet
+    single = db.connect().execute("SELECT * FROM label_format WHERE id=7").fetchone()
+    assert labels.pack(single, "qr")["width"] == single["width"]            # single labels stay as they are
+
+
+def test_footer_shows_version(client):
+    from app import version
+    page = client.get("/").text
+    assert "<footer>" in page and version.VERSION in page

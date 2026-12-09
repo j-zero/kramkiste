@@ -29,6 +29,7 @@
       <span>{{ text }}</span></label>
     {% endfor %}
   </fieldset>
+  <p class="muted">{{ _("On cut sheets, compact and QR-only labels are packed smaller (20 × 27 mm and 20 × 20 mm) to save paper.") }}</p>
   <label>{{ _("Label format") }}
     <select name="format_id">{% for f in formats %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>
   </label>

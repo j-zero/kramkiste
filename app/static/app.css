@@ -91,3 +91,5 @@ label.choice:has(input:checked) { border-color: var(--accent); }
 label.choice img { background: #fff; border-radius: 4px; max-width: 100%; height: auto; }
 label.choice input { position: absolute; opacity: 0; pointer-events: none; }
 label.choice span { font-size: .9rem; text-align: center; }
+
+footer { max-width: 46rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }

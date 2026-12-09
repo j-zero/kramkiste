@@ -27,6 +27,9 @@
 {% if msg %}<p class="msg">{{ _(msg) }}</p>{% endif %}
 {% block content %}{% endblock %}
 </main>
+{% if user %}
+<footer>{{ app_name }} · <span class="code">{{ version }}</span> · {% if ai %}{{ _("AI: {model}", model=ai_model) }}{% else %}{{ _("AI: off") }}{% endif %}</footer>
+{% endif %}
 <script src="/static/app.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>
