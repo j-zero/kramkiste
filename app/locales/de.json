@@ -481,5 +481,7 @@
  "stands in": "steht in",
  "The container has no place yet": "Der Behälter hat noch keinen Ort",
  "Below this quantity the thing appears under Running low.": "Unter dieser Menge erscheint das Ding unter „Geht zur Neige“.",
- "Filter by tag": "Nach Tag filtern"
+ "Filter by tag": "Nach Tag filtern",
+ "Turn left": "Nach links drehen",
+ "Turn right": "Nach rechts drehen"
 }

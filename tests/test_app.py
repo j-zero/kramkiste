@@ -1175,3 +1175,22 @@ def test_thing_shows_container_and_where_the_container_stands(client):
     assert "<strong>Lwbox › B5K</strong>" in page and "stands in Lwroom › Lwshelf" in page
     assert "The container has no place yet" in client.get(f"/i/{t2}").text
     assert page.index("Lies in") < page.index("props-box") < page.index("<summary>Minimum stock")
+
+
+def test_photo_can_be_turned(client):
+    import io
+    from PIL import Image
+    buf = io.BytesIO(); img = Image.new("RGB", (40, 20), (200, 30, 30)); img.putpixel((0, 0), (0, 0, 255)); img.save(buf, "PNG")
+    con = db.connect(); thing = db.create(con, "thing", "Rotthing"); con.commit(); con.close()
+    client.post(f"/i/{thing}/photo", files=[("photo", ("a.png", buf.getvalue(), "image/png"))])
+    row = db.connect().execute("SELECT id, file FROM photo WHERE item_id=?", (thing,)).fetchone()
+    assert "Turn right" in client.get(f"/i/{thing}").text
+    client.post(f"/photo/{row['id']}/rotate", data={"direction": "right"})
+    new = db.connect().execute("SELECT file FROM photo WHERE id=?", (row["id"],)).fetchone()["file"]
+    assert new != row["file"] and not (db.PHOTO_DIR / row["file"]).exists()
+    with Image.open(db.PHOTO_DIR / new) as turned:
+        assert turned.size == (20, 40) and turned.getpixel((19, 0)) == (0, 0, 255)      # top left went to top right
+    client.post(f"/photo/{row['id']}/rotate", data={"direction": "left"})
+    back = db.connect().execute("SELECT file FROM photo WHERE id=?", (row["id"],)).fetchone()["file"]
+    with Image.open(db.PHOTO_DIR / back) as again:
+        assert again.size == (40, 20) and again.getpixel((0, 0)) == (0, 0, 255)

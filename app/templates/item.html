@@ -136,7 +136,10 @@
   {% for p in photos %}
   <figure>
     <a href="/media/{{ p.file }}"><img src="/media/{{ p.file }}" alt="" loading="lazy"></a>
-    <form method="post" action="/photo/{{ p.id }}/delete" data-confirm="{{ _('Delete this photo?') }}"><button class="link">{{ _("Delete") }}</button></form>
+    <figcaption>
+      <form method="post" action="/photo/{{ p.id }}/rotate" class="inline"><button class="icon-btn" name="direction" value="left" title="{{ _('Turn left') }}" aria-label="{{ _('Turn left') }}">↺</button><button class="icon-btn" name="direction" value="right" title="{{ _('Turn right') }}" aria-label="{{ _('Turn right') }}">↻</button></form>
+      <form method="post" action="/photo/{{ p.id }}/delete" data-confirm="{{ _('Delete this photo?') }}"><button class="link">{{ _("Delete") }}</button></form>
+    </figcaption>
   </figure>
   {% endfor %}
 </div>

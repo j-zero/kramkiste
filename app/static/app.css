@@ -439,3 +439,5 @@ div.props-edit .tpl-fields label { margin-top: .5rem; display: block; }
 .chips.tagfilter .tag.on small { color: inherit; opacity: .75; }
 .chips.tagfilter .tag { display: inline-flex; align-items: baseline; gap: .35rem; white-space: nowrap; }
 .chips.tagfilter .tag small { display: inline; font-size: .8em; }
+.photos figcaption { display: flex; align-items: center; justify-content: center; gap: .6rem; }
+.photos figcaption .icon-btn { font-size: 1.15rem; padding: 0 .35rem; }

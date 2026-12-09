@@ -1313,6 +1313,31 @@ def add_photo(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = Fil
     return c.redirect(f"/i/{item_id}")
 
 
+@app.post("/photo/{photo_id}/rotate")
+def rotate_photo(photo_id: int, c: Ctx = Depends(ctx), direction: str = Form("right")):
+    """Turn a photo by a quarter. The turned picture gets a new file name, so no browser shows the old one."""
+    from PIL import Image, ImageOps
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    back = f"/i/{p['item_id']}"
+    old = db.PHOTO_DIR / p["file"]
+    try:
+        with Image.open(old) as img:
+            fmt = img.format
+            img = ImageOps.exif_transpose(img)           # a phone's "this side up" note becomes real pixels first
+            img = img.transpose(Image.Transpose.ROTATE_90 if direction == "left" else Image.Transpose.ROTATE_270)
+            name = f"{uuid.uuid4().hex}.{old.suffix.lstrip('.')}"
+            img.save(db.PHOTO_DIR / name, format=fmt, **({"quality": 92} if fmt in ("JPEG", "WEBP") else {}))
+    except (OSError, ValueError):
+        return c.redirect(back, "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    c.con.execute("UPDATE photo SET file=? WHERE id=?", (name, photo_id))
+    c.con.commit()
+    if p["file"] not in db.trash_files(c.con):
+        old.unlink(missing_ok=True)
+    return c.redirect(back)
+
+
 @app.post("/photo/{photo_id}/delete")
 def delete_photo(photo_id: int, c: Ctx = Depends(ctx)):
     p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
