@@ -1699,3 +1699,26 @@ def test_collection_fields_on_every_thing(client):
     client.post(f"/i/{t}/props", data={"values": "Akku: 2000", "clear": "Bestellnummer"})
     assert {p["name"] for p in db.props_of(db.connect(), t)} == {"Akku"}
     assert "Bestellnummer" in client.get("/collections").text
+
+
+def test_ask_books_what_was_taken_out(client, monkeypatch):
+    import json as _json
+    from app import ai
+    con = db.connect()
+    box = db.create(con, "container", "Zzpotikiste"); other = db.create(con, "container", "Zzpotikiste2")
+    pot = db.create(con, "thing", "Zzpoti 10k lin", box, quantity="6 Stk")
+    db.add_stock(con, pot, other, "3")
+    con.commit()
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "answer", lambda q, listing, lang: ai.Answer(
+        answer="2 entnommen", item_ids=[pot], bookings=[ai.Booking(item_id=pot, place_id=other, delta=-2), ai.Booking(item_id=99999, place_id=0, delta=-1)]))
+    page = client.get("/ask", params={"q": "Zwei Potis 10k Lin entnommen"}).text
+    assert "3 → 1" in page and 'action="/ask/book"' in page and "99999" not in page
+    assert db.item(db.connect(), pot)["quantity"] == "6 Stk"             # nothing booked before confirming
+    proposal = [{"item_id": pot, "place_id": other, "delta": -2, "primary": False}, {"item_id": pot, "place_id": 0, "delta": -1, "primary": True}]
+    client.post("/ask/book", data={"bookings": _json.dumps(proposal)})
+    con = db.connect()
+    assert db.item(con, pot)["quantity"] == "5 Stk"
+    assert con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (pot, other)).fetchone()[0] == "1"
+    client.post("/ask/book", data={"bookings": _json.dumps([{"item_id": pot, "place_id": box + 12345, "delta": -1, "primary": False}])})
+    assert db.item(db.connect(), pot)["quantity"] == "5 Stk"             # a place the thing is not in: ignored

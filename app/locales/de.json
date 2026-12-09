@@ -388,8 +388,6 @@
  "{name} is in the trash and can be restored for {days} days.": "{name} liegt im Papierkorb und lässt sich {days} Tage lang wiederherstellen.",
  "Ask": "Fragen",
  "Ask a question, the AI answers from the inventory": "Stell eine Frage, die KI antwortet aus dem Inventar",
- "e.g. Do I still have 10k pots, and where?": "z. B. Habe ich noch 10k-Potis, und wo?",
- "The AI reads the inventory list and answers with place and quantity.": "Die KI liest die Inventarliste und antwortet mit Ort und Menge.",
  "Data": "Daten",
  "Export as CSV": "Export als CSV",
  "Export as JSON": "Export als JSON",
@@ -592,5 +590,11 @@
  "{n} entries changed.": "{n} Einträge geändert.",
  "Fields of every thing": "Felder jedes Dings",
  "Fields of {name}": "Felder von {name}",
- "Every thing in this collection shows these fields to fill in, e.g. order number, plug or battery.": "Jedes Ding dieser Sammlung zeigt diese Felder zum Ausfüllen, z. B. Bestellnummer, Stecker oder Akku."
+ "Every thing in this collection shows these fields to fill in, e.g. order number, plug or battery.": "Jedes Ding dieser Sammlung zeigt diese Felder zum Ausfüllen, z. B. Bestellnummer, Stecker oder Akku.",
+ "Book": "Buchen",
+ "no place": "ohne Ort",
+ "Nothing was booked.": "Nichts gebucht.",
+ "Booked: {names}": "Gebucht: {names}",
+ "e.g. Do I still have 10k pots? – Took two 10k lin pots": "z. B. Habe ich noch 10k-Potis? – Zwei Potis 10k lin entnommen",
+ "The AI reads the inventory list and answers with place and quantity. Report what you took out or put in, and it proposes the booking.": "Die KI liest die Inventarliste und antwortet mit Ort und Menge. Sag, was du entnommen oder dazugelegt hast, dann schlägt sie die Buchung vor."
 }

@@ -3,11 +3,22 @@
 {% block content %}
 <h1>{{ _("Ask") }}</h1>
 <form action="/ask" class="searchbar" data-busy="{{ _('Working…') }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="{{ _('e.g. Do I still have 10k pots, and where?') }}" autofocus>
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ _('e.g. Do I still have 10k pots? – Took two 10k lin pots') }}" autofocus>
   <button class="primary">{{ _("Ask") }}</button>
 </form>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 {% if answer %}<p class="pre scanned">{{ answer }}</p>{% endif %}
+{% if bookings %}
+<form method="post" action="/ask/book" class="stack bookings">
+  <input type="hidden" name="bookings" value="{{ bookings|tojson|forceescape }}">
+  <div class="list">{% for b in bookings %}
+    <div class="row booking"><span class="grow"><strong>{{ ("−" if b.delta < 0 else "+") ~ b.amount }} {{ b.name }}</strong>
+      <small>{{ b.path or _("no place") }}</small></span>
+      <span class="pill">{{ b.before }} → {{ b.after }}</span></div>{% endfor %}
+  </div>
+  <div class="actions"><button class="primary" autofocus>{{ _("Book") }}</button> <a class="button" href="/ask">{{ _("Cancel") }}</a></div>
+</form>
+{% endif %}
 {% if hits %}<div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>{% endif %}
-{% if not q %}<p class="muted">{{ _("The AI reads the inventory list and answers with place and quantity.") }}</p>{% endif %}
+{% if not q %}<p class="muted">{{ _("The AI reads the inventory list and answers with place and quantity. Report what you took out or put in, and it proposes the booking.") }}</p>{% endif %}
 {% endblock %}

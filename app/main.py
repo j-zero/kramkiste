@@ -2368,7 +2368,7 @@ ASK_LINES = 400
 def ask_page(c: Ctx = Depends(ctx), q: str = ""):
     """A question in plain words ("do I still have 10k pots?"), answered by the AI from the inventory."""
     q = q.strip()
-    answer, hits, error = "", [], ""
+    answer, hits, error, bookings = "", [], "", []
     if q and not ai.enabled():
         error = c.t("AI is not set up.")
     elif q:
@@ -2382,14 +2382,58 @@ def ask_page(c: Ctx = Depends(ctx), q: str = ""):
             h = db._hit(c.con, r)
             where = " + ".join(x for x in [h["path"], *h.get("also", [])] if x)
             values = ", ".join(f"{p['name']} {p['value']}" for p in db.props_of(c.con, r["id"]))
-            lines.append(f"{r['id']} | {r['kind']} | {r['name']} | {h['quantity']} | {where} | {values} | {', '.join(db.tags_of(c.con, r['id']))}")
+            stock = "; ".join(f"{s['parent_id']}: {s['quantity'] or '?'} @ {s['path']}" for s in db.stocks(c.con, r["id"])) if r["kind"] == "thing" else ""
+            lines.append(f"{r['id']} | {r['kind']} | {r['name']} | {h['quantity']} | {where} | {values} | {', '.join(db.tags_of(c.con, r['id']))} | {stock}")
         try:
             result = ai.answer(q, "\n".join(lines), i18n.ai_language(c.locale))
             answer = result.answer
             hits = [db._hit(c.con, it) for it in (db.item(c.con, i) for i in result.item_ids[:8]) if it]
+            bookings = [b for b in (_booking(c, x.item_id, x.place_id, x.delta) for x in result.bookings[:10]) if b]
         except ai.AIError as e:
             error = c.t(str(e))
-    return c.render("ask.html", q=q, answer=answer, hits=hits, error=error)
+    return c.render("ask.html", q=q, answer=answer, hits=hits, error=error, bookings=bookings)
+
+
+def _booking(c: Ctx, item_id: int, place_id: int, delta: float) -> dict | None:
+    """A proposed booking, checked against the inventory: the thing, its place, the quantity before and after."""
+    it = db.item(c.con, item_id)
+    if not it or it["kind"] != "thing" or not delta:
+        return None
+    places = db.stocks(c.con, item_id)
+    s = next((p for p in places if place_id and p["parent_id"] == place_id), places[0])
+    before = s["quantity"] or "0"
+    q = db.parse_qty(before)
+    if before.strip() and before != "0" and not q:
+        return None                                     # "a few": no number to count with
+    n = q[1] if q else 0.0
+    after = db._fmt_number(max(0.0, n + delta)) + (q[3] if q else "")
+    return {"item_id": item_id, "name": it["name"], "place_id": s["parent_id"], "primary": s["primary"],
+            "path": s["path"], "delta": delta, "amount": db._fmt_number(abs(delta)), "before": before, "after": after}
+
+
+@app.post("/ask/book")
+def ask_book(c: Ctx = Depends(ctx), bookings: str = Form("")):
+    """Carry out the bookings the AI proposed and the user confirmed."""
+    done = []
+    try:
+        wanted = json.loads(bookings or "[]")
+    except ValueError:
+        wanted = []
+    for w in wanted[:10]:
+        try:
+            item_id, place_id, delta, primary = int(w["item_id"]), int(w["place_id"]), float(w["delta"]), bool(w["primary"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        it = db.item(c.con, item_id)
+        if not it or it["kind"] != "thing":
+            continue
+        if not primary and not c.con.execute("SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (item_id, place_id)).fetchone():
+            continue
+        if db.adjust_quantity(c.con, item_id, delta, None if primary else place_id):
+            done.append(it["name"])
+    if not done:
+        return c.redirect("/ask", "Nothing was booked.")
+    return c.redirect("/ask", c.t("Booked: {names}", names=", ".join(done)))
 
 
 @app.post("/i/{item_id}/done")

@@ -60,9 +60,16 @@ class Recognition(BaseModel):
     rows: int = 0
 
 
+class Booking(BaseModel):
+    item_id: int
+    place_id: int          # where it is taken from or added to; 0: the thing's own (first) place
+    delta: float           # negative: taken out, positive: added
+
+
 class Answer(BaseModel):
     answer: str
     item_ids: list[int]
+    bookings: list[Booking] = []
 
 
 class Match(BaseModel):
@@ -232,8 +239,16 @@ def match(found: Recognition, candidates: list[dict], language: str) -> Match:
 def answer(question: str, listing: str, language: str) -> Answer:
     """Answer a question about the inventory from a listing of its items."""
     system = (
-        "You answer questions about a home inventory. Below the question you get the inventory as lines "
-        "'id | kind | name | quantity | where it lies | values | tags'. Answer only from these lines.\n"
+        "You answer questions about a home inventory and turn reports of taking things out or putting them in "
+        "into bookings. Below the message you get the inventory as lines "
+        "'id | kind | name | quantity | where it lies | values | tags | stock'; stock lists the places of a thing "
+        "as 'place_id: quantity @ path'. Answer only from these lines.\n"
+        "- bookings: only when the message reports that things were taken out, used up, added or bought "
+        "(e.g. 'took two 10k lin pots', 'used 3 M4 screws', '5 more AA batteries'); one entry per thing, "
+        "delta negative for taking out, positive for adding; place_id from its stock list, the place with enough "
+        "quantity, or 0 if it has only one place; never guess when several things fit equally well: then no "
+        "booking, ask in the answer which one is meant. For plain questions: no bookings\n"
+        "- with bookings, answer says in one short sentence what will be booked\n"
         "- answer: short and direct, with place and quantity where they matter; if nothing fits, say so plainly "
         "and mention the closest thing if there is one\n"
         "- item_ids: ids of the items the answer is about, most relevant first, at most 8; empty if none\n"
