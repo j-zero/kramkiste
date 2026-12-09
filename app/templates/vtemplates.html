@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import kind_select with context %}
+{% block mainclass %}wide{% endblock %}
 {% block content %}
 <h1>{{ _("Templates") }}</h1>
 <p class="muted">{{ _("A template describes a kind of object: its values with suggestions, how its name is built and what a new one starts with. Maintain the template, everything made from it follows.") }}</p>
@@ -18,8 +19,8 @@
   <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}" {{ "autofocus" if new or edit }}></label>
   <label>{{ _("Kind") }}{{ kind_select(_, edit.data.kind if edit else "thing") }}</label>
   <div><strong>{{ _("Values") }}</strong>
-  <p class="muted">{{ _("One row per value: its name, the suggestions to tap (type one and press Enter) and, if you like, a unit.") }} {{ _("The listed values are fixed unless own value is checked. As text: one line per value, Name [unit]: value | value; a final | … allows own values.") }}</p>
-  <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-free="{{ _('own value') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
+  <p class="muted">{{ _("One row per value: its name, the suggestions to tap (type one and press Enter) and, if you like, a unit.") }} {{ _("The listed values are fixed unless allow input is checked. As text: one line per value, Name [unit]: value | value; a final | … allows input.") }}</p>
+  <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
     <textarea name="fields" hidden>{{ edit.text if edit }}</textarea>
   </div>
   </div>

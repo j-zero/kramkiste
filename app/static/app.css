@@ -317,3 +317,9 @@ p.muted { overflow-wrap: anywhere; }
 .valrow .vfree { display: flex; align-items: center; gap: .3rem; white-space: nowrap; height: 2.6rem; }
 .valrow .vfree input { width: auto; }
 @media (max-width: 520px) { .valrow.with-free { grid-template-columns: 1fr 5rem auto 2.2rem; } }
+/* Value rows: each value is its own card, so rows with several lines of chips stay apart */
+.valrows-list { gap: .6rem; }
+.valrow { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .7rem; }
+.valrow input { background: var(--bg); }
+.valrow.with-free { grid-template-columns: minmax(9rem, 2fr) minmax(12rem, 6fr) minmax(5rem, 1fr) auto 2.2rem; }
+main.wide form.stack > label, main.wide form.stack > details { max-width: 60rem; }
