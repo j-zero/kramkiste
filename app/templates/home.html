@@ -32,9 +32,9 @@
 {% endif %}
 
 {% for col in collections %}
-  {% set mine = roots|selectattr("collection_id", "equalto", col.id)|list %}
+  {% set mine = heads.get(col.id, []) %}
   <h2>{{ col.name }}</h2>
-  {% if mine %}<div class="list">{% for i in mine %}{{ row(i) }}{% endfor %}</div>
+  {% if mine %}<div class="list">{% for i in mine %}{{ row(i, true) }}{% endfor %}</div>
   {% else %}<p class="muted">{{ _("Nothing here yet.") }}</p>{% endif %}
 {% endfor %}
 

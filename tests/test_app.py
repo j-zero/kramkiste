@@ -1506,3 +1506,15 @@ def test_a_value_with_prefix_is_not_learned_twice_without_unit(client):
     client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Upot", "tplvalues": "Widerstand: 1 k"})
     client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Upot", "tplvalues": "Widerstand: 25k"})
     assert db.template_by_name(db.connect(), "Upot")["fields"][0]["options"] == ["1k", "5k", "25k"]
+
+
+def test_home_shows_a_collection_set_below_the_top(client):
+    con = db.connect()
+    house = db.create(con, "place", "Yyhaus"); freezer = db.create(con, "place", "Yygefrier", db.create(con, "place", "Yykeller", house))
+    cid = con.execute("INSERT INTO collection(name) VALUES('Yynahrung')").lastrowid
+    con.commit()
+    client.post(f"/i/{freezer}/collection", data={"collection_id": str(cid)})
+    page = client.get("/").text
+    section = page[page.find("<h2>Yynahrung"):]
+    section = section[:section.find("<h2", 5)]
+    assert "Yygefrier" in section and "Yykeller" in section and "Yyhaus</strong>" not in section   # shown with its path

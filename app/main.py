@@ -405,7 +405,16 @@ def home(c: Ctx = Depends(ctx)):
         "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name",
         (uid,)).fetchall()
     drafts = c.con.execute("SELECT * FROM item WHERE draft=1 ORDER BY id DESC LIMIT 20").fetchall()
-    return c.render("home.html", roots=roots, collections=collections,
+    # per collection the highest items that belong to it, at any depth (a freezer in the cellar of the house)
+    heads: dict[int, list] = {}
+    for r in c.con.execute(
+            "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
+            "FROM item i LEFT JOIN item up ON up.id=i.parent_id WHERE i.collection_id IS NOT NULL AND i.draft=0 "
+            "AND (up.id IS NULL OR up.collection_id IS NOT i.collection_id) ORDER BY i.kind != 'place', i.name COLLATE NOCASE"):
+        d = dict(r)
+        d["path"] = db.path_text(c.con, r["parent_id"], True) if r["parent_id"] else ""
+        heads.setdefault(r["collection_id"], []).append(d)
+    return c.render("home.html", roots=roots, collections=collections, heads=heads,
                     favorites=[db._hit(c.con, f) for f in favorites],
                     drafts=[db._hit(c.con, r) for r in drafts], low=db.low_stock(c.con)[:10])
 
