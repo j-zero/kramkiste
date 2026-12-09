@@ -1674,3 +1674,45 @@ document.querySelectorAll("[data-crop]").forEach((form) => {
   wrap.addEventListener("pointerup", end);
   wrap.addEventListener("pointercancel", end);
 });
+
+// Drawing editor of a template: examples, live preview with sample values
+document.querySelectorAll("[data-drawing-editor]").forEach((box) => {
+  const code = box.querySelector("[data-drawing-code]");
+  const sample = box.querySelector("[data-drawing-sample]");
+  const img = box.querySelector("[data-drawing-img]");
+  const examples = JSON.parse(box.querySelector("[data-drawing-examples]").textContent);
+  const form = box.closest("form");
+  let timer, url;
+  const preview = () => {
+    if (!code.value.trim()) { img.removeAttribute("src"); return; }
+    const body = new FormData();
+    body.append("code", code.value);
+    body.append("sample", sample.value);
+    body.append("fields", form.elements.fields?.value || "");
+    fetch("/templates/drawing-preview", { method: "POST", body }).then((r) => r.blob()).then((b) => {
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(b);
+      img.src = url;
+    }).catch(() => {});
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(preview, 350); };
+  code.addEventListener("input", later);
+  sample.addEventListener("input", later);
+  box.querySelector("[data-drawing-example]").addEventListener("change", (e) => {
+    const n = e.target.selectedIndex - 1;
+    if (n < 0) return;
+    if (code.value.trim() && !confirm(document.body.dataset.lReplace || "Replace?")) { e.target.selectedIndex = 0; return; }
+    code.value = examples[n];
+    e.target.selectedIndex = 0;
+    preview();
+  });
+  // Tab in the code area indents instead of leaving it
+  code.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    e.preventDefault();
+    const s = code.selectionStart;
+    code.setRangeText("  ", s, code.selectionEnd, "end");
+  });
+  box.addEventListener("toggle", () => { if (box.open) preview(); });
+  if (box.open) preview();
+});

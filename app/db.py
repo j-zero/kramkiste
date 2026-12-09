@@ -177,6 +177,7 @@ def init() -> None:
                                ("item", "category_id", "INTEGER"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "original", "TEXT NOT NULL DEFAULT ''"),
+                               ("vtemplate", "drawing", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "crop", "TEXT NOT NULL DEFAULT ''"),
                                ("collection", "repeat_fields", "TEXT NOT NULL DEFAULT ''"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
@@ -675,7 +676,7 @@ def templates(con) -> list[dict]:
     """Templates: a name, a name pattern, value fields ("Name" or "Name: option | option") and what a new
     item made from it starts with (kind, description, tags, compartments, contents)."""
     out = []
-    for r in con.execute("SELECT id, name, fields, pattern, data FROM vtemplate ORDER BY name COLLATE NOCASE"):
+    for r in con.execute("SELECT id, name, fields, pattern, data, drawing FROM vtemplate ORDER BY name COLLATE NOCASE"):
         fields = parse_fields(r["fields"])
         try:
             data = json.loads(r["data"] or "{}")
@@ -685,6 +686,7 @@ def templates(con) -> list[dict]:
                 "category": data.get("category", ""), "collection_id": data.get("collection_id") or "",
                 "compartments": data.get("compartments") or "", "contents": data.get("contents", "")}
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
+                    "drawing": r["drawing"],
                     "used": con.execute("SELECT COUNT(*) FROM item WHERE vtemplate_id=?", (r["id"],)).fetchone()[0]})
     return out
 

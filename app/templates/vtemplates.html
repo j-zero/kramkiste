@@ -59,6 +59,30 @@
       <textarea name="contents" hidden>{{ edit.data.contents if edit }}</textarea>
     </div>
   </details>
+  {% if edit %}<details class="drawing-editor" {{ "open" if edit.drawing }} data-drawing-editor>
+    <summary>{{ _("Drawing") }}{% if edit.drawing %} ✓{% endif %}</summary>
+    <p class="muted">{{ _("An SVG picture with placeholders, drawn from the values of each thing (e.g. colour bands of a resistor). It is shown on the thing's page and in lists when there is no photo.") }}</p>
+    <label>{{ _("Start from an example") }}
+      <select data-drawing-example><option value="">–</option>{% for name in drawing_examples %}<option>{{ _(name) }}</option>{% endfor %}</select>
+    </label>
+    <script type="application/json" data-drawing-examples>{{ drawing_examples.values()|list|tojson }}</script>
+    <div class="drawing-work">
+      <textarea name="drawing_code" rows="14" spellcheck="false" autocapitalize="none" class="code-area" data-drawing-code>{{ edit.drawing }}</textarea>
+      <div class="drawing-side">
+        <div class="drawing-preview"><img alt="" data-drawing-img></div>
+        <label>{{ _("Values for the preview") }}<textarea rows="4" data-drawing-sample spellcheck="false">{{ drawing_sample }}</textarea></label>
+      </div>
+    </div>
+    <details class="drawing-help"><summary>{{ _("Help") }}</summary>
+      <ul class="muted">
+        <li><code>value("Wert", "Resistance")</code> – {{ _("the number of the first field found, in its main unit (220 Ω → 220, 100 nF → 0.0000001)") }}</li>
+        <li><code>text("Toleranz")</code> – {{ _("the value as written") }}</li>
+        <li><code>digits(220, 2)</code> → <code>.digits</code> [2, 2], <code>.exponent</code> 1, <code>.code</code> "221" – {{ _("for colour bands and printed codes") }}</li>
+        <li><code>si(4700, "Ω")</code> → 4.7kΩ · <code>rkm(4700)</code> → 4K7</li>
+        <li>{{ _("Lists, lookups, conditions, loops:") }} <code>{% raw %}{% set colors = ["black", "brown"] %} {{ colors[1] }} {% if … %} {% for … %}{% endraw %}</code></li>
+      </ul>
+    </details>
+  </details>{% endif %}
   <div class="actions savebar">
     <button class="primary">{{ _("Save") }}</button>
     <a class="button" href="/templates">{{ _("Cancel") }}</a>

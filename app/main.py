@@ -27,7 +27,7 @@ from starlette.background import BackgroundTask
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
-from . import ai, db, i18n, labels, outline, units, version
+from . import ai, db, drawing, drawing_examples, i18n, labels, outline, units, version
 
 HERE = Path(__file__).parent
 APP_NAME = os.environ.get("APP_NAME", "Kramkiste")
@@ -187,6 +187,7 @@ class Ctx:
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
             "si_units": list(units.UNITS), "all_units": units.unit_list(), "themes": THEMES, "who": db.shown_names(self.con),
+            "drawing_tpls": {r[0] for r in self.con.execute("SELECT id FROM vtemplate WHERE drawing!=''")} if self.user else set(),
             "bulk_collections": self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else [],
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
@@ -1329,14 +1330,56 @@ def template_page(tid: int, c: Ctx = Depends(ctx)):
     tpl = next((t for t in db.templates(c.con) if t["id"] == tid), None)
     if not tpl:
         return c.redirect("/templates", "Not found.")
-    return c.render("vtemplates.html", page="edit", edit=tpl, new=0,
+    # sample values for the drawing preview: the values of a thing made from it, otherwise the first suggestions
+    sample = c.con.execute("SELECT id FROM item WHERE vtemplate_id=? AND kind='thing' ORDER BY updated DESC LIMIT 1", (tid,)).fetchone()
+    if sample:
+        lines = [f"{p['name']}: {p['value']}" for p in db.props_of(c.con, sample["id"])]
+    else:
+        lines = [f"{f['name']}: {f['shown'][0] if f['shown'] else ''}".rstrip(": ") for f in tpl["fields"]]
+    return c.render("vtemplates.html", page="edit", edit=tpl, new=0, drawing_examples=drawing_examples.EXAMPLES,
+                    drawing_sample="\n".join(lines),
                     collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
+
+
+def _svg(text: str) -> Response:
+    """A drawing as a picture of its own: no scripts, nothing loaded from elsewhere."""
+    return Response(text, media_type="image/svg+xml",
+                    headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"})
+
+
+def _drawing_values(c: Ctx, item_id: int) -> list[dict]:
+    return [dict(r) for r in c.con.execute("SELECT name, value, num FROM prop WHERE item_id=?", (item_id,))]
+
+
+@app.get("/i/{item_id}/drawing.svg")
+def item_drawing(item_id: int, c: Ctx = Depends(ctx)):
+    """The drawing of a thing, made from its template's drawing and its values."""
+    row = c.con.execute("SELECT t.drawing FROM item i JOIN vtemplate t ON t.id=i.vtemplate_id WHERE i.id=?", (item_id,)).fetchone()
+    if not row or not row["drawing"].strip():
+        return Response(status_code=404)
+    try:
+        return _svg(drawing.render(row["drawing"], _drawing_values(c, item_id)))
+    except drawing.DrawingError as e:
+        return _svg(drawing.error_svg(str(e)))
+
+
+@app.post("/templates/drawing-preview")
+def drawing_preview(c: Ctx = Depends(ctx), code: str = Form(""), sample: str = Form(""), fields: str = Form("")):
+    """Live preview in the template editor: the drawing with the sample values typed there."""
+    hints = {f["name"].casefold(): f["unit"] for f in db.parse_fields(fields) if f["unit"]}
+    values = [{"name": n, "value": v, "num": num} for n, v, num, _base in db.norm_pairs(db.parse_props(sample), hints)]
+    try:
+        return _svg(drawing.render(code, values))
+    except drawing.DrawingError as e:
+        return _svg(drawing.error_svg(str(e)))
 
 
 @app.post("/templates")
 def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(""), fields: str = Form(""), pattern: str = Form(""),
                    kind: str = Form("thing"), description: str = Form(""), tags: str = Form(""), compartments: str = Form(""),
-                   contents: str = Form(""), category: str = Form(""), collection_id: str = Form("")):
+                   contents: str = Form(""), category: str = Form(""), collection_id: str = Form(""),
+                   drawing_code: str | None = Form(None)):
     """One template: value fields with suggestions, a name pattern and what a new item starts with."""
     name = name.strip()
     if not name:
@@ -1360,6 +1403,8 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
     else:
         template_id = c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,?,?)",
                                     (name, fields.strip(), pattern.strip(), data)).lastrowid
+    if drawing_code is not None:
+        c.con.execute("UPDATE vtemplate SET drawing=? WHERE id=?", (drawing_code.strip()[:60000], template_id))
     new_category = db.template_category(c.con, template_id)
     if new_category.casefold() != old_category.casefold():
         # a new category in the template: all its things get it (cleared: those that still had the old one lose it)

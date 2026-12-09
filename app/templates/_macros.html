@@ -6,7 +6,7 @@
     {% if show_path and i.path %}<small>{{ i.path }}{% for a in i.also or [] %} <span class="muted">· {{ a }}</span>{% endfor %}</small>{% endif %}
     {% if i.description %}<small class="muted">{{ i.description|truncate(90) }}</small>{% endif %}
   </span>
-  {% if i.image %}<img class="thumb" src="/media/{{ i.image }}" alt="" loading="lazy">{% endif %}
+  {% if i.image %}<img class="thumb" src="/media/{{ i.image }}" alt="" loading="lazy">{% elif i.vtemplate_id and i.vtemplate_id in drawing_tpls %}<img class="thumb drawing" src="/i/{{ i.id }}/drawing.svg" alt="" loading="lazy">{% endif %}
 </a>
 {% endmacro %}
 

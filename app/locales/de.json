@@ -615,5 +615,22 @@
  "Crop": "Ausschnitt",
  "Use this part": "Ausschnitt übernehmen",
  "Whole photo": "Ganzes Foto",
- "Drag a frame over the part to show. The whole photo is kept and can be shown again.": "Zieh einen Rahmen über den Teil, der gezeigt werden soll. Das ganze Foto bleibt erhalten und lässt sich wieder zeigen."
+ "Drag a frame over the part to show. The whole photo is kept and can be shown again.": "Zieh einen Rahmen über den Teil, der gezeigt werden soll. Das ganze Foto bleibt erhalten und lässt sich wieder zeigen.",
+ "Drawing": "Zeichnung",
+ "Start from an example": "Mit einem Beispiel beginnen",
+ "Values for the preview": "Werte für die Vorschau",
+ "Replace the drawing with the example?": "Zeichnung durch das Beispiel ersetzen?",
+ "An SVG picture with placeholders, drawn from the values of each thing (e.g. colour bands of a resistor). It is shown on the thing's page and in lists when there is no photo.": "Ein SVG-Bild mit Platzhaltern, gezeichnet aus den Werten jedes Dings (z. B. Farbringe eines Widerstands). Es erscheint auf der Seite des Dings und in Listen, wenn kein Foto da ist.",
+ "the number of the first field found, in its main unit (220 Ω → 220, 100 nF → 0.0000001)": "die Zahl des ersten gefundenen Felds, in der Haupteinheit (220 Ω → 220, 100 nF → 0,0000001)",
+ "the value as written": "der Wert, wie er geschrieben ist",
+ "Resistor, 4 bands": "Widerstand, 4 Ringe",
+ "Resistor, 5 bands": "Widerstand, 5 Ringe",
+ "SMD resistor (221)": "SMD-Widerstand (221)",
+ "Ceramic capacitor (104)": "Keramikkondensator (104)",
+ "Electrolytic capacitor": "Elko",
+ "Potentiometer (B10K)": "Potentiometer (B10K)",
+ "LED": "LED",
+ "Help": "Hilfe",
+ "for colour bands and printed codes": "für Farbringe und Aufdrucke",
+ "Lists, lookups, conditions, loops:": "Listen, Nachschlagen, Bedingungen, Schleifen:"
 }

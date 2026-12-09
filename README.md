@@ -89,6 +89,11 @@ pick an existing object or create a new one; nothing is free text.
   A collection can also have *tables*: named columns such as *supplier | order number | URL* for electronics
   or *supplier | order number* for food; with *several rows allowed* a thing gets one row per supplier.
   A URL gets a link.
+- **Drawings from values.** A template can carry a drawing: SVG with placeholders that is filled from the values
+  of each thing – colour bands of a resistor, the printed code of a capacitor (100 nF → 104), the marking of a
+  pot (B10K) and so on. Examples for common parts come along, a live preview shows the result while editing.
+  The drawing is rendered in a sandbox (no access to anything but the thing's values) and shown as a picture,
+  so no script in it can run; nothing about resistors is built into the program.
 - **Crop photos.** *Crop* shows only a part of a photo (drag a frame); the whole picture is kept and can be
   shown again, marks on the photo move along.
 - **Files.** Datasheets, manuals, drawings and archives (PDF, pictures, ZIP/7z/RAR/tar…, up to 100 MB each)

@@ -1829,3 +1829,36 @@ def test_ai_answer_links_items(client, monkeypatch):
     assert f'<a href="/i/{thing}">Zzlinkding</a>' in page and f'<a href="/i/{box}">Zzlinkkiste</a>' in page
     assert "weg" in page and 'href="/i/999999"' not in page and "<script>x" not in page
     assert f"Zzlinkkiste#{box}" in seen["listing"]
+
+
+def test_drawing_helpers():
+    from app import drawing
+    assert drawing._digits(220, 2)["code"] == "221" and drawing._digits(100e-9 * 1e12, 2)["code"] == "104"
+    assert drawing._digits(10e-9 * 1e12, 2)["code"] == "103" and drawing._digits(4700, 2)["digits"] == [4, 7]
+    assert drawing._digits(0.47, 2)["exponent"] == -2 and drawing._digits(0, 2) is None and drawing._digits(None) is None
+    assert [drawing._rkm(x) for x in (0.47, 4.7, 220, 4700, 1e6)] == ["R47", "4R7", "220R", "4K7", "1M0"]
+    assert drawing._si(100e-9, "F") == "100nF" and drawing._si(4700, "Ω") == "4.7kΩ"
+
+
+def test_drawings_of_templates(client):
+    from app.drawing_examples import EXAMPLES
+    client.post("/templates", data={"name": "Zzwiderstand", "fields": "Wert [Ω]\nToleranz: 1 % | 5 %"})
+    con = db.connect()
+    tid = con.execute("SELECT id FROM vtemplate WHERE name='Zzwiderstand'").fetchone()[0]
+    client.post("/templates", data={"tid": str(tid), "name": "Zzwiderstand", "fields": "Wert [Ω]\nToleranz: 1 % | 5 %",
+                                    "drawing_code": EXAMPLES["Resistor, 4 bands"]})
+    t = db.create(con, "thing", "Zzr220"); db.link_template(con, t, tid, True); db.set_props(con, t, [("Wert", "220"), ("Toleranz", "5 %")])
+    con.commit()
+    r = client.get(f"/i/{t}/drawing.svg")
+    assert r.headers["content-type"].startswith("image/svg+xml") and "default-src 'none'" in r.headers["content-security-policy"]
+    bands = re.findall(r'fill="(#[0-9a-f]{6})"', r.text)
+    assert bands[1:5] == ["#e53935", "#e53935", "#8b4513", "#d4af37"]          # red red brown, gold
+    assert f"/i/{t}/drawing.svg" in client.get(f"/i/{t}").text
+    assert "data-drawing-editor" in client.get(f"/templates/{tid}").text
+    # preview, sandbox and a script that stays text inside a picture
+    cap = client.post("/templates/drawing-preview", data={"code": EXAMPLES["Ceramic capacitor (104)"], "sample": "Kapazität: 100 nF"}).text
+    assert ">104</text>" in cap
+    bad = client.post("/templates/drawing-preview", data={"code": "<svg>{{ ''.__class__ }}{{ ''.__class__.__mro__ }}</svg>"}).text
+    assert "SecurityError" in bad and "&lt;class" not in bad and "mro" not in bad.split("unsafe")[-1]   # refused, nothing given away
+    esc = client.post("/templates/drawing-preview", data={"code": "<svg>{{ text('X') }}</svg>", "sample": "X: <script>alert(1)</script>"}).text
+    assert "<script>" not in esc

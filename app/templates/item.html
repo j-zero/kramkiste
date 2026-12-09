@@ -22,7 +22,10 @@
 </form>
 {% if item.kind == "thing" %}
 <div class="thing-top">
+{% if photos or item.vtemplate_id in drawing_tpls %}<div class="top-pics">
 {% if photos %}<a class="main-photo" href="/media/{{ photos[0].file }}" title="{{ _('Main photo') }}"><img src="/media/{{ photos[0].file }}" alt="{{ item.name }}" loading="lazy"></a>{% endif %}
+{% if item.vtemplate_id in drawing_tpls %}<a class="drawing" href="/templates/{{ item.vtemplate_id }}" title="{{ _('Drawing') }}"><img src="/i/{{ item.id }}/drawing.svg" alt=""></a>{% endif %}
+</div>{% endif %}
 <form method="post" action="/i/{{ item.id }}/count" class="stepper" data-stepper>
   {% if stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in stocks %}<option value="{{ s.parent_id }}" data-num="{{ s.num }}" data-unit="{{ s.unit }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
   <button type="button" class="out" data-step="-1" title="{{ _('Took out') }}" aria-label="−1">−</button>
