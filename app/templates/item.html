@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, photo_input with context %}
+{% from "_macros.html" import row, picker, photo_input, icon_ai with context %}
 {% block title %}{{ item.name }} – {{ app_name }}{% endblock %}
 {% block content %}
 <p class="crumbs">
@@ -22,6 +22,13 @@
 {% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
 {% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
+{% if ai and item.kind != "thing" %}
+<form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
+  <label class="button assist-btn">{{ icon_ai(24) }} {{ _("Photograph the contents") }}
+    <input type="file" name="photo" accept="image/*" capture="environment" hidden>
+  </label>
+</form>
+{% endif %}
 {% if item.kind == "place" %}
 <div class="actions">
   <a class="button" href="/new?parent={{ item.id }}&kind=place">{{ _("New place inside") }}</a>

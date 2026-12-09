@@ -533,6 +533,40 @@ def add_contents(item_id: int, c: Ctx = Depends(ctx), contents: str = Form(""),
     return c.redirect(f"/i/{item_id}")
 
 
+@app.post("/i/{item_id}/recognize")
+def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[])):
+    """Photo of what is in a box (or on a shelf): the AI names it after the contents, if it still has a
+    generic name, adds what it sees and keeps the photos."""
+    it = _get_item(c, item_id)
+    stored = _store_photos(photo)
+    if not stored:
+        return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    for n, _d, _t in stored:
+        c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, n))
+    if not ai.enabled():
+        return c.redirect(f"/i/{item_id}", "AI is not set up.")
+    try:
+        found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale),
+                             f"This is the photo of the contents of the item '{it['name']}'.")
+    except ai.AIError as e:
+        return c.redirect(f"/i/{item_id}", c.t(str(e)))
+    generic = {"", "?", *(db.norm_code(x).lower() for x in db.codes_of(c.con, item_id)),
+               *(v.lower() for v in KIND_LABEL.values()), *(c.t(v).lower() for v in KIND_LABEL.values())}
+    parts = []
+    if it["name"].strip().lower() in generic and found.name.strip():
+        db.update(c.con, item_id, it["kind"], found.name, it["description"] or found.description, it["quantity"])
+        parts.append(c.t("Named: {name}", name=found.name))
+    if it["kind"] != "thing":
+        existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
+        nodes = outline.parse(found.contents)
+        if found.compartments > 0 and not existing:
+            nodes = outline.numbered_compartments(nodes, found.compartments, c.t("Compartment"))
+        if nodes:
+            db.create_tree(c.con, nodes, item_id)
+            parts.append(c.t("Contents added."))
+    return c.redirect(f"/i/{item_id}", " ".join(parts) or c.t("Photo added."))
+
+
 @app.post("/i/{item_id}/rename")
 def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")):
     it = _get_item(c, item_id)
@@ -878,16 +912,19 @@ def identify_page(c: Ctx = Depends(ctx)):
 
 @app.get("/assistant")
 def assistant_page(c: Ctx = Depends(ctx)):
-    return c.render("assistant.html", pending_photo="")
+    return c.render("assistant.html", pending_photo="", carry={})
 
 
 @app.post("/assistant")
-def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), pending_photo: str = Form("")):
+def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), pending_photo: str = Form(""),
+                   kind: str = Form(""), code: str = Form(""), parent_id: str = Form(""), parent_text: str = Form("")):
     """First step of the AI assistant: collect photos and a hint, the AI runs on "Finish" (/identify)."""
     names = [n.strip() for n in pending_photo.split(",")
              if PHOTO_NAME.match(n.strip()) and (db.PHOTO_DIR / n.strip()).is_file()]
     names += [n for n, _d, _t in _store_photos(photo)]
-    return c.render("assistant.html", pending_photo=",".join(names))
+    carry = {k: v for k, v in (("kind", kind), ("code", code), ("parent_id", parent_id),
+                               ("parent_text", parent_text)) if v.strip()}
+    return c.render("assistant.html", pending_photo=",".join(names), carry=carry)
 
 
 @app.post("/identify")

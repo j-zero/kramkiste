@@ -84,3 +84,18 @@ def _fix(nodes: list[dict]) -> None:
 def empty_compartments(count: int, label: str = "Compartment") -> list[dict]:
     return [{"kind": "compartment", "name": f"{label} {i}", "quantity": "", "children": []}
             for i in range(1, max(0, min(count, 200)) + 1)]
+
+
+def numbered_compartments(nodes: list[dict], total: int, word: str) -> list[dict]:
+    """Compartments 1..total; a parsed node named like "Compartment 7" takes the place of number 7,
+    all other nodes follow. This is what the form's compartment editor does in the browser."""
+    by_number: dict[int, dict] = {}
+    others: list[dict] = []
+    for n in nodes:
+        m = re.match(r"^\D*(\d+)$", n["name"].strip())
+        if m and 1 <= int(m.group(1)) <= total and int(m.group(1)) not in by_number:
+            by_number[int(m.group(1))] = n
+        else:
+            others.append(n)
+    empty = lambda i: {"kind": "compartment", "name": f"{word} {i}", "quantity": "", "children": []}
+    return [by_number.get(i) or empty(i) for i in range(1, total + 1)] + others

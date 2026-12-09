@@ -441,3 +441,30 @@ def test_no_duplicate_question_for_boxes(client, monkeypatch):
     recognise("thing", "Zzwasher M4")
     page = client.post("/identify", files=[jpg]).text
     assert "Already in the inventory?" in page and asked
+
+
+def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
+    import re
+    from app import ai, db
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
+        kind="container", compartments=3, contents="Compartment 2: M3 screws", name="M3 screws", description="",
+        quantity="", visible_text="", search_terms=["screws"]))
+    jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
+    # a free code carries its kind and code through the assistant step
+    step = client.post("/assistant", data={"kind": "container", "code": "QQ77"}, files=[jpg]).text
+    assert 'name="code" value="QQ77"' in step and 'name="kind" value="container"' in step
+    # a nameless box gets named after its contents; a box with its own name keeps it
+    con = db.connect()
+    generic = db.create(con, "container", "Container", None, "", "")
+    named = db.create(con, "container", "Grandpa's box", None, "", "")
+    con.commit()
+    client.post(f"/i/{generic}/recognize", files=[jpg])
+    client.post(f"/i/{named}/recognize", files=[jpg])
+    names = {r["id"]: r["name"] for r in db.connect().execute("SELECT id,name FROM item WHERE id IN (?,?)", (generic, named))}
+    assert names[generic] == "M3 screws" and names[named] == "Grandpa's box"
+    kids = [r["name"] for r in db.connect().execute("SELECT name FROM item WHERE parent_id=? ORDER BY id", (generic,))]
+    assert kids == ["Compartment 1", "Compartment 2", "Compartment 3"]          # no doubled number 2
+    two = db.connect().execute("SELECT i.id FROM item i WHERE i.parent_id=? AND i.name='Compartment 2'", (generic,)).fetchone()[0]
+    assert [r["name"] for r in db.connect().execute("SELECT name FROM item WHERE parent_id=?", (two,))] == ["M3 screws"]
+    assert db.connect().execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (generic,)).fetchone()[0] == 1

@@ -9,6 +9,9 @@
   <label class="button big assist-btn">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Take photo") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
+  <input type="hidden" name="kind" value="{{ kind }}">
+  {% if code %}<input type="hidden" name="code" value="{{ code }}">{% endif %}
+  {% if parent %}<input type="hidden" name="parent_id" value="{{ parent.id }}">{% endif %}
   <p class="muted">{{ _("Take a photo, add more photos or a hint if you like, and the AI fills in the form. You can change anything afterwards.") if ai else _("The photo is attached to the new item.") }}</p>
 </form>
 {% endif %}

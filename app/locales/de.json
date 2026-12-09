@@ -230,5 +230,10 @@
  "Take a photo or describe what you have, then press Finish.": "Mache ein Foto oder beschreibe, was du hast, und tippe dann auf „Fertigstellen“.",
  "Hint for the AI (optional)": "Hinweis für die KI (optional)",
  "Finish": "Fertigstellen",
- "e.g. 20 pieces, goes to the workshop, belongs to the 3D printer": "z. B. 20 Stück, kommt in die Werkstatt, gehört zum 3D-Drucker"
+ "e.g. 20 pieces, goes to the workshop, belongs to the 3D printer": "z. B. 20 Stück, kommt in die Werkstatt, gehört zum 3D-Drucker",
+ "Photograph the contents": "Inhalt fotografieren",
+ "The AI recognises what is inside and names the box after it.": "Die KI erkennt, was drin ist, und benennt die Kiste danach.",
+ "Named: {name}": "Benannt: {name}",
+ "Contents added.": "Inhalt ergänzt.",
+ "Photo added.": "Foto hinzugefügt."
 }
