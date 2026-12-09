@@ -1776,3 +1776,49 @@ document.querySelectorAll("[data-catalog]").forEach((form) => {
     boxes.forEach((b) => { b.checked = on; });
   });
 });
+
+// Shopping list: tick off what is in the basket (kept on this device), copy the rest as text
+document.querySelectorAll("[data-shop]").forEach((shop) => {
+  const KEY = "kramkiste-shop-ticks";
+  const rows = [...shop.querySelectorAll("[data-shop-row]")];
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
+  const store = (ticks) => localStorage.setItem(KEY, JSON.stringify(ticks));
+  // a tick belongs to one line text: when the missing amount changes, the line comes back.
+  // Ticks of lines hidden by a filter stay; those of things no longer on the list go on an unfiltered page.
+  let ticks = load();
+  if (!location.search) {
+    const present = new Set(rows.map((r) => r.dataset.id));
+    Object.keys(ticks).forEach((id) => { if (!present.has(id)) delete ticks[id]; });
+    store(ticks);
+  }
+  const paint = (r) => r.classList.toggle("ticked", r.querySelector(".shop-check").checked);
+  rows.forEach((r) => {
+    const box = r.querySelector(".shop-check");
+    box.checked = ticks[r.dataset.id] === r.dataset.text;
+    paint(r);
+    box.addEventListener("change", () => {
+      if (box.checked) ticks[r.dataset.id] = r.dataset.text; else delete ticks[r.dataset.id];
+      store(ticks); paint(r);
+    });
+  });
+  document.querySelector("[data-shop-clear]")?.addEventListener("click", () => {
+    rows.forEach((r) => { delete ticks[r.dataset.id]; r.querySelector(".shop-check").checked = false; paint(r); });
+    store(ticks);
+  });
+  const copy = document.querySelector("[data-shop-copy]");
+  copy?.addEventListener("click", async () => {
+    const lines = [];
+    shop.querySelectorAll("[data-shop-group]").forEach((g) => {
+      const open = [...g.querySelectorAll("[data-shop-row]")].filter((r) => !r.querySelector(".shop-check").checked);
+      if (open.length) lines.push(`${g.dataset.shopGroup}:`, ...open.map((r) => `- ${r.dataset.text}`), "");
+    });
+    const text = lines.join("\n").trim();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const area = Object.assign(document.createElement("textarea"), { value: text });
+      document.body.append(area); area.select(); document.execCommand("copy"); area.remove();
+    }
+    const old = copy.textContent; copy.textContent = copy.dataset.done;
+    setTimeout(() => { copy.textContent = old; }, 1500);
+  });
+});

@@ -732,3 +732,12 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .catalog-text .pill { justify-self: start; }
 .qty-stepper { margin: .3rem 0 0; }
 .qty-stepper input { width: 9rem; }
+/* Shopping list */
+.shop-filter { margin-bottom: 1rem; display: grid; gap: .3rem; }
+.shop-filter a.tag { text-decoration: none; }
+.shop-row { display: flex; align-items: center; gap: .6rem; }
+.shop-row .row { flex: 1; min-width: 0; }
+.shop-check { width: 1.5rem; height: 1.5rem; flex: none; }
+.shop-row.ticked .row { opacity: .45; }
+.shop-row.ticked strong { text-decoration: line-through; }
+.shop-filter a.tag { white-space: nowrap; }

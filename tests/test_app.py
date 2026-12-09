@@ -1910,3 +1910,23 @@ def test_template_export_import_and_catalogue(client, monkeypatch):
     client.post("/templates/catalog", data={"url": "https://example.org/t.json", "names": ["Zzwebvorlage"]})
     assert db.connect().execute("SELECT 1 FROM vtemplate WHERE name='Zzwebvorlage'").fetchone()
     assert "http://" in client.get("/templates/catalog", params={"url": "file:///etc/passwd"}).text   # only web addresses
+
+
+def test_shopping_list_filters_by_tag_and_template(client):
+    con = db.connect()
+    tid = con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES('Zzwiderstand','Wert [Ω]','')").lastrowid
+    r1 = db.create(con, "thing", "Zz 220 Ohm", None, "", "2")
+    r2 = db.create(con, "thing", "Zz Schrumpfschlauch", None, "", "1")
+    r3 = db.create(con, "thing", "Zz Kabel", None, "", "0")
+    con.execute("UPDATE item SET min_quantity='10'")
+    con.execute("UPDATE item SET vtemplate_id=? WHERE id=?", (tid, r1))
+    con.execute("INSERT INTO tag(item_id, tag) VALUES(?, 'zzlöten')", (r2,))
+    con.commit(); con.close()
+    page = client.get("/low").text
+    assert all(n in page for n in ("Zz 220 Ohm", "Zz Schrumpfschlauch", "Zz Kabel")) and "Zzwiderstand" in page and "zzlöten" in page
+    page = client.get("/low", params={"tpl": tid}).text
+    assert "Zz 220 Ohm" in page and "Zz Schrumpfschlauch" not in page and "Zz Kabel" not in page and "Show everything" in page
+    page = client.get("/low", params={"tag": "zzlöten"}).text
+    assert "Zz Schrumpfschlauch" in page and "Zz 220 Ohm" not in page
+    assert "Nothing to buy with this filter" in client.get("/low", params={"tag": "zzlöten", "tpl": tid}).text
+    assert 'data-text="Zz 220 Ohm – 8 missing"' in client.get("/low").text

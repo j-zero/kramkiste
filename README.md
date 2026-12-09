@@ -141,6 +141,8 @@ pick an existing object or create a new one; nothing is free text.
   minimum stock per thing feeds the shopping list: per collection the things below their minimum
   (with how many are missing) and those that will get there within 30 days if they are taken out as
   fast as in the last 90 days (from the − buttons).
+  It narrows to templates and tags (only the resistors), lines are ticked off while shopping (kept on the
+  device) and the rest copies as text.
 - **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory.
 - **History and trash.** Every change is logged with user and time. Deleted items stay in the
   trash for 30 days, with everything that was inside them.

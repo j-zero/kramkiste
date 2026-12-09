@@ -2,20 +2,40 @@
 {% block content %}
 <h1>{{ _("Shopping list") }}</h1>
 <p class="muted">{{ _("Per collection: what is below its minimum, and what will be within 30 days if it is taken out as fast as so far. The pace comes from the − buttons of the last 90 days.") }}</p>
+{% if tag_chips or tpl_chips %}
+<div class="shop-filter">
+  {% if tpl_chips %}<div class="chips"><span class="muted">{{ _("Templates") }}</span>{% for ch in tpl_chips %}<a class="tag{{ ' on' if ch.on }}" href="{{ ch.href }}" aria-pressed="{{ 'true' if ch.on else 'false' }}">{{ ch.label }} <small>{{ ch.n }}</small></a>{% endfor %}</div>{% endif %}
+  {% if tag_chips %}<div class="chips"><span class="muted">{{ _("Tags") }}</span>{% for ch in tag_chips %}<a class="tag{{ ' on' if ch.on }}" href="{{ ch.href }}" aria-pressed="{{ 'true' if ch.on else 'false' }}">{{ ch.label }} <small>{{ ch.n }}</small></a>{% endfor %}</div>{% endif %}
+  {% if filtered %}<p><a href="/low">{{ _("Show everything") }}</a></p>{% endif %}
+</div>
+{% endif %}
+<div data-shop>
 {% for g in groups %}
-<section class="shop-group">
+<section class="shop-group" data-shop-group="{{ g.name or _('Without collection') }}">
   <h2>{{ g.name or _("Without collection") }}</h2>
   {% if g.low %}<h3>{{ _("Below the minimum") }}</h3>
-  <div class="list">{% for i in g.low %}<a class="row" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
+  <div class="list">{% for i in g.low %}<div class="shop-row" data-shop-row data-id="{{ i.id }}" data-text="{{ i.name }} – {{ _('{n} missing', n=i.missing) }}">
+    <input type="checkbox" class="shop-check" aria-label="{{ _('Bought') }}">
+    <a class="row grow" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
     <strong>{{ i.name }}</strong> <span class="pill shop-need">{{ _("{n} missing", n=i.missing) }}</span>
-    <small>{{ _("{have} in stock, minimum {min}", have=i.total, min=i.minimum) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a>{% endfor %}</div>{% endif %}
+    <small>{{ _("{have} in stock, minimum {min}", have=i.total, min=i.minimum) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a></div>{% endfor %}</div>{% endif %}
   {% if g.soon %}<h3>{{ _("Running low soon") }}</h3>
-  <div class="list">{% for i in g.soon %}<a class="row" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
+  <div class="list">{% for i in g.soon %}<div class="shop-row" data-shop-row data-id="{{ i.id }}" data-text="{{ i.name }} ({{ _('{have} in stock', have=i.total) }})">
+    <input type="checkbox" class="shop-check" aria-label="{{ _('Bought') }}">
+    <a class="row grow" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
     <strong>{{ i.name }}</strong> <span class="pill">{% if i.until == "minimum" %}{{ _("minimum in about {n} days", n=i.days) }}{% else %}{{ _("empty in about {n} days", n=i.days) }}{% endif %}</span>
-    <small>{{ _("{have} in stock, {taken} taken out in {days} days", have=i.total, taken=i.taken, days=i.span) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a>{% endfor %}</div>{% endif %}
+    <small>{{ _("{have} in stock, {taken} taken out in {days} days", have=i.total, taken=i.taken, days=i.span) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a></div>{% endfor %}</div>{% endif %}
 </section>
 {% else %}
-<p class="muted">{{ _("Nothing to buy: everything is above its minimum, and nothing is running out quickly.") }}</p>
+<p class="muted">{% if filtered %}{{ _("Nothing to buy with this filter.") }}{% else %}{{ _("Nothing to buy: everything is above its minimum, and nothing is running out quickly.") }}{% endif %}</p>
 {% endfor %}
+</div>
+{% if groups %}
+<div class="actions">
+  <button type="button" data-shop-copy data-done="{{ _('Copied.') }}">{{ _("Copy as text") }}</button>
+  <button type="button" data-shop-clear>{{ _("Clear ticks") }}</button>
+</div>
+<p class="muted">{{ _("Ticks are kept on this device until the thing is back above its minimum; ticked lines are left out of the copied text.") }}</p>
+{% endif %}
 <p class="muted">{{ _("Set the minimum on the page of a thing.") }}</p>
 {% endblock %}

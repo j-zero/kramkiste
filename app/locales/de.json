@@ -739,5 +739,13 @@
  "Inductors": "Spulen",
  "Film capacitor (104J)": "Folienkondensator (104J)",
  "Transistor (TO-92, TO-220)": "Transistor (TO-92, TO-220)",
- "IC (DIP)": "IC (DIP)"
+ "IC (DIP)": "IC (DIP)",
+ "Bought": "Gekauft",
+ "Show everything": "Alles zeigen",
+ "Nothing to buy with this filter.": "Mit diesem Filter gibt es nichts zu kaufen.",
+ "Copy as text": "Als Text kopieren",
+ "Copied.": "Kopiert.",
+ "Clear ticks": "Haken entfernen",
+ "{have} in stock": "{have} vorhanden",
+ "Ticks are kept on this device until the thing is back above its minimum; ticked lines are left out of the copied text.": "Die Haken bleiben auf diesem Gerät, bis das Ding wieder über dem Mindestbestand ist; abgehakte Zeilen fehlen im kopierten Text."
 }

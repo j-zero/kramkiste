@@ -20,7 +20,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
@@ -2639,9 +2639,43 @@ def set_minimum(item_id: int, c: Ctx = Depends(ctx), value: str = Form("")):
 
 
 @app.get("/low")
-def low_page(c: Ctx = Depends(ctx)):
-    """The shopping list: per collection what is below its minimum and what will be soon."""
-    return c.render("low.html", groups=db.shopping_list(c.con, user_id=c.user["id"]))
+def low_page(c: Ctx = Depends(ctx), tag: list[str] = Query(default=[]), tpl: list[int] = Query(default=[])):
+    """The shopping list: per collection what is below its minimum and what will be soon; it can be narrowed
+    to tags and templates (a thing from the template "Resistor" need not carry a tag)."""
+    groups = db.shopping_list(c.con, user_id=c.user["id"])
+    names = {t["id"]: t["name"] for t in db.templates(c.con)}
+    tag_count: dict[str, int] = {}
+    tpl_count: dict[int, int] = {}
+    for g in groups:
+        for d in g["low"] + g["soon"]:
+            for t in d["tags"]:
+                tag_count[t] = tag_count.get(t, 0) + 1
+            if d.get("vtemplate_id") in names:
+                tpl_count[d["vtemplate_id"]] = tpl_count.get(d["vtemplate_id"], 0) + 1
+    picked_tags = {t.casefold() for t in tag}
+
+    def wanted(d: dict) -> bool:
+        if picked_tags and not picked_tags & {t.casefold() for t in d["tags"]}:
+            return False
+        return not tpl or d.get("vtemplate_id") in tpl
+
+    shown = []
+    for g in groups:
+        g = dict(g, low=[d for d in g["low"] if wanted(d)], soon=[d for d in g["soon"] if wanted(d)])
+        if g["low"] or g["soon"]:
+            shown.append(g)
+
+    def toggle(key: str, value, chosen: list) -> str:
+        rest_tags = [t for t in tag if not (key == "tag" and t == value)] + ([value] if key == "tag" and value not in tag else [])
+        rest_tpls = [t for t in tpl if not (key == "tpl" and t == value)] + ([value] if key == "tpl" and value not in tpl else [])
+        query = urlencode([("tag", t) for t in rest_tags] + [("tpl", t) for t in rest_tpls])
+        return "/low" + (f"?{query}" if query else "")
+
+    tag_chips = [{"label": t, "n": n, "on": t in tag, "href": toggle("tag", t, tag)}
+                 for t, n in sorted(tag_count.items(), key=lambda x: (-x[1], x[0].casefold()))]
+    tpl_chips = [{"label": names[i], "n": n, "on": i in tpl, "href": toggle("tpl", i, tpl)}
+                 for i, n in sorted(tpl_count.items(), key=lambda x: (-x[1], names[x[0]].casefold()))]
+    return c.render("low.html", groups=shown, tag_chips=tag_chips, tpl_chips=tpl_chips, filtered=bool(tag or tpl))
 
 
 @app.get("/history")
