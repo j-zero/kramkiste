@@ -61,7 +61,7 @@
 
 {# Template picker: choose a template, fill its values (suggestions per value). Sends "Name: value" lines as tplvalues. #}
 {% macro tplbox(_, current=none, selected=0, apply=false) %}{% if vtemplates %}
-<div class="tplbox" data-tplbox{% if apply %} data-apply{% endif %} data-templates='{{ vtemplates|tojson|forceescape }}' data-current='{{ (current or {})|tojson|forceescape }}'>
+<div class="tplbox" data-tplbox data-own="{{ _('own value') }}"{% if apply %} data-apply{% endif %} data-templates='{{ vtemplates|tojson|forceescape }}' data-current='{{ (current or {})|tojson|forceescape }}'>
   <label>{{ _("Template") }}
     <select name="tplid"><option value="">{{ _("(none)") }}</option>{% for t in vtemplates %}<option value="{{ t.id }}" {{ "selected" if t.id == selected }}>{{ t.name }}</option>{% endfor %}</select>
   </label>

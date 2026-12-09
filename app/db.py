@@ -331,8 +331,12 @@ def templates(con) -> list[dict]:
         fields = []
         for line in r["fields"].splitlines():
             name, _sep, opts = line.partition(":")
+            unit = ""
+            m = re.match(r"^(.*?)\s*\[([^\]]*)\]\s*$", name)       # "Resistance [kΩ]: 1 | 10": the unit is optional
+            if m:
+                name, unit = m.group(1), m.group(2).strip()
             if name.strip():
-                fields.append({"name": name.strip(), "options": [o.strip() for o in opts.split("|") if o.strip()]})
+                fields.append({"name": name.strip(), "unit": unit, "options": [o.strip() for o in opts.split("|") if o.strip()]})
         try:
             data = json.loads(r["data"] or "{}")
         except ValueError:
@@ -342,6 +346,29 @@ def templates(con) -> list[dict]:
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
                     "used": con.execute("SELECT COUNT(*) FROM item WHERE vtemplate_id=?", (r["id"],)).fetchone()[0]})
     return out
+
+
+def learn_options(con, template_id: int, pairs: list[tuple[str, str]]) -> None:
+    """A value typed by hand that the template does not suggest yet becomes a suggestion for the next time."""
+    tpl = next((t for t in templates(con) if t["id"] == template_id), None)
+    if not tpl:
+        return
+    given = {n.casefold(): v.strip() for n, v in pairs if v.strip()}
+    changed = False
+    for f in tpl["fields"]:
+        value = given.get(f["name"].casefold())
+        if not value:
+            continue
+        if f["unit"] and value.endswith(f["unit"]):
+            value = value[:-len(f["unit"])].strip()
+        known = {o.casefold() for o in f["options"]} | {f"{o} {f['unit']}".casefold() for o in f["options"]}
+        if value and "|" not in value and value.casefold() not in known:
+            f["options"].append(value)
+            changed = True
+    if changed:
+        lines = [f["name"] + (f" [{f['unit']}]" if f["unit"] else "") + (": " + " | ".join(f["options"]) if f["options"] else "")
+                 for f in tpl["fields"]]
+        con.execute("UPDATE vtemplate SET fields=? WHERE id=?", ("\n".join(lines), template_id))
 
 
 def template_by_name(con, name: str) -> dict | None:
@@ -372,6 +399,7 @@ def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], par
     new = create(con, "thing", name, parent_id, "", quantity)
     set_props(con, new, pairs)
     link_template(con, new, template_id, True)
+    learn_options(con, template_id, pairs)
     if tpl["data"]["tags"]:
         add_tags(con, new, parse_tags(tpl["data"]["tags"]))
     return new

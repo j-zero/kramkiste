@@ -17,8 +17,12 @@
   <input type="hidden" name="tid" value="{{ edit.id if edit }}">
   <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}" {{ "autofocus" if new or edit }}></label>
   <label>{{ _("Kind") }}{{ kind_select(_, edit.data.kind if edit else "thing") }}</label>
-  <label>{{ _("Values, one per line") }}<textarea name="fields" rows="6" placeholder="{{ _('Resistance') }}: 1 kΩ | 10 kΩ&#10;{{ _('Curve') }}: A | B | C&#10;{{ _('Diameter') }}">{{ edit.text if edit }}</textarea></label>
-  <p class="muted">{{ _("Suggestions after a colon, separated by |.") }}</p>
+  <div><strong>{{ _("Values") }}</strong>
+  <p class="muted">{{ _("One row per value: its name, the suggestions to tap (type one and press Enter) and, if you like, a unit.") }} {{ _("As text: one line per value, Name [unit]: suggestion | suggestion.") }}</p>
+  <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
+    <textarea name="fields" hidden>{{ edit.text if edit }}</textarea>
+  </div>
+  </div>
   <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}"></label>
   <p class="muted">{{ _("Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.") }}</p>
   <label>{{ _("Tags") }}<input name="tags" value="{{ edit.data.tags if edit }}" autocomplete="off"></label>

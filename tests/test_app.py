@@ -604,7 +604,7 @@ def test_value_templates(client):
     from app import db
     client.post("/templates", data={"name": "Zzresistor", "fields": "Resistance: 1 kOhm | 10 kOhm\nPower"})
     tpl = [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"][0]
-    assert tpl["fields"][0] == {"name": "Resistance", "options": ["1 kOhm", "10 kOhm"]} and tpl["fields"][1]["options"] == []
+    assert tpl["fields"][0] == {"name": "Resistance", "unit": "", "options": ["1 kOhm", "10 kOhm"]} and tpl["fields"][1]["options"] == []
     page = client.get("/new?nocode=1").text
     assert "data-tplbox" in page and "Zzresistor" in page
     client.post("/new", data={"kind": "thing", "name": "Zzr1", "tplvalues": "Resistance: 10 kOhm"})
@@ -943,3 +943,30 @@ def test_instance_takes_over_ids_of_old_systems(client):
     info = client.get("/instance.json").json()
     assert info["id"] == "NEW222" and own in info["aliases"]                         # the replaced ID keeps working
     client.post("/settings/system", data={"instance_id": own, "code_length": "4", "aliases": ""})
+
+
+def test_template_values_have_name_suggestions_and_unit(client):
+    client.post("/templates", data={"name": "Ucap", "kind": "thing", "fields": "Capacity [µF]: 10 | 100\nVoltage [V]\nType: Elko | Folie",
+                                    "pattern": "Ucap {Capacity} {Voltage}"})
+    tpl = db.template_by_name(db.connect(), "Ucap")
+    assert tpl["fields"][0] == {"name": "Capacity", "unit": "µF", "options": ["10", "100"]}
+    assert tpl["fields"][1] == {"name": "Voltage", "unit": "V", "options": []} and tpl["fields"][2]["unit"] == ""
+    page = client.get(f"/templates?edit={tpl['id']}").text
+    assert 'data-valrows="fields"' in page and "Capacity [µF]: 10 | 100" in page
+    assert 'data-valrows="values"' in client.get("/new?kind=thing").text
+    con = db.connect(); thing = db.create(con, "thing", "Uthing"); con.commit(); con.close()
+    assert 'name="unit"' in client.get(f"/i/{thing}").text
+    client.post(f"/i/{thing}/props", data={"name": "Capacity", "value": "47", "unit": "µF"})
+    assert db.props_of(db.connect(), thing)[0]["value"] == "47 µF"
+
+
+def test_own_value_becomes_a_suggestion(client):
+    client.post("/templates", data={"name": "Ores", "kind": "thing", "fields": "Value [Ω]: 100 | 1k", "pattern": "Ores {Value}"})
+    tid = db.template_by_name(db.connect(), "Ores")["id"]
+    assert 'data-own="own value"' in client.get("/new?kind=thing").text
+    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Ores", "tplvalues": "Value: 4k7 Ω"})     # an odd value typed by hand
+    con = db.connect()
+    assert con.execute("SELECT 1 FROM item WHERE name='Ores 4k7 Ω'").fetchone()
+    assert db.template_by_name(con, "Ores")["fields"][0]["options"] == ["100", "1k", "4k7"]
+    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Ores", "tplvalues": "Value: 1k Ω"})      # a known one is not added twice
+    assert db.template_by_name(db.connect(), "Ores")["fields"][0]["options"] == ["100", "1k", "4k7"]

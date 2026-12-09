@@ -171,7 +171,7 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
         "empty list if no template fits\n\n"
         f"{OUTLINE_RULES}\n\n"
         + (("Templates of this inventory:\n" + "\n".join(
-            "- " + t["name"] + ": " + "; ".join(f["name"] + (" (" + " | ".join(f["options"][:12]) + ")" if f["options"] else "")
+            "- " + t["name"] + ": " + "; ".join(f["name"] + (" [unit " + f["unit"] + "]" if f.get("unit") else "") + (" (" + " | ".join(f["options"][:12]) + ")" if f["options"] else "")
                                                for f in t["fields"][:15]) for t in templates[:40]) + "\n\n") if templates else "")
         + (("Names for values that already exist in this inventory (use exactly such a name when a value fits it, "
             "instead of inventing a synonym): " + "; ".join(value_names[:60]) + "\n\n") if value_names else "") +

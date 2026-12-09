@@ -707,6 +707,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
         db.link_template(c.con, new_id, int(tplid), auto_named)
         db.apply_pattern(c.con, new_id)
+        db.learn_options(c.con, int(tplid), db.parse_props(tplvalues))
     for stored in _store_photos(photo):
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
@@ -1071,13 +1072,17 @@ def _use_template(c: Ctx, item_id: int, template_name: str, values: list[str], f
 
 @app.post("/i/{item_id}/props")
 def props_add(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), value: str = Form(""), values: str = Form(""),
-              tplvalues: str = Form(""), tplid: str = Form("")):
+              tplvalues: str = Form(""), tplid: str = Form(""), unit: str = Form("")):
+    if unit.strip() and value.strip() and not value.strip().endswith(unit.strip()):
+        value = f"{value.strip()} {unit.strip()}"
     it = _get_item(c, item_id)
     if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
         db.link_template(c.con, item_id, int(tplid), True if it["vtemplate_id"] != int(tplid) else bool(it["autoname"]))
     pairs = db.parse_props(values) + db.parse_props(tplvalues) + ([(" ".join(name.split()), value.strip())] if name.strip() and value.strip() else [])
     db.set_props(c.con, item_id, pairs)
     db.apply_pattern(c.con, item_id)
+    if tplid.isdigit():
+        db.learn_options(c.con, int(tplid), db.parse_props(tplvalues))
     return c.redirect(f"/i/{item_id}")
 
 

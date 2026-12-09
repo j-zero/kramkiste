@@ -608,11 +608,16 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       input.setAttribute("list", `tpl-${n}-${i}`);
       const list = document.createElement("datalist");
       list.id = `tpl-${n}-${i}`;
-      f.options.forEach((o) => { const opt = document.createElement("option"); opt.value = o; list.append(opt); });
+      f.options.forEach((o) => { const opt = document.createElement("option"); opt.value = (f.unit && !o.endsWith(f.unit) ? `${o} ${f.unit}` : o); list.append(opt); });
       input.addEventListener("input", serialize);
       const chips = document.createElement("div");
       chips.className = "chips";
-      f.options.forEach((o) => {
+      const unit = (f.unit || "").trim();
+      const withUnit = (v) => (unit && v && !v.endsWith(unit) ? `${v} ${unit}` : v);
+      // Always possible: a value of your own that is not among the suggestions (it is remembered as one).
+      input.placeholder = (box.dataset.own || "") + (unit ? ` (${unit})` : "");
+      if (unit) input.addEventListener("change", () => { input.value = withUnit(input.value.trim()); serialize(); });
+      f.options.map(withUnit).forEach((o) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "tag";
@@ -694,4 +699,92 @@ document.querySelectorAll("[data-code-scan]").forEach((button) => {
     file.value = "";
     if (code) input.value = code; else alert(button.dataset.notfound);
   });
+});
+
+// Value rows: one row per value with name, value(s) and an optional unit instead of typing "Name: value" lines.
+// Mode "fields" (templates): the middle holds suggestions as chips, the line is "Name [unit]: a | b".
+// Mode "values" (new item): the middle is the value, the line is "Name: value unit".
+document.querySelectorAll("[data-valrows]").forEach((box) => {
+  const area = box.querySelector("textarea");
+  const fields = box.dataset.valrows === "fields";
+  const rows = document.createElement("div");
+  rows.className = "valrows-list";
+  const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), { className: cls || "" }, props);
+  const serialize = () => {
+    area.value = [...rows.children].map((r) => {
+      const name = r.querySelector(".vname").value.trim().replace(/[:\[\]]/g, " ").trim();
+      const unit = r.querySelector(".vunit").value.trim().replace(/[\[\]|:]/g, "");
+      if (!name) return "";
+      if (fields) {
+        const options = [...r.querySelectorAll(".chips .tag")].map((c) => c.dataset.value);
+        return `${name}${unit ? ` [${unit}]` : ""}${options.length ? `: ${options.join(" | ")}` : ""}`;
+      }
+      const value = r.querySelector(".vvalue").value.trim();
+      return value ? `${name}: ${value}${unit && !value.endsWith(unit) ? ` ${unit}` : ""}` : "";
+    }).filter(Boolean).join("\n");
+  };
+  const addRow = (name = "", values = [], unit = "") => {
+    const row = el("div", "valrow");
+    const nameInput = el("input", "vname", { placeholder: box.dataset.lName, value: name, autocomplete: "off" });
+    nameInput.setAttribute("list", "known-props");
+    const middle = el("div", "vmiddle");
+    const valueInput = el("input", "vvalue", { placeholder: box.dataset.lValue, autocomplete: "off" });
+    if (fields) {
+      const chips = el("div", "chips");
+      const addChip = (text) => {
+        const value = text.trim().replace(/[|]/g, "");
+        if (!value || [...chips.children].some((c) => c.dataset.value === value)) return;
+        const chip = el("button", "tag", { type: "button", textContent: `${value} ×`, title: box.dataset.lRemove });
+        chip.dataset.value = value;
+        chip.addEventListener("click", () => { chip.remove(); serialize(); });
+        chips.append(chip);
+      };
+      values.forEach(addChip);
+      const commit = () => { valueInput.value.split("|").forEach(addChip); valueInput.value = ""; serialize(); };
+      valueInput.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "|") { e.preventDefault(); commit(); } });
+      valueInput.addEventListener("blur", commit);
+      middle.append(chips, valueInput);
+    } else {
+      valueInput.value = values[0] || "";
+      middle.append(valueInput);
+    }
+    const unitInput = el("input", "vunit", { placeholder: box.dataset.lUnit, value: unit, autocomplete: "off" });
+    const remove = el("button", "icon-btn del", { type: "button", textContent: "×", title: box.dataset.lRemove });
+    remove.addEventListener("click", () => { row.remove(); serialize(); });
+    row.append(nameInput, middle, unitInput, remove);
+    row.addEventListener("input", serialize);
+    rows.append(row);
+    return row;
+  };
+  const load = () => {
+    rows.replaceChildren();
+    area.value.split("\n").forEach((line) => {
+      const [head, ...rest] = line.split(":");
+      const tail = rest.join(":").trim();
+      if (!head.trim()) return;
+      const m = head.match(/^(.*?)\s*\[([^\]]*)\]\s*$/);
+      addRow((m ? m[1] : head).trim(), fields ? tail.split("|").map((v) => v.trim()).filter(Boolean) : [tail], m ? m[2].trim() : "");
+    });
+    if (!rows.children.length && fields) addRow();
+  };
+  load();
+  const add = el("button", "", { type: "button", textContent: `+ ${box.dataset.lAdd}` });
+  add.addEventListener("click", () => addRow().querySelector(".vname").focus());
+  // The same content as text ("code"): for typing or pasting many values at once. Both views edit the same lines.
+  let code = false;
+  const toggle = el("button", "link codeview", { type: "button", textContent: box.dataset.lCode || "Code" });
+  const commitRows = () => { rows.querySelectorAll(".vvalue").forEach((i) => i.dispatchEvent(new Event("blur"))); serialize(); };
+  toggle.addEventListener("click", () => {
+    code = !code;
+    if (code) commitRows(); else load();
+    area.hidden = !code;
+    rows.hidden = add.hidden = code;
+    toggle.textContent = code ? (box.dataset.lForm || "Form") : (box.dataset.lCode || "Code");
+    if (code) { area.rows = Math.max(4, area.value.split("\n").length + 1); area.focus(); }
+  });
+  const bar = el("div", "valrows-bar");
+  bar.append(add, toggle);
+  box.append(rows, bar);
+  box.closest("form").addEventListener("submit", () => { if (!code) commitRows(); });
+  box.setValues = (text) => { rows.replaceChildren(); text.split("\n").forEach((line) => { const [h, ...r] = line.split(":"); if (h.trim()) addRow(h.trim(), [r.join(":").trim()]); }); serialize(); };
 });

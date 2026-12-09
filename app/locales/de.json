@@ -436,5 +436,12 @@
  "empty": "leer",
  "No containers yet.": "Noch keine Behälter.",
  "Taken-over IDs of old systems": "Übernommene IDs von Alt-Systemen",
- "Labels printed by another instance (an old system that moved here) carry its ID. Enter that ID here and those labels open in this instance, in the browser and in the app. Several IDs are separated by commas. An ID you replace above is kept here automatically.": "Etiketten einer anderen Instanz (ein Alt-System, das hierher umgezogen ist) tragen deren ID. Trag die ID hier ein, dann öffnen diese Etiketten in dieser Instanz, im Browser und in der App. Mehrere IDs trennst du mit Komma. Eine ID, die du oben ersetzt, wird hier automatisch behalten."
+ "Labels printed by another instance (an old system that moved here) carry its ID. Enter that ID here and those labels open in this instance, in the browser and in the app. Several IDs are separated by commas. An ID you replace above is kept here automatically.": "Etiketten einer anderen Instanz (ein Alt-System, das hierher umgezogen ist) tragen deren ID. Trag die ID hier ein, dann öffnen diese Etiketten in dieser Instanz, im Browser und in der App. Mehrere IDs trennst du mit Komma. Eine ID, die du oben ersetzt, wird hier automatisch behalten.",
+ "Unit": "Einheit",
+ "Suggestion + Enter": "Vorschlag + Enter",
+ "One row per value: its name, the suggestions to tap (type one and press Enter) and, if you like, a unit.": "Eine Zeile pro Wert: der Name, die Vorschläge zum Antippen (eintippen und Enter drücken) und, wenn du magst, eine Einheit.",
+ "own value": "eigener Wert",
+ "As text (code)": "Als Text (Code)",
+ "As rows": "Als Zeilen",
+ "As text: one line per value, Name [unit]: suggestion | suggestion.": "Als Text: eine Zeile pro Wert, Name [Einheit]: Vorschlag | Vorschlag."
 }

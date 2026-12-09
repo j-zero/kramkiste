@@ -304,3 +304,12 @@ header nav.tabs a:hover::after, header nav.tabs a:focus-visible::after { opacity
 .list > .stock-row:first-child { border-top: 0; }
 .list:empty { display: none; }
 p.muted { overflow-wrap: anywhere; }
+.valrows-list { display: flex; flex-direction: column; gap: .4rem; margin: .4rem 0; }
+.valrow { display: grid; grid-template-columns: minmax(7rem, 2fr) minmax(8rem, 4fr) minmax(4rem, 1fr) 2.2rem; gap: .4rem; align-items: start; }
+.valrow input { min-width: 0; width: 100%; }
+.valrow .vmiddle { display: flex; flex-direction: column; gap: .3rem; }
+.valrow .chips { margin-top: 0; }
+.valrow .chips:empty { display: none; }
+@media (max-width: 520px) { .valrow { grid-template-columns: 1fr 5rem 2.2rem; } .valrow .vname { grid-column: 1 / -1; } }
+.valrows-bar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+.valrows textarea { width: 100%; font-family: ui-monospace, monospace; margin-bottom: .4rem; }

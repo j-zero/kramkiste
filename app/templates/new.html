@@ -42,7 +42,11 @@
       <button type="button" class="code-scan" data-code-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Photograph label") }}</button></span>
   </label>
   {{ tplbox(_, form.tplcurrent, form.tplid or 0, form.tplapply) }}
-  <label>{{ _("Values") }}<textarea name="values" rows="2" placeholder="{{ _('one per line, e.g. Resistance: 10 kOhm') }}">{{ form.get('values', '') }}</textarea></label>
+  <div>{{ _("Values") }}
+  <div class="valrows" data-valrows="values" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Value') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
+    <textarea name="values" hidden>{{ form.get('values', '') }}</textarea>
+  </div>
+  </div>
   <label>{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" placeholder="{{ _('comma separated, e.g. electronics, 3d printing') }}" autocomplete="off"></label>
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
