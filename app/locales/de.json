@@ -596,5 +596,9 @@
  "Nothing was booked.": "Nichts gebucht.",
  "Booked: {names}": "Gebucht: {names}",
  "e.g. Do I still have 10k pots? – Took two 10k lin pots": "z. B. Habe ich noch 10k-Potis? – Zwei Potis 10k lin entnommen",
- "The AI reads the inventory list and answers with place and quantity. Report what you took out or put in, and it proposes the booking.": "Die KI liest die Inventarliste und antwortet mit Ort und Menge. Sag, was du entnommen oder dazugelegt hast, dann schlägt sie die Buchung vor."
+ "The AI reads the inventory list and answers with place and quantity. Report what you took out or put in, and it proposes the booking.": "Die KI liest die Inventarliste und antwortet mit Ort und Menge. Sag, was du entnommen oder dazugelegt hast, dann schlägt sie die Buchung vor.",
+ "Name, e.g. Source": "Name, z. B. Bezugsquelle",
+ "Values, e.g. supplier, order number, URL": "Werte, z. B. Händler, Bestellnummer, URL",
+ "Fields with several values that can be filled in more than once, e.g. a source: supplier, order number, URL – one row per supplier.": "Felder mit mehreren Werten, die sich mehrfach ausfüllen lassen, z. B. Bezugsquelle: Händler, Bestellnummer, URL – eine Zeile je Händler.",
+ "New field": "Neues Feld"
 }

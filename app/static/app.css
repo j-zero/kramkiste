@@ -658,3 +658,18 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 .col-values .col-value { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr; align-items: center; gap: .5rem; margin: 0; }
 .col-values .col-value input { max-width: 22rem; }
 .col-values > small { margin-bottom: .1rem; }
+.col-rows { display: grid; gap: .35rem; }
+.col-row { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+.col-row .col-cell { flex: 1 1 8rem; min-width: 7rem; display: flex; align-items: center; gap: .2rem; }
+.col-row .col-cell input { width: 100%; }
+.col-row .col-link { text-decoration: none; font-weight: 700; padding: 0 .2rem; }
+.col-row-off { flex: none; font-size: 1.2rem; }
+.col-row-add { justify-self: start; }
+.group-row { display: grid; grid-template-columns: minmax(6rem, 10rem) 1fr auto; gap: .4rem; align-items: center; margin-bottom: .4rem; }
+.group-add { justify-self: start; }
+.col-rows { margin-top: .3rem; }
+.group-row { grid-template-columns: 1fr auto; }
+.group-row .gname { grid-column: 1; }
+.group-row .gparts { grid-column: 1; }
+.group-row > button { grid-column: 2; grid-row: 1 / span 2; }
+.group-row { padding-bottom: .5rem; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }

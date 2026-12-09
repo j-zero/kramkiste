@@ -1722,3 +1722,20 @@ def test_ask_books_what_was_taken_out(client, monkeypatch):
     assert con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (pot, other)).fetchone()[0] == "1"
     client.post("/ask/book", data={"bookings": _json.dumps([{"item_id": pot, "place_id": box + 12345, "delta": -1, "primary": False}])})
     assert db.item(db.connect(), pot)["quantity"] == "5 Stk"             # a place the thing is not in: ignored
+
+
+def test_repeatable_collection_fields(client):
+    con = db.connect()
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzwiederhol')").lastrowid
+    t = db.create(con, "thing", "Zzpoti wiederholt"); db.set_collection(con, t, elec)
+    con.commit()
+    client.post(f"/collections/{elec}/fields", data={"fields": "", "repeat_fields": "Bezugsquelle = Händler, Bestellnummer, URL"})
+    page = client.get(f"/i/{t}").text
+    assert 'data-field="Händler"' in page and "+ Bezugsquelle" in page
+    client.post(f"/i/{t}/props", data={"values": "Händler: Firma1\nBestellnummer: 12345\nURL: https://firma1.example/12345\n"
+                                                 "Händler 2: Firma2\nBestellnummer 2: 54321\nURL 2: https://firma2.example/54321"})
+    page = client.get(f"/i/{t}").text
+    assert 'data-field="Bestellnummer 2" data-base="Bestellnummer"' in page and 'value="54321"' in page
+    assert 'href="https://firma2.example/54321"' in page
+    rows = db.collection_rows(db.connect(), t)[0]["rows"]
+    assert [[f["value"] for f in r] for r in rows] == [["Firma1", "12345", "https://firma1.example/12345"], ["Firma2", "54321", "https://firma2.example/54321"]]

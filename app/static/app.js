@@ -1536,20 +1536,66 @@ document.querySelectorAll("[data-bulk]").forEach((list) => {
 });
 
 // Fields of the collection on a thing page: typed values are saved when a field is left ("Name: value unit").
+// Repeatable fields come as rows (one per supplier); row n is stored as "name n".
 document.querySelectorAll("[data-colvalues]").forEach((form) => {
-  const inputs = [...form.querySelectorAll("input[data-field]")];
-  const start = inputs.map((i) => i.value);
+  const start = new Map([...form.querySelectorAll("input[data-field]")].map((i) => [i, i.value]));
   const save = () => {
-    if (inputs.every((i, n) => i.value === start[n])) return;
+    const inputs = [...form.querySelectorAll("input[data-field]")];
+    if (inputs.every((i) => i.value === (start.get(i) ?? ""))) return;
     form.elements.values.value = inputs.filter((i) => i.value.trim()).map((i) => {
       const v = i.value.trim(), unit = i.dataset.unit;
       return `${i.dataset.field}: ${v}${unit && /^[\d.,/ -]+$/.test(v) ? " " + unit : ""}`;
     }).join("\n");
-    form.elements.clear.value = inputs.filter((i, n) => !i.value.trim() && start[n].trim()).map((i) => i.dataset.field).join("\n");
+    form.elements.clear.value = inputs.filter((i) => !i.value.trim() && (start.get(i) || "").trim()).map((i) => i.dataset.field).join("\n");
     form.requestSubmit();
   };
-  inputs.forEach((i) => {
-    i.addEventListener("change", save);
+  // saved when the fields are left (not when moving from one to the next) or with Enter
+  const wire = (i) => {
     i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  };
+  form.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && form.contains(e.relatedTarget)) return;
+    setTimeout(() => { if (!form.contains(document.activeElement)) save(); }, 150);
   });
+  window.addEventListener("pagehide", save);
+  form.querySelectorAll("input[data-field]").forEach(wire);
+  form.querySelectorAll("[data-colrows]").forEach((rows) => {
+  rows.querySelector(".col-row-add").addEventListener("click", () => {
+    const all = rows.querySelectorAll(".col-row");
+    const last = all[all.length - 1];
+    const row = last.cloneNode(true);
+    row.querySelectorAll(".col-link").forEach((a) => a.remove());
+    row.querySelectorAll("input[data-field]").forEach((i) => { i.value = ""; i.dataset.field = `${i.dataset.base} ${all.length + 1}`; wire(i); });
+    row.querySelector(".col-row-off").addEventListener("click", () => row.remove());
+    last.after(row);
+    row.querySelector("input").focus();
+  });
+  rows.querySelectorAll(".col-row").forEach((row) => row.querySelector(".col-row-off").addEventListener("click", () => {
+    row.querySelectorAll("input[data-field]").forEach((i) => { i.value = ""; });
+    save();
+  }));
+  });
+});
+
+// Collections: repeatable fields as "Name = value, value, value"; one line per field with its values
+document.querySelectorAll("[data-groups]").forEach((box) => {
+  const area = box.querySelector("textarea");
+  const add = box.querySelector(".group-add");
+  const write = () => {
+    area.value = [...box.querySelectorAll(".group-row")].map((r) => [r.querySelector(".gname").value.trim(), r.querySelector(".gparts").value.trim()])
+      .filter(([n, p]) => n && p).map(([n, p]) => `${n} = ${p}`).join("\n");
+  };
+  const row = (name, parts) => {
+    const r = Object.assign(document.createElement("div"), { className: "group-row" });
+    const n = Object.assign(document.createElement("input"), { className: "gname", value: name, placeholder: box.dataset.lName, autocomplete: "off" });
+    const p = Object.assign(document.createElement("input"), { className: "gparts", value: parts, placeholder: box.dataset.lParts, autocomplete: "off" });
+    const x = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "×", title: box.dataset.lRemove });
+    x.addEventListener("click", () => { r.remove(); write(); });
+    [n, p].forEach((i) => i.addEventListener("input", write));
+    r.append(n, p, x);
+    add.before(r);
+    return r;
+  };
+  area.value.split("\n").filter((l) => l.includes("=")).forEach((l) => { const k = l.indexOf("="); row(l.slice(0, k).trim(), l.slice(k + 1).trim()); });
+  add.addEventListener("click", () => row("", "").querySelector("input").focus());
 });

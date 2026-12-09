@@ -118,6 +118,7 @@ def _approx(value: str) -> str:
 
 
 templates.env.filters["approx"] = _approx
+templates.env.tests["match_url"] = lambda v: bool(db.URL.match(str(v or "").strip()))
 
 # Colour themes, chosen per user (Settings): name shown, background for the browser bar. The colours are in app.css.
 THEMES = {"gruvbox": ("Gruvbox Dark", "#282828"), "monokai": ("Monokai", "#272822"), "dracula": ("Dracula", "#282a36"),
@@ -782,10 +783,13 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     stocks = db.stocks(c.con, item_id) if it["kind"] == "thing" else []
     category = db.category_of(c.con, item_id) if it["kind"] == "thing" else ""
     col_name, col_fields = db.collection_fields(c.con, item_id) if it["kind"] == "thing" else ("", [])
+    col_groups = db.collection_rows(c.con, item_id) if it["kind"] == "thing" else []
+    in_groups = {f["name"].casefold() for g in col_groups for f in g["fields"]}
+    col_fields = [f for f in col_fields if f["name"].casefold() not in in_groups]     # a value of a source wins
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields,
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, col_groups=col_groups,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
@@ -2052,9 +2056,11 @@ def rename_collection(cid: int, c: Ctx = Depends(ctx), name: str = Form()):
 
 
 @app.post("/collections/{cid}/fields")
-def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str = Form("")):
-    """The fields every thing of this collection has (order number, plug, battery …)."""
+def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str = Form(""), repeat_fields: str | None = Form(None)):
+    """The fields every thing of this collection has (plug, battery …) and the repeatable ones (one row per supplier)."""
     c.con.execute("UPDATE collection SET fields=? WHERE id=?", (fields.strip(), cid))
+    if repeat_fields is not None:
+        c.con.execute("UPDATE collection SET repeat_fields=? WHERE id=?", (repeat_fields.strip(), cid))
     return c.redirect("/collections", "Saved.")
 
 

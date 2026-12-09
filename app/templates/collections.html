@@ -15,11 +15,16 @@
     <form method="post" action="/collections/{{ col.id }}/delete" data-confirm="{{ _('Delete this collection? Its items are kept.') }}"><button class="link">{{ _("Delete") }}</button></form>
   </div>
   <details class="col-fields" {{ "open" if open_fields == col.id }}>
-    <summary>{{ _("Fields of every thing") }}{% set names = col.fields.splitlines()|select|map("truncate", 40)|list %}{% if names %} <span class="muted">({{ names|length }})</span>{% endif %}</summary>
+    <summary>{{ _("Fields of every thing") }}{% set names = (col.fields.splitlines() + col.repeat_fields.splitlines())|select|list %}{% if names %} <span class="muted">({{ names|length }})</span>{% endif %}</summary>
     <form method="post" action="/collections/{{ col.id }}/fields" class="stack">
       <p class="muted">{{ _("Every thing in this collection shows these fields to fill in, e.g. order number, plug or battery.") }}</p>
       <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-move="{{ _('Drag to move') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
         <textarea name="fields" hidden>{{ col.fields }}</textarea>
+      </div>
+      <div class="groups" data-groups data-l-name="{{ _('Name, e.g. Source') }}" data-l-parts="{{ _('Values, e.g. supplier, order number, URL') }}" data-l-remove="{{ _('Remove') }}">
+        <p class="muted">{{ _("Fields with several values that can be filled in more than once, e.g. a source: supplier, order number, URL – one row per supplier.") }}</p>
+        <textarea name="repeat_fields" hidden>{{ col.repeat_fields }}</textarea>
+        <button type="button" class="link group-add">+ {{ _("New field") }}</button>
       </div>
       <button class="primary">{{ _("Save") }}</button>
     </form>

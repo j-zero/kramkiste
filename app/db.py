@@ -168,6 +168,7 @@ def init() -> None:
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "category_id", "INTEGER"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
+                               ("collection", "repeat_fields", "TEXT NOT NULL DEFAULT ''"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
                                ("users", "display_name", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
@@ -557,6 +558,38 @@ def collection_fields(con, item_id: int) -> tuple[str, list[dict]]:
     row = con.execute("SELECT c.name, c.fields FROM item i JOIN collection c ON c.id=i.collection_id WHERE i.id=?",
                       (item_id,)).fetchone()
     return (row["name"], parse_fields(row["fields"])) if row else ("", [])
+
+
+def parse_groups(text: str) -> list[dict]:
+    """Repeatable fields of a collection, one per line: "Source = supplier, order number, URL".
+    Each part may carry a unit and suggestions like a template field ("Price [€]")."""
+    groups = []
+    for line in (text or "").splitlines():
+        name, _sep, parts = line.partition("=")
+        fields = parse_fields("\n".join(p.strip() for p in parts.split(",") if p.strip()))
+        if name.strip() and fields:
+            groups.append({"name": name.strip(), "fields": fields})
+    return groups
+
+
+def collection_rows(con, item_id: int) -> list[dict]:
+    """The repeatable fields of the item's collection with the rows filled in so far (one row per supplier …).
+    Row 1 of a part is stored under its name, row n under "name n"."""
+    row = con.execute("SELECT c.repeat_fields FROM item i JOIN collection c ON c.id=i.collection_id WHERE i.id=?",
+                      (item_id,)).fetchone()
+    groups = parse_groups(row["repeat_fields"]) if row else []
+    values = {p["name"]: p["value"] for p in props_of(con, item_id)}
+    for g in groups:
+        count = 1
+        for name in values:
+            for f in g["fields"]:
+                m = re.fullmatch(re.escape(f["name"]) + r" (\d+)", name)
+                if m:
+                    count = max(count, int(m.group(1)))
+        g["rows"] = [[{**f, "key": f["name"] if n == 1 else f"{f['name']} {n}",
+                       "value": values.get(f["name"] if n == 1 else f"{f['name']} {n}", "")} for f in g["fields"]]
+                     for n in range(1, count + 1)]
+    return groups
 
 
 def field_units(con, item_id: int) -> dict[str, str]:
