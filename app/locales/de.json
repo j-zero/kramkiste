@@ -187,5 +187,8 @@
  "Or an exact number of labels (optional)": "Oder eine genaue Anzahl Etiketten (optional)",
  "{n} unused codes deleted.": "{n} unbenutzte Codes gelöscht.",
  "Delete the {n} unused codes? Labels already printed with them stop working.": "Die {n} unbenutzten Codes löschen? Damit bereits gedruckte Etiketten funktionieren dann nicht mehr.",
- "Delete the {n} unused codes": "Die {n} unbenutzten Codes löschen"
+ "Delete the {n} unused codes": "Die {n} unbenutzten Codes löschen",
+ "New place": "Neuer Ort",
+ "New place inside": "Neuer Ort darin",
+ "New box inside": "Neue Kiste darin"
 }

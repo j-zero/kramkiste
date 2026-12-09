@@ -22,6 +22,12 @@
 {% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
 {% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
+{% if item.kind == "place" %}
+<div class="actions">
+  <a class="button" href="/new?parent={{ item.id }}&kind=place">{{ _("New place inside") }}</a>
+  <a class="button" href="/new?parent={{ item.id }}&kind=container">{{ _("New box inside") }}</a>
+</div>
+{% endif %}
 
 {% if photos %}
 <div class="photos">

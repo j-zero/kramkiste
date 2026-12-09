@@ -254,3 +254,10 @@ def test_label_pages_and_unused_codes(client):
     assert db.connect().execute("SELECT COUNT(*) FROM code").fetchone()[0] == before + 64 + 22 + max(0, 117 - free)
     client.post("/labels/unused/delete")
     assert db.connect().execute("SELECT COUNT(*) FROM code WHERE item_id IS NULL").fetchone()[0] == 0
+
+
+def test_new_place_shortcuts(client):
+    assert 'href="/new?kind=place"' in client.get("/").text
+    page = client.get("/new?kind=place").text
+    assert "New place" in page and '<option value="place" selected>' in page
+    assert page.index('name="kind"') < page.index('name="parent_text"')

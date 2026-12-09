@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row, picker, kind_select, photo_input with context %}
 {% block content %}
-<h1>{{ _("New item") }}</h1>
+<h1>{{ _("New place") if kind == "place" else _("New item") }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if pending_photo %}
@@ -25,6 +25,7 @@
 
 <form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
+  <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" {{ "autofocus" if not ai }}></label>
   <label>{{ _("Stored in") }}
     {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path) }}
@@ -41,7 +42,6 @@
   {% else %}
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   {% endif %}
-  <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
   <label>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <details {{ "open" if kind != "thing" or form.contents }}>
