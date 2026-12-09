@@ -15,18 +15,22 @@
     <form method="post" action="/collections/{{ col.id }}/delete" data-confirm="{{ _('Delete this collection? Its items are kept.') }}"><button class="link">{{ _("Delete") }}</button></form>
   </div>
   <details class="col-fields" {{ "open" if open_fields == col.id }}>
-    <summary>{{ _("Fields of every thing") }}{% set names = (col.fields.splitlines() + col.repeat_fields.splitlines())|select|list %}{% if names %} <span class="muted">({{ names|length }})</span>{% endif %}</summary>
+    <summary>{{ _("Fields of every thing") }}{% set names = col.fields.splitlines()|select|list %}{% if names %} <span class="muted">({{ names|length }})</span>{% endif %}</summary>
     <form method="post" action="/collections/{{ col.id }}/fields" class="stack">
-      <h4>{{ _("Tables") }}</h4>
+      <p class="muted">{{ _("Every thing in this collection shows these fields to fill in, e.g. plug or battery.") }}</p>
+      <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-move="{{ _('Drag to move') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
+        <textarea name="fields" hidden>{{ col.fields }}</textarea>
+      </div>
+      <button class="primary">{{ _("Save") }}</button>
+    </form>
+  </details>
+  <details class="col-fields col-tables">
+    <summary>{{ _("Tables") }}{% set tables = col.repeat_fields.splitlines()|select|list %}{% if tables %} <span class="muted">({{ tables|length }})</span>{% endif %}</summary>
+    <form method="post" action="/collections/{{ col.id }}/fields" class="stack">
       <div class="groups" data-groups data-l-name="{{ _('Name of the table, e.g. Source') }}" data-l-column="{{ _('Column') }}" data-l-add-column="{{ _('Column') }}" data-l-multiple="{{ _('several rows allowed') }}" data-l-remove="{{ _('Remove') }}">
         <p class="muted">{{ _("A table with several columns on every thing, e.g. supplier | order number | URL. With “several rows allowed” one row per supplier can be added.") }}</p>
         <textarea name="repeat_fields" hidden>{{ col.repeat_fields }}</textarea>
         <button type="button" class="group-add">+ {{ _("New table") }}</button>
-      </div>
-      <h4>{{ _("Single fields") }}</h4>
-      <p class="muted">{{ _("Every thing in this collection shows these fields to fill in, e.g. plug or battery.") }}</p>
-      <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-move="{{ _('Drag to move') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
-        <textarea name="fields" hidden>{{ col.fields }}</textarea>
       </div>
       <button class="primary">{{ _("Save") }}</button>
     </form>

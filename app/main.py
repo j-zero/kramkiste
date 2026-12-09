@@ -2141,9 +2141,10 @@ def rename_collection(cid: int, c: Ctx = Depends(ctx), name: str = Form()):
 
 
 @app.post("/collections/{cid}/fields")
-def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str = Form(""), repeat_fields: str | None = Form(None)):
-    """The fields every thing of this collection has (plug, battery …) and the repeatable ones (one row per supplier)."""
-    c.con.execute("UPDATE collection SET fields=? WHERE id=?", (fields.strip(), cid))
+def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str | None = Form(None), repeat_fields: str | None = Form(None)):
+    """The fields every thing of this collection has (plug, battery …) and its tables (one row per supplier …)."""
+    if fields is not None:
+        c.con.execute("UPDATE collection SET fields=? WHERE id=?", (fields.strip(), cid))
     if repeat_fields is not None:
         c.con.execute("UPDATE collection SET repeat_fields=? WHERE id=?", (repeat_fields.strip(), cid))
     return c.redirect("/collections", "Saved.")

@@ -1770,3 +1770,16 @@ def test_files_attached_to_things(client):
     nid = db.attachments_of(db.connect(), new)[0]["id"]
     client.post(f"/file/{nid}/delete")
     assert not (db.FILE_DIR / stored).exists()
+
+
+def test_tables_and_fields_are_saved_separately(client):
+    con = db.connect()
+    cid = con.execute("INSERT INTO collection(name, fields) VALUES('Zzgetrennt', 'Akku')").lastrowid
+    con.commit()
+    client.post(f"/collections/{cid}/fields", data={"repeat_fields": "Bezugsquelle + = Händler, URL"})
+    r = db.connect().execute("SELECT fields, repeat_fields FROM collection WHERE id=?", (cid,)).fetchone()
+    assert r["fields"] == "Akku" and r["repeat_fields"] == "Bezugsquelle + = Händler, URL"
+    client.post(f"/collections/{cid}/fields", data={"fields": "Stecker"})
+    r = db.connect().execute("SELECT fields, repeat_fields FROM collection WHERE id=?", (cid,)).fetchone()
+    assert r["fields"] == "Stecker" and r["repeat_fields"] == "Bezugsquelle + = Händler, URL"
+    assert "col-tables" in client.get("/collections").text
