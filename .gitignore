@@ -4,3 +4,15 @@ __pycache__/
 .venv/
 .pytest_cache/
 .env
+
+# Local working folders, never part of this repo
+public-repo/
+screenshots/
+docs/logo-options/
+dist/
+app/VERSION
+notes/
+.deploy.env
+
+# Label sheets printed for testing
+/labels.pdf
