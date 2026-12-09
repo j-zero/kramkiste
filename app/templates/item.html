@@ -222,6 +222,7 @@
         <input name="qty" inputmode="decimal" placeholder="#" aria-label="#" size="3">
         <input name="name" list="thing-names" placeholder="{{ _('Add object') }}" autocomplete="off" required>
         <button class="primary" title="{{ _('Add') }}">+</button>
+        <button type="button" data-existing-add title="{{ _('Add a thing that exists already') }}">{{ _("Existing") }}</button>
         {% if vtemplates %}<button type="button" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" title="{{ _('Add an object from a template') }}">{{ _("Template") }}</button>{% endif %}
       </form>
     </div>

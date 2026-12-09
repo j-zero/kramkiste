@@ -443,3 +443,9 @@ div.props-edit .tpl-fields label { margin-top: .5rem; display: block; }
 .photos figcaption .icon-btn { font-size: 1.15rem; padding: 0 .35rem; }
 .place-scan { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .35rem; }
 .searchbar .search-go { display: flex; align-items: center; justify-content: center; width: 2.9rem; padding: 0; flex: none; }
+dialog.thing-dialog > input { margin: 0 1rem .6rem; }
+dialog.thing-dialog .thing-names { overflow: auto; display: flex; flex-direction: column; padding: 0 .6rem .8rem; }
+dialog.thing-dialog .thing-names .row { text-align: left; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .65rem .5rem; color: var(--text); }
+dialog.thing-dialog .thing-names .row:hover, dialog.thing-dialog .thing-names .row:focus-visible { background: var(--bg); color: var(--accent); }
+dialog.thing-dialog .thing-names p { padding: .6rem .5rem; }
+.obj-add + .obj-add { margin-left: .4rem; }

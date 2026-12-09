@@ -234,6 +234,13 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     serialize();
   };
   add.addEventListener("click", () => { addObj().querySelector(".on").focus(); });
+  // a thing that is in the inventory already: picked from a list instead of typed
+  const existing = document.createElement("button");
+  existing.type = "button";
+  existing.className = "obj-add";
+  existing.textContent = "+ " + (document.body.dataset.lExisting || "");
+  existing.addEventListener("click", () => chooseThing((name) => { addObj("", name).querySelector(".oq").focus(); serialize(); }));
+  add.after(existing);
   load(text);
   return { load, serialize, list };
 }
@@ -1091,3 +1098,40 @@ document.querySelectorAll("[data-place-scan]").forEach((button) => {
   // typing another place afterwards takes the scanned code back
   form.elements.parent_text.addEventListener("input", () => { wrap.querySelector("input[name=parent_code]").value = ""; wrap.querySelector("[data-place-note]").textContent = ""; });
 });
+
+// Chooser for a thing that exists already: a filter field and the names of all things. onPick gets the name.
+let thingDialog = null;
+function chooseThing(onPick) {
+  if (!thingDialog) {
+    thingDialog = Object.assign(document.createElement("dialog"), { className: "chooser thing-dialog" });
+    thingDialog.innerHTML = '<header><strong></strong><button type="button" class="close" aria-label="×">×</button></header><input type="search" autocomplete="off"><div class="thing-names"></div>';
+    thingDialog.querySelector("strong").textContent = document.body.dataset.lExisting || "";
+    thingDialog.querySelector("input").placeholder = document.body.dataset.lExistingFilter || "";
+    thingDialog.querySelector(".close").addEventListener("click", () => thingDialog.close());
+    document.body.append(thingDialog);
+  }
+  const field = thingDialog.querySelector("input");
+  const list = thingDialog.querySelector(".thing-names");
+  let names = [];
+  const render = () => {
+    const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = names.filter((n) => words.every((w) => n.toLowerCase().includes(w))).slice(0, 80);
+    list.replaceChildren(...hits.map((n) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "row", textContent: n });
+      b.addEventListener("click", () => { thingDialog.close(); onPick(n); });
+      return b;
+    }));
+    if (!hits.length) list.append(Object.assign(document.createElement("p"), { className: "muted", textContent: document.body.dataset.lExistingNone || "" }));
+  };
+  field.value = "";
+  field.oninput = render;
+  field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); list.querySelector("button")?.click(); } };
+  fetch("/api/thing-names").then((r) => r.json()).then((all) => { names = all; render(); }).catch(render);
+  thingDialog.showModal();
+  field.focus();
+}
+// "Existing" next to an add field on an item page: the picked thing goes into that place (it then also lies there).
+document.querySelectorAll("[data-existing-add]").forEach((button) => button.addEventListener("click", () => {
+  const form = button.closest("form");
+  chooseThing((name) => { form.elements.name.value = name; form.requestSubmit(form.querySelector("button.primary")); });
+}));

@@ -9,7 +9,7 @@
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body data-instance="{{ instance_ids }}">
+<body data-instance="{{ instance_ids }}" data-l-existing="{{ _('Existing thing') }}" data-l-existing-filter="{{ _('Type to filter, e.g. pot 10k') }}" data-l-existing-none="{{ _('No thing with this name. Type it into the field instead to create it.') }}">
 <header>
   <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}

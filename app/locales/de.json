@@ -485,5 +485,10 @@
  "Turn left": "Nach links drehen",
  "Turn right": "Nach rechts drehen",
  "Scan the label of the place": "Etikett des Orts scannen",
- "Label {code}: a container with this code is the place. If the code is still free, a new container is created.": "Etikett {code}: Der Behälter mit diesem Code ist der Ort. Ist der Code noch frei, wird ein neuer Behälter angelegt."
+ "Label {code}: a container with this code is the place. If the code is still free, a new container is created.": "Etikett {code}: Der Behälter mit diesem Code ist der Ort. Ist der Code noch frei, wird ein neuer Behälter angelegt.",
+ "Existing thing": "Vorhandenes Ding",
+ "Existing": "Vorhanden",
+ "Type to filter, e.g. pot 10k": "Tippen zum Filtern, z. B. poti 10k",
+ "No thing with this name. Type it into the field instead to create it.": "Kein Ding mit diesem Namen. Tipp es stattdessen ins Feld, um es neu anzulegen.",
+ "Add a thing that exists already": "Ein Ding hinzufügen, das es schon gibt"
 }
