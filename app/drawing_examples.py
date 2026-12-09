@@ -100,12 +100,85 @@ LED = '''{# LED in its colour (field Farbe / Color) #}
   <rect x="20" y="92" width="60" height="8" rx="2" fill="{{ color }}"/>
 </svg>'''
 
+FILM_CAPACITOR = '''{# Film capacitor (box type): code in picofarad with tolerance letter (100 nF 5 % -> 104J) and voltage #}
+{% set farad = value("Kapazität", "Wert", "Capacitance", "Value") %}
+{% set pf = farad * 1e12 if farad else none %}
+{% set letters = {"1%": "F", "2%": "G", "5%": "J", "10%": "K", "20%": "M"} %}
+{% set letter = letters.get(text("Toleranz", "Tolerance")|replace(" ", ""), "") %}
+{% set volt = value("Spannung", "Voltage") %}
+<svg viewBox="0 0 140 120">
+  <line x1="50" y1="80" x2="50" y2="118" stroke="#b0b0b0" stroke-width="3"/>
+  <line x1="90" y1="80" x2="90" y2="118" stroke="#b0b0b0" stroke-width="3"/>
+  <rect x="15" y="10" width="110" height="74" rx="5" fill="#c0392b"/>
+  <text x="70" y="42" font-family="sans-serif" font-size="20" font-weight="bold" fill="#ffffff" text-anchor="middle">{{ (digits(pf, 2).code if pf >= 10 else si(farad, "F")) if pf else "?" }}{{ letter }}</text>
+  <text x="70" y="66" font-family="sans-serif" font-size="14" fill="#ffffff" text-anchor="middle">{{ (volt|round|int ~ "V") if volt else text("Typ", "Type") }}</text>
+</svg>'''
+
+DIODE = '''{# Diode: glass body for small signal diodes, black body otherwise; the band marks the cathode #}
+{% set part = text("Typ", "Bezeichnung", "Part number", "Type") %}
+{% set glass = "4148" in part or "Signal" in text("Art", "Kind") %}
+<svg viewBox="0 0 170 60">
+  <line x1="0" y1="25" x2="170" y2="25" stroke="#b0b0b0" stroke-width="3"/>
+  <rect x="45" y="12" width="80" height="26" rx="5" fill="{{ '#d98b6a' if glass else '#222222' }}" fill-opacity="{{ 0.75 if glass else 1 }}"/>
+  <rect x="108" y="12" width="8" height="26" fill="{{ '#222222' if glass else '#d0d0d0' }}"/>
+  <text x="85" y="56" font-family="monospace" font-size="12" fill="#cccccc" text-anchor="middle">{{ part or "?" }}</text>
+</svg>'''
+
+TRANSISTOR = '''{# Transistor in its package: TO-220 with metal tab, otherwise TO-92 #}
+{% set part = text("Typ", "Bezeichnung", "Part number", "Type") %}
+{% set package = text("Gehäuse", "Package")|upper %}
+<svg viewBox="0 0 120 150">
+  {% if "220" in package %}
+  <rect x="30" y="4" width="60" height="44" rx="3" fill="#a9a9a9"/>
+  <circle cx="60" cy="24" r="8" fill="#1e1e1e"/>
+  <rect x="26" y="44" width="68" height="54" rx="2" fill="#222222"/>
+  {% for x in [42, 60, 78] %}<rect x="{{ x - 3 }}" y="98" width="6" height="48" fill="#b0b0b0"/>{% endfor %}
+  <text x="60" y="76" font-family="monospace" font-size="11" fill="#eeeeee" text-anchor="middle">{{ part }}</text>
+  {% else %}
+  <path d="M30 70 V30 A30 30 0 0 1 90 30 V70 Z" fill="#222222"/>
+  {% for x in [45, 60, 75] %}<rect x="{{ x - 2 }}" y="70" width="4" height="74" fill="#b0b0b0"/>{% endfor %}
+  <text x="60" y="48" font-family="monospace" font-size="11" fill="#eeeeee" text-anchor="middle">{{ part }}</text>
+  {% endif %}
+</svg>'''
+
+IC_DIP = '''{# IC in a DIP package: as many pins as the package says (DIP-8, DIP-14 ...), notch and part number #}
+{% set part = text("Typ", "Bezeichnung", "Part number", "Type") %}
+{% set package = text("Gehäuse", "Package") %}
+{% set found = package|replace("-", " ")|replace("DIP", " ")|replace("SOIC", " ")|trim %}
+{% set pins = found|int if found|int > 3 else 8 %}
+{% set side = (pins / 2)|int %}
+{% set width = side * 20 + 20 %}
+<svg viewBox="0 0 {{ width + 20 }} 110">
+  {% for n in range(side) %}
+  <rect x="{{ 26 + n * 20 }}" y="6" width="8" height="18" fill="#b0b0b0"/>
+  <rect x="{{ 26 + n * 20 }}" y="86" width="8" height="18" fill="#b0b0b0"/>
+  {% endfor %}
+  <rect x="10" y="22" width="{{ width }}" height="66" rx="4" fill="#222222"/>
+  <path d="M10 46 A9 9 0 0 1 10 64" fill="#3a3a3a"/>
+  <text x="{{ 10 + width / 2 }}" y="60" font-family="monospace" font-size="15" fill="#eeeeee" text-anchor="middle">{{ part or "?" }}</text>
+</svg>'''
+
+CRYSTAL = '''{# Crystal (HC-49): metal can with the frequency #}
+{% set hz = value("Frequenz", "Frequency") %}
+<svg viewBox="0 0 140 110">
+  <line x1="50" y1="78" x2="50" y2="108" stroke="#b0b0b0" stroke-width="3"/>
+  <line x1="90" y1="78" x2="90" y2="108" stroke="#b0b0b0" stroke-width="3"/>
+  <rect x="10" y="10" width="120" height="70" rx="34" fill="#c8c8c8"/>
+  <rect x="16" y="16" width="108" height="58" rx="28" fill="#dedede"/>
+  <text x="70" y="51" font-family="sans-serif" font-size="17" font-weight="bold" fill="#333333" text-anchor="middle">{{ si(hz, "Hz", 6) if hz else "?" }}</text>
+</svg>'''
+
 EXAMPLES = {
     "Resistor, 4 bands": RESISTOR_4,
     "Resistor, 5 bands": RESISTOR_5,
     "SMD resistor (221)": SMD_RESISTOR,
     "Ceramic capacitor (104)": CERAMIC_CAPACITOR,
+    "Film capacitor (104J)": FILM_CAPACITOR,
     "Electrolytic capacitor": ELECTROLYTIC_CAPACITOR,
     "Potentiometer (B10K)": POTENTIOMETER,
     "LED": LED,
+    "Diode": DIODE,
+    "Transistor (TO-92, TO-220)": TRANSISTOR,
+    "IC (DIP)": IC_DIP,
+    "Crystal": CRYSTAL,
 }

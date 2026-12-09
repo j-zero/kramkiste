@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Template catalogue") }} – {{ app_name }}{% endblock %}
+{% block mainclass %}wide{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/templates">{{ _("Templates") }}</a></p>
+<h1>{{ _("Template catalogue") }}</h1>
+<form action="/templates/catalog" class="searchbar catalog-source">
+  <input type="url" name="url" value="{{ url }}" placeholder="{{ _('Address of another catalogue (https://…/templates.json)') }}" autocomplete="off">
+  <button>{{ _("Load") }}</button>
+  {% if url %}<a class="button" href="/templates/catalog">{{ _("Default catalogue") }}</a>{% endif %}
+</form>
+<p class="muted">{% if url %}{{ _("Templates from {url}", url=url) }}{% else %}{{ _("The catalogue that comes with Kramkiste. A catalogue is a file like the template export; put one on the web to share templates.") }}{% endif %}</p>
+{% if error %}<p class="msg">{{ error }}</p>{% endif %}
+{% if entries %}
+<form method="post" action="/templates/catalog" class="stack" data-catalog>
+  <input type="hidden" name="url" value="{{ url }}">
+  <div class="catalog">
+    {% for e in entries %}
+    <label class="catalog-item{{ ' exists' if e.exists }}">
+      <input type="checkbox" name="names" value="{{ e.name }}"{% if not e.exists %} checked{% endif %}>
+      <span class="catalog-pic">{% if e.preview %}<img src="{{ e.preview }}" alt="">{% endif %}</span>
+      <span class="catalog-text"><strong>{{ e.name }}</strong>{% if e.exists %} <span class="pill">{{ _("exists") }}</span>{% endif %}
+        {% if e.data.category %}<small class="muted">{{ e.data.category }}</small>{% endif %}
+        <small>{{ e.field_names|join(", ") }}</small></span>
+    </label>
+    {% endfor %}
+  </div>
+  <label class="check"><input type="checkbox" name="replace" value="1"> {{ _("Replace templates with the same name") }}</label>
+  <div class="actions savebar">
+    <button class="primary">{{ _("Add selected") }}</button>
+    <button type="button" data-catalog-all>{{ _("All / none") }}</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

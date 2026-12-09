@@ -1716,3 +1716,51 @@ document.querySelectorAll("[data-drawing-editor]").forEach((box) => {
   box.addEventListener("toggle", () => { if (box.open) preview(); });
   if (box.open) preview();
 });
+
+// Name pattern of a template: the fields above as chips; a tap puts {Field} where the cursor is
+document.querySelectorAll("[data-pattern-fields]").forEach((box) => {
+  const form = box.closest("form");
+  const input = form.elements.pattern;
+  const fields = form.elements.fields;
+  let at = input.value.length, end = at;
+  const remember = () => { at = input.selectionStart ?? input.value.length; end = input.selectionEnd ?? at; };
+  ["keyup", "click", "select", "input"].forEach((e) => input.addEventListener(e, remember));
+  const names = () => (fields?.value || "").split("\n")
+    .map((l) => l.split(":")[0].replace(/\[[^\]]*\]/, "").replace(/!/g, " ").trim()).filter(Boolean);
+  let last = "";
+  const build = () => {
+    const list = names();
+    if (list.join("\n") === last) return;
+    last = list.join("\n");
+    box.replaceChildren(...list.map((n) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "tag", textContent: `{${n}}` });
+      b.addEventListener("mousedown", (e) => e.preventDefault());       // the field keeps its cursor
+      b.addEventListener("click", () => {
+        const before = input.value.slice(0, at), after = input.value.slice(end);
+        const gap = before && !/\s$/.test(before) ? " " : "";
+        const text = `${gap}{${n}}`;
+        input.value = before + text + after;
+        at = end = before.length + text.length;
+        input.focus();
+        input.setSelectionRange(at, at);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      return b;
+    }));
+    box.hidden = !list.length;
+  };
+  build();
+  // the fields editor writes its hidden field without events: look again whenever something changes in the form
+  form.addEventListener("input", () => setTimeout(build));
+  form.addEventListener("click", () => setTimeout(build));
+  form.addEventListener("change", () => setTimeout(build));
+});
+
+// Template catalogue: all or none
+document.querySelectorAll("[data-catalog]").forEach((form) => {
+  form.querySelector("[data-catalog-all]").addEventListener("click", () => {
+    const boxes = [...form.querySelectorAll("input[name=names]")];
+    const on = !boxes.every((b) => b.checked);
+    boxes.forEach((b) => { b.checked = on; });
+  });
+});

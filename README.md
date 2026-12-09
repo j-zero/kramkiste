@@ -89,6 +89,10 @@ pick an existing object or create a new one; nothing is free text.
   A collection can also have *tables*: named columns such as *supplier | order number | URL* for electronics
   or *supplier | order number* for food; with *several rows allowed* a thing gets one row per supplier.
   A URL gets a link.
+- **Template catalogue, export and import.** *From catalogue* offers ready-made templates for common electronic
+  parts (resistor, pot, ceramic, film and electrolytic capacitor, LED, diode, transistor, IC, crystal, inductor),
+  in the user's language and with drawings; a web address loads another catalogue. Templates export to a JSON
+  file in the same format, which imports elsewhere or serves as a catalogue on the web.
 - **Drawings from values.** A template can carry a drawing: SVG with placeholders that is filled from the values
   of each thing – colour bands of a resistor, the printed code of a capacitor (100 nF → 104), the marking of a
   pot (B10K) and so on. Examples for common parts come along, a live preview shows the result while editing.

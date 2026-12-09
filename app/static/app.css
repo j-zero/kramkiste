@@ -716,3 +716,17 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .top-pics > a.drawing { flex: 0 1 11rem; }
 .top-pics > a.drawing img { object-fit: contain; }
 .unit-row .unit-label { min-width: 0; }
+.pattern-fields { margin: -.3rem 0 .4rem; }
+.pattern-fields .tag { font-family: ui-monospace, monospace; font-size: .85rem; }
+/* Template catalogue */
+.catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; }
+.catalog-item { display: grid; grid-template-columns: auto 5.5rem 1fr; gap: .6rem; align-items: center; margin: 0; padding: .6rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; }
+.catalog-item.exists { opacity: .65; }
+.catalog-item input { width: 1.3rem; height: 1.3rem; }
+.catalog-pic { width: 5.5rem; height: 5rem; display: flex; align-items: center; justify-content: center; }
+.catalog-pic img { max-width: 100%; max-height: 100%; }
+.catalog-text { display: grid; gap: .15rem; min-width: 0; }
+.catalog-text small { overflow-wrap: anywhere; }
+.catalog-source { margin-bottom: .4rem; }
+.catalog-text .pill { justify-self: start; }

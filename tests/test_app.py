@@ -1874,3 +1874,39 @@ def test_units_have_spoken_names(client):
     row = db.connect().execute("SELECT id, aliases FROM unit_def WHERE name='Ω'").fetchone()
     client.post("/units", data={"uid": str(row[0]), "name": "Ω", "si": "1", "aliases": row[1], "label": "Widerstandseinheit"})
     assert dict(map(tuple, units_json()))["Ω"] == "Widerstandseinheit"
+
+
+def test_template_export_import_and_catalogue(client, monkeypatch):
+    import io, json as _json
+    client.post("/templates", data={"name": "Zzexport", "fields": "Wert [Ω]: 1k | 10k", "pattern": "Zzexport {Wert}", "category": "Zzkat"})
+    doc = client.get("/templates/export.json").json()
+    assert doc["format"] == "kramkiste-templates" and any(t["name"] == "Zzexport" and t["data"]["category"] == "Zzkat" for t in doc["templates"])
+    # import: same name is skipped, a new one added; rubbish is refused
+    doc["templates"] = [dict(t, name="Zzimportiert") if t["name"] == "Zzexport" else t for t in doc["templates"]]
+    r = client.post("/templates/import", files={"file": ("t.json", io.BytesIO(_json.dumps(doc).encode()), "application/json")}, follow_redirects=False)
+    assert "1" in r.headers["location"]
+    con = db.connect()
+    assert con.execute("SELECT pattern FROM vtemplate WHERE name='Zzimportiert'").fetchone()[0] == "Zzexport {Wert}"
+    r = client.post("/templates/import", files={"file": ("t.json", io.BytesIO(b"nonsense"), "application/json")}, follow_redirects=False)
+    assert "No%20templates" in r.headers["location"]
+    # default catalogue: electronics with drawings, chosen ones are added
+    page = client.get("/templates/catalog").text
+    assert "Film capacitor" in page and "data:image/svg+xml;base64," in page
+    client.post("/templates/catalog", data={"names": ["Film capacitor", "Crystal"]})
+    names = {r[0] for r in db.connect().execute("SELECT name FROM vtemplate")}
+    assert {"Film capacitor", "Crystal"} <= names
+    drawing_code = db.connect().execute("SELECT drawing FROM vtemplate WHERE name='Film capacitor'").fetchone()[0]
+    assert "104J" in drawing_code or "letters" in drawing_code
+    # a catalogue from the web (fetched by the server)
+    import urllib.request
+    class Fake:
+        def __init__(self, data): self.data = data
+        def read(self, n=-1): return self.data
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    web = {"format": "kramkiste-templates", "version": 1, "templates": [{"name": "Zzwebvorlage", "fields": "Länge [mm]", "pattern": "", "data": {}}]}
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=10: Fake(_json.dumps(web).encode()))
+    assert "Zzwebvorlage" in client.get("/templates/catalog", params={"url": "https://example.org/t.json"}).text
+    client.post("/templates/catalog", data={"url": "https://example.org/t.json", "names": ["Zzwebvorlage"]})
+    assert db.connect().execute("SELECT 1 FROM vtemplate WHERE name='Zzwebvorlage'").fetchone()
+    assert "http://" in client.get("/templates/catalog", params={"url": "file:///etc/passwd"}).text   # only web addresses

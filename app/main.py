@@ -27,7 +27,7 @@ from starlette.background import BackgroundTask
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
-from . import ai, db, drawing, drawing_examples, i18n, labels, outline, units, version
+from . import ai, db, drawing, drawing_examples, i18n, labels, outline, template_library, units, version
 
 HERE = Path(__file__).parent
 APP_NAME = os.environ.get("APP_NAME", "Kramkiste")
@@ -1337,6 +1337,149 @@ def templates_page(c: Ctx = Depends(ctx), edit: int = 0, new: int = 0):
     if new:
         return c.redirect("/templates/new")
     return c.render("vtemplates.html", page="list")
+
+
+# ------------------------------------------------- template files and catalogue
+# One format for export, import and catalogues: {"format": "kramkiste-templates", "version": 1, "templates": [...]};
+# a template: name, fields, pattern, drawing, data (kind, description, tags, category, compartments, contents).
+TEMPLATE_FORMAT = "kramkiste-templates"
+CATALOGUE_MAX = 2 * 1024 * 1024
+
+
+def _template_entry(t: dict) -> dict:
+    data = {k: t["data"].get(k, "") for k in ("kind", "description", "tags", "category", "compartments", "contents")}
+    return {"name": t["name"], "fields": t["text"], "pattern": t["pattern"], "drawing": t.get("drawing", ""), "data": data}
+
+
+def _clean_entries(doc) -> list[dict]:
+    """Templates from a file or catalogue, checked: only known keys, only text, sensible lengths."""
+    items = doc.get("templates") if isinstance(doc, dict) else doc
+    out = []
+    for e in items if isinstance(items, list) else []:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not e["name"].strip():
+            continue
+        text = lambda key, limit: str(e.get(key) or "")[:limit] if isinstance(e.get(key, ""), (str, int, float)) else ""
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        clean = {k: (str(data.get(k) or "")[:4000] if isinstance(data.get(k, ""), (str, int, float)) else "")
+                 for k in ("kind", "description", "tags", "category", "compartments", "contents")}
+        clean["kind"] = clean["kind"] if clean["kind"] in db.KINDS else "thing"
+        out.append({"name": " ".join(e["name"].split())[:80], "fields": text("fields", 8000), "pattern": text("pattern", 300),
+                    "drawing": text("drawing", 60000), "data": clean, "group": text("group", 80)})
+        if len(out) >= 500:
+            break
+    return out
+
+
+def _import_templates(c: Ctx, entries: list[dict], replace: bool) -> tuple[int, int, int]:
+    """Add templates; one with a name that exists is skipped, or replaced when asked. (added, replaced, skipped)"""
+    added = replaced = skipped = 0
+    for e in entries:
+        data = dict(e["data"])
+        data["compartments"] = int(data["compartments"]) if str(data["compartments"]).isdigit() else ""
+        data["collection_id"] = ""
+        stored = json.dumps(data, ensure_ascii=False)
+        old = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (e["name"],)).fetchone()
+        if old and not replace:
+            skipped += 1
+            continue
+        if old:
+            c.con.execute("UPDATE vtemplate SET fields=?, pattern=?, data=?, drawing=? WHERE id=?",
+                          (e["fields"], e["pattern"], stored, e["drawing"], old["id"]))
+            db.apply_template_everywhere(c.con, old["id"])
+            replaced += 1
+        else:
+            c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data,drawing) VALUES(?,?,?,?,?)",
+                          (e["name"], e["fields"], e["pattern"], stored, e["drawing"]))
+            added += 1
+    return added, replaced, skipped
+
+
+def _imported_message(c: Ctx, result: tuple[int, int, int]) -> str:
+    added, replaced, skipped = result
+    return c.t("Templates added: {a}, replaced: {r}, skipped (name exists): {s}", a=added, r=replaced, s=skipped)
+
+
+@app.get("/templates/export.json")
+def templates_export(c: Ctx = Depends(ctx), id: int = 0):
+    """All templates (or one) as a file that can be imported elsewhere or put on the web as a catalogue."""
+    tpls = [t for t in db.templates(c.con) if not id or t["id"] == id]
+    doc = {"format": TEMPLATE_FORMAT, "version": 1, "templates": [_template_entry(t) for t in tpls]}
+    name = "kramkiste-templates" if not id or not tpls else "kramkiste-template-" + re.sub(r"[^A-Za-z0-9_-]+", "-", tpls[0]["name"]).strip("-")
+    return Response(json.dumps(doc, ensure_ascii=False, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
+
+
+@app.post("/templates/import")
+def templates_import(c: Ctx = Depends(ctx), file: UploadFile | None = File(None), replace: str = Form("")):
+    raw = file.file.read(CATALOGUE_MAX + 1) if file and file.filename else b""
+    try:
+        entries = _clean_entries(json.loads(raw.decode("utf-8"))) if raw and len(raw) <= CATALOGUE_MAX else []
+    except (ValueError, UnicodeDecodeError):
+        entries = []
+    if not entries:
+        return c.redirect("/templates", "No templates found in the file.")
+    return c.redirect("/templates", _imported_message(c, _import_templates(c, entries, bool(replace))))
+
+
+def _catalogue(c: Ctx, url: str) -> tuple[list[dict], str]:
+    """The templates of a catalogue: the one that comes along, or a file on the web. (templates, error)"""
+    if not url:
+        return _clean_entries({"templates": template_library.library(c.t)}), ""
+    if not re.match(r"^https?://", url, re.I):
+        return [], c.t("The address must start with http:// or https://.")
+    import urllib.request
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "kramkiste", "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            raw = r.read(CATALOGUE_MAX + 1)
+        if len(raw) > CATALOGUE_MAX:
+            return [], c.t("The catalogue is too large.")
+        entries = _clean_entries(json.loads(raw.decode("utf-8")))
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        return [], c.t("The catalogue could not be loaded: {error}", error=str(e)[:200])
+    return entries, "" if entries else c.t("No templates found in the file.")
+
+
+def _preview_svg(e: dict) -> str:
+    """A data address with the drawing of a catalogue template, filled with its first suggestions."""
+    if not e["drawing"].strip():
+        return ""
+    fields = db.parse_fields(e["fields"])
+    hints = {f["name"].casefold(): f["unit"] for f in fields if f["unit"]}
+    pairs = [(f["name"], f["options"][0] if f["options"] and f["options"][0] != db.EMPTY_MARK else "") for f in fields]
+    values = [{"name": n, "value": v, "num": num} for n, v, num, _b in db.norm_pairs([p for p in pairs if p[1]], hints)]
+    try:
+        svg = drawing.render(e["drawing"], values)
+    except drawing.DrawingError:
+        return ""
+    import base64
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+
+@app.get("/templates/catalog")
+def templates_catalog(c: Ctx = Depends(ctx), url: str = ""):
+    """Templates to take over: the catalogue that comes along or one from a web address."""
+    url = url.strip()
+    entries, error = _catalogue(c, url)
+    have = {t["name"].casefold() for t in db.templates(c.con)}
+    for e in entries:
+        e["exists"] = e["name"].casefold() in have
+        e["preview"] = _preview_svg(e)
+        e["field_names"] = [f["name"] for f in db.parse_fields(e["fields"])]
+    return c.render("catalog.html", entries=entries, url=url, error=error)
+
+
+@app.post("/templates/catalog")
+def templates_catalog_add(c: Ctx = Depends(ctx), url: str = Form(""), names: list[str] = Form(default=[]), replace: str = Form("")):
+    entries, error = _catalogue(c, url.strip())
+    back = "/templates/catalog" + (f"?url={quote(url.strip())}" if url.strip() else "")
+    if error:
+        return c.redirect(back, error)
+    chosen = {n.casefold() for n in names}
+    picked = [e for e in entries if e["name"].casefold() in chosen]
+    if not picked:
+        return c.redirect(back, "Nothing selected.")
+    return c.redirect("/templates", _imported_message(c, _import_templates(c, picked, bool(replace))))
 
 
 @app.get("/templates/new")

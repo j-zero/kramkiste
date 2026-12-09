@@ -14,7 +14,14 @@
     <form method="post" action="/templates/{{ t.id }}/delete" data-confirm="{{ _('Delete this template? Items made from it stay, but no longer follow it.') }}" class="inline"><button class="icon-btn del" title="{{ _('Delete') }}">×</button></form></div>
   {% else %}<p class="muted">{{ _("No templates yet.") }}</p>{% endfor %}
 </div>
-<p><a class="button primary" href="/templates/new">+ {{ _("New template") }}</a></p>
+<div class="actions">
+  <a class="button primary" href="/templates/new">+ {{ _("New template") }}</a>
+  <a class="button" href="/templates/catalog">{{ _("From catalogue") }}</a>
+  <a class="button" href="/templates/export.json" download>{{ _("Export") }}</a>
+  <form method="post" action="/templates/import" enctype="multipart/form-data" class="inline" data-autosubmit-files>
+    <label class="button">{{ _("Import") }}<input type="file" name="file" accept=".json,application/json" hidden></label>
+  </form>
+</div>
 {% else %}
 <p class="crumbs"><a href="/templates">‹ {{ _("Templates") }}</a></p>
 <div class="title">
@@ -24,6 +31,7 @@
 <div class="actions">
   <a class="button primary" href="/new?kind={{ edit.data.kind }}&tpl={{ edit.id }}">{{ _("New from it") }}</a>
   {% if edit.used %}<a class="button" href="/search?tpl={{ edit.id }}">{{ _("{n} items", n=edit.used) }}</a>{% endif %}
+  <a class="button" href="/templates/export.json?id={{ edit.id }}" download>{{ _("Export") }}</a>
   <form method="post" action="/templates/{{ edit.id }}/delete" data-confirm="{{ _('Delete this template? Items made from it stay, but no longer follow it.') }}" class="inline"><button class="link">{{ _("Delete") }}</button></form>
 </div>
 {% endif %}
@@ -37,7 +45,8 @@
     <textarea name="fields" hidden>{{ edit.text if edit }}</textarea>
   </div>
   </div>
-  <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}"></label>
+  <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}" autocomplete="off"></label>
+  <div class="chips pattern-fields" data-pattern-fields aria-label="{{ _('Insert a field') }}" title="{{ _('Insert a field') }}"></div>
   <p class="muted">{{ _("Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.") }}</p>
   {% if collections %}<label>{{ _("Collection") }}
     <select name="collection_id">
