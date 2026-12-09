@@ -167,6 +167,7 @@ def init() -> None:
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "category_id", "INTEGER"),
+                               ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
                                ("users", "display_name", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
@@ -551,11 +552,20 @@ def shown_names(con) -> dict[str, str]:
     return {r["name"]: r["display_name"] or r["name"] for r in con.execute("SELECT name, display_name FROM users")}
 
 
+def collection_fields(con, item_id: int) -> tuple[str, list[dict]]:
+    """The fields every thing of the item's collection has (name of the collection, fields)."""
+    row = con.execute("SELECT c.name, c.fields FROM item i JOIN collection c ON c.id=i.collection_id WHERE i.id=?",
+                      (item_id,)).fetchone()
+    return (row["name"], parse_fields(row["fields"])) if row else ("", [])
+
+
 def field_units(con, item_id: int) -> dict[str, str]:
-    """Units of the value fields of an item's template: {field name (casefolded): unit}."""
+    """Units of the value fields of an item's template and collection: {field name (casefolded): unit}."""
     row = con.execute("SELECT vtemplate_id FROM item WHERE id=?", (item_id,)).fetchone()
     tpl = next((t for t in templates(con) if row and t["id"] == row["vtemplate_id"]), None)
-    return {f["name"].casefold(): f["unit"] for f in tpl["fields"] if f["unit"]} if tpl else {}
+    out = {f["name"].casefold(): f["unit"] for f in collection_fields(con, item_id)[1] if f["unit"]}
+    out.update({f["name"].casefold(): f["unit"] for f in tpl["fields"] if f["unit"]} if tpl else {})
+    return out
 
 
 def norm_pairs(pairs: list[tuple[str, str]], hints: dict[str, str]) -> list[tuple[str, str, float | None, str]]:
@@ -582,34 +592,40 @@ EMPTY_MARK = "∅"
 EMPTY_WORDS = ("∅", "(null)", "null", "(leer)", "(empty)")
 
 
+def parse_fields(text: str) -> list[dict]:
+    """Value fields, one per line: "Name", "Name [unit]", "Name [unit]: option | option | …" (templates, collections)."""
+    fields = []
+    for line in (text or "").splitlines():
+        name, _sep, opts = line.partition(":")
+        unit = ""
+        name = name.replace("!", " ")
+        m = re.match(r"^(.*?)\s*\[([^\]]*)\]\s*$", name)       # "Resistance [kΩ]: 1 | 10": the unit is optional
+        if m:
+            name, unit = m.group(1), m.group(2).strip()
+        options = [o.strip() for o in opts.split("|") if o.strip()]
+        # The listed values are fixed: only they can be chosen. "…" as an entry ("10k | 100k | …") also allows a
+        # value typed by hand; a field without any values is always typed.
+        # "∅" (also written "(null)") is the empty value: with a unit it stands for the unit alone,
+        # e.g. "Resistance [Ω]: ∅ | k | M" offers Ω, kΩ and MΩ.
+        options = [EMPTY_MARK if o.casefold() in EMPTY_WORDS else o for o in options]
+        options = list(dict.fromkeys(options))
+        free = any(o in FREE_MARKS for o in options)
+        options = [o for o in options if o not in FREE_MARKS]
+        if name.strip():
+            shown = []
+            for o in options:
+                amount = units.parse(o, unit) if o != EMPTY_MARK else None
+                shown.append(amount.shown if amount else (unit if o == EMPTY_MARK and unit else (f"{o} {unit}" if unit and re.search(r"\d", o) else f"{o}{unit}")))
+            fields.append({"name": name.strip(), "unit": unit, "options": options, "shown": shown, "free": free or not options})
+    return fields
+
+
 def templates(con) -> list[dict]:
     """Templates: a name, a name pattern, value fields ("Name" or "Name: option | option") and what a new
     item made from it starts with (kind, description, tags, compartments, contents)."""
     out = []
     for r in con.execute("SELECT id, name, fields, pattern, data FROM vtemplate ORDER BY name COLLATE NOCASE"):
-        fields = []
-        for line in r["fields"].splitlines():
-            name, _sep, opts = line.partition(":")
-            unit = ""
-            name = name.replace("!", " ")
-            m = re.match(r"^(.*?)\s*\[([^\]]*)\]\s*$", name)       # "Resistance [kΩ]: 1 | 10": the unit is optional
-            if m:
-                name, unit = m.group(1), m.group(2).strip()
-            options = [o.strip() for o in opts.split("|") if o.strip()]
-            # The listed values are fixed: only they can be chosen. "…" as an entry ("10k | 100k | …") also allows a
-            # value typed by hand; a field without any values is always typed.
-            # "∅" (also written "(null)") is the empty value: with a unit it stands for the unit alone,
-            # e.g. "Resistance [Ω]: ∅ | k | M" offers Ω, kΩ and MΩ.
-            options = [EMPTY_MARK if o.casefold() in EMPTY_WORDS else o for o in options]
-            options = list(dict.fromkeys(options))
-            free = any(o in FREE_MARKS for o in options)
-            options = [o for o in options if o not in FREE_MARKS]
-            if name.strip():
-                shown = []
-                for o in options:
-                    amount = units.parse(o, unit) if o != EMPTY_MARK else None
-                    shown.append(amount.shown if amount else (unit if o == EMPTY_MARK and unit else (f"{o} {unit}" if unit and re.search(r"\d", o) else f"{o}{unit}")))
-                fields.append({"name": name.strip(), "unit": unit, "options": options, "shown": shown, "free": free or not options})
+        fields = parse_fields(r["fields"])
         try:
             data = json.loads(r["data"] or "{}")
         except ValueError:

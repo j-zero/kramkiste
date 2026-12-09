@@ -781,10 +781,11 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)
     stocks = db.stocks(c.con, item_id) if it["kind"] == "thing" else []
     category = db.category_of(c.con, item_id) if it["kind"] == "thing" else ""
+    col_name, col_fields = db.collection_fields(c.con, item_id) if it["kind"] == "thing" else ("", [])
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category,
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
@@ -1342,7 +1343,9 @@ def _use_template(c: Ctx, item_id: int, template_name: str, values: list[str], f
 
 @app.post("/i/{item_id}/props")
 def props_add(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), value: str = Form(""), values: str = Form(""),
-              tplvalues: str = Form(""), tplid: str = Form(""), unit: str = Form("")):
+              tplvalues: str = Form(""), tplid: str = Form(""), unit: str = Form(""), clear: str = Form("")):
+    for gone in [n.strip() for n in clear.split("\n") if n.strip()]:      # fields emptied on the page
+        db.remove_prop(c.con, item_id, gone)
     link = db.URL.match(value.strip()) or (db.URL.match(name.strip()) and not value.strip())
     if link:                                    # a web address as a value: datasheet, shop, recipe
         if not value.strip():
@@ -2046,6 +2049,13 @@ def rename_collection(cid: int, c: Ctx = Depends(ctx), name: str = Form()):
     if name.strip():
         c.con.execute("UPDATE collection SET name=? WHERE id=?", (name.strip(), cid))
     return c.redirect("/collections")
+
+
+@app.post("/collections/{cid}/fields")
+def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str = Form("")):
+    """The fields every thing of this collection has (order number, plug, battery …)."""
+    c.con.execute("UPDATE collection SET fields=? WHERE id=?", (fields.strip(), cid))
+    return c.redirect("/collections", "Saved.")
 
 
 @app.post("/collections/{cid}/delete")

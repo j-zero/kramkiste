@@ -1680,3 +1680,22 @@ def test_mass_editing(client):
     con = db.connect()
     assert db.category_of(con, a) == "" and db.item(con, a)["collection_id"] == food
     assert client.post("/bulk", data={"ids": f"{a}", "back": "//evil"}, follow_redirects=False).headers["location"].startswith("/inventory")
+
+
+def test_collection_fields_on_every_thing(client):
+    con = db.connect()
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelektro')").lastrowid
+    shelf = db.create(con, "place", "Zzelektroregal"); db.set_collection(con, shelf, elec)
+    t = db.create(con, "thing", "Zzlötkolben", shelf)
+    other = db.create(con, "thing", "Zzanderes")
+    con.commit()
+    client.post(f"/collections/{elec}/fields", data={"fields": "Bestellnummer\nAkku [mAh]\nStecker: USB-C | Euro | …"})
+    page = client.get(f"/i/{t}").text
+    assert 'data-field="Bestellnummer"' in page and 'data-field="Akku"' in page and '<option value="USB-C">' in page
+    assert 'data-field=' not in client.get(f"/i/{other}").text                 # not in the collection
+    client.post(f"/i/{t}/props", data={"values": "Bestellnummer: R-12345\nAkku: 2000"})
+    vals = {p["name"]: p["value"] for p in db.props_of(db.connect(), t)}
+    assert vals == {"Bestellnummer": "R-12345", "Akku": "2000 mAh"}             # the field's unit
+    client.post(f"/i/{t}/props", data={"values": "Akku: 2000", "clear": "Bestellnummer"})
+    assert {p["name"] for p in db.props_of(db.connect(), t)} == {"Akku"}
+    assert "Bestellnummer" in client.get("/collections").text

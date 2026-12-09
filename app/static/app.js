@@ -1534,3 +1534,22 @@ document.querySelectorAll("[data-bulk]").forEach((list) => {
   });
   dialog.querySelector("[data-bulk-close]").addEventListener("click", () => dialog.close());
 });
+
+// Fields of the collection on a thing page: typed values are saved when a field is left ("Name: value unit").
+document.querySelectorAll("[data-colvalues]").forEach((form) => {
+  const inputs = [...form.querySelectorAll("input[data-field]")];
+  const start = inputs.map((i) => i.value);
+  const save = () => {
+    if (inputs.every((i, n) => i.value === start[n])) return;
+    form.elements.values.value = inputs.filter((i) => i.value.trim()).map((i) => {
+      const v = i.value.trim(), unit = i.dataset.unit;
+      return `${i.dataset.field}: ${v}${unit && /^[\d.,/ -]+$/.test(v) ? " " + unit : ""}`;
+    }).join("\n");
+    form.elements.clear.value = inputs.filter((i, n) => !i.value.trim() && start[n].trim()).map((i) => i.dataset.field).join("\n");
+    form.requestSubmit();
+  };
+  inputs.forEach((i) => {
+    i.addEventListener("change", save);
+    i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  });
+});

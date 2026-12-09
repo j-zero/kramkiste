@@ -84,6 +84,8 @@ pick an existing object or create a new one; nothing is free text.
   deletes them; the AI proposes one.
 - **Uncertain quantities.** A quantity can be a range (`10-12`) or about (`ca. 10`); − and + move it
   as a whole (`9-11`). Containers need no code: a name such as *Bag of chicken* is enough.
+- **Fields per collection.** A collection can name fields every thing in it has (order number, plug,
+  battery …, same notation as template fields); a thing's page shows them to fill in under its category.
 - **Mass editing.** In the inventory lists and the search, *Select* puts a box in front of every entry
   (*All shown* takes what the filters leave); one form then changes collection, category, tags or place
   of all of them; only what is filled in changes.

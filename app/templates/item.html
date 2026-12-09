@@ -37,6 +37,18 @@
   <datalist id="category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
   <button class="link" hidden>{{ _("Save") }}</button>
 </form>
+{% if col_fields %}
+<form method="post" action="/i/{{ item.id }}/props" class="col-values" data-colvalues>
+  <small class="muted">{{ _("Fields of {name}", name=col_name) }}</small>
+  {% for f in col_fields %}{% set current = propdict.get(f.name, "") %}
+  <label class="col-value"><span class="muted">{{ f.name }}</span>
+    <input data-field="{{ f.name }}" data-unit="{{ f.unit }}" value="{{ current }}" autocomplete="off"{% if f.shown %} list="colopt-{{ loop.index }}"{% endif %} placeholder="{{ f.unit }}">
+    {% if f.shown %}<datalist id="colopt-{{ loop.index }}">{% for o in f.shown %}<option value="{{ o }}">{% endfor %}</datalist>{% endif %}
+  </label>{% endfor %}
+  <input type="hidden" name="values"><input type="hidden" name="clear">
+  <button class="primary" hidden>{{ _("Save") }}</button>
+</form>
+{% endif %}
 {% endif %}
 {% if item.draft %}
 <div class="banner draftbar"><span class="grow"><strong>{{ _("Draft") }}</strong> · {{ _("check name, place and quantity, then finish it") }}</span>
