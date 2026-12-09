@@ -1,11 +1,15 @@
 {% extends "base.html" %}
-{% from "_macros.html" import kind_select with context %}
+{% from "_macros.html" import kind_select, picker with context %}
 {% block content %}
 <h1>{{ _("Edit") }}</h1>
 <form method="post" class="stack">
   <label>{{ _("Name") }}<input name="name" value="{{ item.name }}" required></label>
   <label>{{ _("Kind") }}{{ kind_select(_, item.kind) }}</label>
   <label data-for-things {{ "hidden" if item.kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ item.quantity }}"></label>
+  <input type="hidden" name="has_place" value="1">
+  <label>{{ _("Stored in") }}
+    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, item.parent_id or "", parent_path, allow_top=true) }}
+  </label>
   <label>{{ _("Description") }}<textarea name="description" rows="5">{{ item.description }}</textarea></label>
   <div class="actions">
     {% if item.draft %}<button class="primary" name="finish" value="1">{{ _("Save and finish draft") }}</button><button>{{ _("Save, keep as draft") }}</button>

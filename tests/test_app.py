@@ -1250,3 +1250,15 @@ def test_thing_with_code_or_serial_is_a_single_piece(client):
     assert "SN C123" in page and "Also lies somewhere else" not in page
     assert "SN C123" in client.get(f"/i/{a}").text             # tells the two apart in the list
     assert "Also lies somewhere else" in client.get(f"/i/{rows[1]['id']}").text
+
+
+def test_edit_form_moves_the_item(client):
+    con = db.connect(); room = db.create(con, "place", "Studierkammer"); shelf = db.create(con, "place", "Regal X"); con.commit(); con.close()
+    assert 'name="parent_text"' in client.get(f"/i/{shelf}/edit").text
+    parent = lambda: db.connect().execute("SELECT parent_id FROM item WHERE id=?", (shelf,)).fetchone()[0]
+    client.post(f"/i/{shelf}/edit", data={"kind": "place", "name": "Regal X", "parent_id": str(room), "parent_text": "Studierkammer", "has_place": "1"})
+    assert parent() == room and "Studierkammer" in client.get(f"/i/{shelf}/edit").text
+    client.post(f"/i/{shelf}/edit", data={"kind": "place", "name": "Regal X"})          # form without the place: stays
+    assert parent() == room
+    client.post(f"/i/{shelf}/edit", data={"kind": "place", "name": "Regal X", "parent_id": str(room), "parent_text": "", "has_place": "1"})
+    assert parent() is None                                                             # emptied: top level

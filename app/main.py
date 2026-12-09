@@ -790,13 +790,23 @@ def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), di
 
 @app.get("/i/{item_id}/edit")
 def edit_page(item_id: int, c: Ctx = Depends(ctx)):
-    return c.render("edit.html", item=_get_item(c, item_id))
+    it = _get_item(c, item_id)
+    return c.render("edit.html", item=it, parent_path=db.path_text(c.con, it["parent_id"], True) if it["parent_id"] else "")
 
 
 @app.post("/i/{item_id}/edit")
 def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(""),
-              description: str = Form(""), quantity: str = Form(""), finish: str = Form("")):
+              description: str = Form(""), quantity: str = Form(""), finish: str = Form(""),
+              parent_id: str = Form(""), parent_text: str = Form(""), has_place: str = Form("")):
     old = _get_item(c, item_id)
+    if has_place:                                   # the place is part of the form: saving also moves
+        target = _resolve_target(c, parent_id, parent_text) if parent_text.strip() else None
+        if parent_text.strip() and not target:
+            return c.redirect(f"/i/{item_id}/edit", "The storage location was not found or is ambiguous.")
+        if target != old["parent_id"]:
+            error = db.move(c.con, item_id, target)
+            if error:
+                return c.redirect(f"/i/{item_id}/edit", error)
     db.update(c.con, item_id, kind, name, description, quantity)
     if name.strip() != old["name"]:
         c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
