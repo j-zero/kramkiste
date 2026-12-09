@@ -93,3 +93,9 @@ label.choice input { position: absolute; opacity: 0; pointer-events: none; }
 label.choice span { font-size: .9rem; text-align: center; }
 
 footer { max-width: 46rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }
+
+form.stepper { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
+form.stepper input { width: 4.5rem; text-align: center; font-size: 1.4rem; }
+form.stepper button { width: 3.4rem; height: 3.4rem; font-size: 1.8rem; line-height: 1; padding: 0; border-radius: 10px; }
+form.stepper button.in { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+form.stepper button.out { color: var(--danger); }

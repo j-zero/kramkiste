@@ -377,6 +377,22 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     return c.redirect(f"/i/{new_id}")
 
 
+@app.post("/i/{item_id}/adjust")
+def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), direction: str = Form("+")):
+    it = _get_item(c, item_id)
+    try:
+        value = abs(float(amount.strip().replace(",", ".")))
+    except ValueError:
+        value = 0.0
+    if value <= 0:
+        return c.redirect(f"/i/{item_id}", "Enter a number greater than zero.")
+    result = db.adjust_quantity(c.con, item_id, value if direction == "+" else -value)
+    if result is None:
+        return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
+    old, new = result
+    return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=old or "0", new=new))
+
+
 @app.get("/i/{item_id}/edit")
 def edit_page(item_id: int, c: Ctx = Depends(ctx)):
     return c.render("edit.html", item=_get_item(c, item_id))

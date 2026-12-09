@@ -111,5 +111,8 @@
  "Compact: code below the QR code": "Klein: Code unter dem QR-Code",
  "Mark in the middle of the QR code": "Zeichen in der Mitte vom QR-Code",
  "K for Kramkiste": "K für Kramkiste",
- "None": "Keins"
+ "None": "Keins",
+ "Took out": "Rausgenommen",
+ "− took out · + added": "− rausgenommen · + dazugelegt",
+ "Added": "Dazugelegt"
 }

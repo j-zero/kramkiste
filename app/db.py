@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import sqlite3
 from pathlib import Path
@@ -220,6 +221,32 @@ def create_tree(con, nodes: list[dict], parent_id: int | None) -> list[int]:
         ids.append(new)
         create_tree(con, n.get("children", []), new)
     return ids
+
+
+_NUMBER = re.compile(r"^\s*(\d+(?:[.,]\d+)?)(.*)$", re.S)
+
+
+def _fmt_number(n: float) -> str:
+    return str(int(n)) if n == int(n) else f"{n:.3f}".rstrip("0").rstrip(".")
+
+
+def adjust_quantity(con, item_id: int, delta: float) -> tuple[str, str] | None:
+    """Add (or, negative, take out) an amount. The quantity is text: a leading number is changed,
+    anything after it ("pcs", "kg") stays. Never goes below zero. None: the quantity is not a number."""
+    row = con.execute("SELECT quantity FROM item WHERE id=?", (item_id,)).fetchone()
+    old = row["quantity"].strip()
+    if old:
+        m = _NUMBER.match(old)
+        if not m:
+            return None
+        n, rest = float(m.group(1).replace(",", ".")), m.group(2)
+    else:
+        n, rest = 0.0, ""
+    new = _fmt_number(max(0.0, n + delta)) + rest
+    it = con.execute("SELECT name, description FROM item WHERE id=?", (item_id,)).fetchone()
+    con.execute("UPDATE item SET quantity=?, search=?, updated=CURRENT_TIMESTAMP WHERE id=?",
+                (new, _search_text(it["name"], it["description"], new), item_id))
+    return old, new
 
 
 def update(con, item_id: int, kind: str, name: str, description: str, quantity: str) -> None:

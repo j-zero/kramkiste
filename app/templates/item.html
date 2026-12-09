@@ -12,6 +12,14 @@
     <button class="star {{ 'on' if favorite }}" title="{{ _('Favorite') }}">{{ "★" if favorite else "☆" }}</button>
   </form>
 </div>
+{% if item.kind == "thing" %}
+<form method="post" action="/i/{{ item.id }}/adjust" class="stepper">
+  <button name="direction" value="-" class="out" title="{{ _('Took out') }}">−</button>
+  <input name="amount" value="1" type="text" inputmode="decimal" aria-label="{{ _('Amount') }}">
+  <button name="direction" value="+" class="in" title="{{ _('Added') }}">+</button>
+  <span class="muted">{{ _("− took out · + added") }}</span>
+</form>
+{% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
 {% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
 

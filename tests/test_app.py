@@ -174,3 +174,23 @@ def test_building_tree_outline():
     kinds = lambda n: [n["kind"]] + [k for c in n["children"] for k in kinds(c)]
     assert kinds(tree[0]) == ["place", "place", "place", "compartment", "container", "compartment", "thing", "thing"]
     assert [n["kind"] for n in tree] == ["place", "place"] and tree[1]["children"][0]["kind"] == "place"
+
+
+def test_adjust_quantity(client):
+    from app import db
+    con = db.connect()
+    thing = db.create(con, "thing", "Pot 1M", None, "", "5 pcs")
+    other = db.create(con, "thing", "Chicken", None, "", "")
+    con.commit()
+    assert db.adjust_quantity(con, thing, -1) == ("5 pcs", "4 pcs")
+    assert db.adjust_quantity(con, thing, 2.5) == ("4 pcs", "6.5 pcs")
+    assert db.adjust_quantity(con, thing, -100) == ("6.5 pcs", "0 pcs")       # never below zero
+    assert db.adjust_quantity(con, other, 2) == ("", "2")                       # empty counts as zero
+    odd = db.create(con, "thing", "Rope", None, "", "plenty")
+    assert db.adjust_quantity(con, odd, 1) is None
+    con.commit()
+    r = client.post(f"/i/{thing}/adjust", data={"amount": "3", "direction": "+"})
+    assert r.status_code == 303 and "0%20pcs" in r.headers["location"] or "3" in r.headers["location"]
+    assert "3 pcs" in client.get(f"/i/{thing}").text
+    assert 'class="stepper"' in client.get(f"/i/{thing}").text
+    assert client.post(f"/i/{thing}/adjust", data={"amount": "x", "direction": "-"}).status_code == 303
