@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_macros.html" import icon, icon_ai %}<!doctype html>
 <html lang="{{ user.locale[:2] if user else 'en' }}">
 <head>
 <meta charset="utf-8">
@@ -13,16 +13,15 @@
 <header>
   <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}
-  <nav>
-    <a href="/inventory">{{ _("Inventory") }}</a>
-    <a href="/scan">{{ _("Scan") }}</a>
-    <a href="/assistant">{{ _("Photo") }}</a>
-    <a href="/new">{{ _("New") }}</a>
-    <a href="/places">{{ _("Places") }}</a>
-    <a href="/templates">{{ _("Templates") }}</a>
-    <a href="/labels">{{ _("Labels") }}</a>
-    <a href="/collections">{{ _("Collections") }}</a>
-    <a href="/settings">{{ _("Settings") }}</a>
+  {% set here = request.url.path %}
+  <nav class="tabs">
+    {% for href, label, ico, starts in [("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things"]), ("/scan", _("Scan"), "scan", ["/scan", "/c/"]),
+                                        ("/assistant", _("Photo"), "camera", ["/assistant", "/drafts"]), ("/new", _("New"), "plus", ["/new"]),
+                                        ("/places", _("Places"), "home", ["/places"]), ("/templates", _("Templates"), "copy", ["/templates"]),
+                                        ("/labels", _("Labels"), "tag", ["/labels"]), ("/collections", _("Collections"), "folder", ["/collections"]),
+                                        ("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/low"])] %}
+    <a href="{{ href }}" data-tip="{{ label }}" aria-label="{{ label }}"{% for st in starts if here.startswith(st) %}{% if loop.first %} class="on" aria-current="page"{% endif %}{% endfor %}>{% if ico == "camera" %}{{ icon_ai(22, ai) }}{% else %}{{ icon(ico, 22) }}{% endif %}</a>
+    {% endfor %}
   </nav>
   {% endif %}
 </header>

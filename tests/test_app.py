@@ -924,3 +924,10 @@ def test_inventory_by_container(client):
     assert 'class="on" href="/inventory?by=container"' in page
     for url in ("/inventory", "/inventory?by=place"):
         assert 'href="/inventory?by=container"' in client.get(url).text
+
+
+def test_header_tabs_are_icons_and_mark_the_current_page(client):
+    page = client.get("/templates").text
+    assert 'href="/templates" data-tip="Templates" aria-label="Templates" class="on" aria-current="page"' in page
+    assert 'href="/inventory" data-tip="Inventory" aria-label="Inventory">' in page
+    assert page.count('aria-current="page"') == 1 and "<h1>Inventory</h1>" in client.get("/inventory").text

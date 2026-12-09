@@ -287,3 +287,15 @@ main.wide form.stack { max-width: none; }
   #thing-list .row { border-top: 0; }
   nav.tiles { max-width: none; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 }
+/* Tabs in the header: icons with a tooltip, the current one is filled */
+header nav.tabs { display: flex; gap: .3rem; flex-wrap: wrap; }
+header nav.tabs a { position: relative; display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.4rem;
+  border-radius: 8px; color: var(--text); }
+header nav.tabs a:hover { background: var(--bg); color: var(--accent); }
+header nav.tabs a.on { background: var(--accent); color: var(--bg); }
+header nav.tabs a::after { content: attr(data-tip); position: absolute; top: calc(100% + .35rem); left: 50%; transform: translateX(-50%);
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .55rem; font-size: .85rem;
+  white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 20; }
+header nav.tabs a:hover::after, header nav.tabs a:focus-visible::after { opacity: 1; }
+.seg a.on { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25); }
+.seg a:not(.on) { color: var(--muted); }
