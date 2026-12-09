@@ -394,3 +394,8 @@ details.meta-more > .meta-body { padding: .6rem 0 0 .8rem; border-left: 2px soli
 .compgrid-wrap.editing .cell { cursor: pointer; }
 .compgrid-wrap.editing .cell-edit { display: none; }
 .compgrid-wrap.editing .cell.picked { border: 2px solid var(--accent); background: var(--card); }
+/* Grid view in the normal text size */
+.compgrid .cell a, .compgrid .cell input { font-size: 1rem; line-height: 1.25; }
+.compgrid .cell a { padding-top: 1.2rem; }
+.compgrid .cell a small { font-size: .8rem; }
+.compgrid .cell-edit { font-size: .95rem; }
