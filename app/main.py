@@ -569,6 +569,17 @@ def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: s
     return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, **bar)
 
 
+@app.get("/api/code-free")
+def api_code_free(c: Ctx = Depends(ctx), code: str = "", item_id: int = 0):
+    """May this code go onto an item? Free or printed and unused: yes; malformed or on another item: no."""
+    code = db.norm_code(code)
+    if not db.code_valid(code):
+        return {"ok": False, "code": code, "error": c.t("This code is invalid or already in use.")}
+    row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    taken = bool(row and row["item_id"] and row["item_id"] != item_id)
+    return {"ok": not taken, "code": code, "error": c.t("This code is invalid or already in use.") if taken else ""}
+
+
 @app.get("/api/thing-names")
 def api_thing_names(c: Ctx = Depends(ctx)):
     """Names of all things, to suggest while objects are added to a container."""
@@ -1812,7 +1823,8 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
     if series:      # no questions in between: straight on to the next one
         count = c.con.execute("SELECT COUNT(*) FROM item WHERE draft=1 AND parent_id=?", (series["id"],)).fetchone()[0]
         return c.redirect("/assistant", c.t("Saved as draft no. {n} in {place}. Next one.", n=count, place=series["name"]))
-    return c.render("assistant.html", item=db.item(c.con, new_id), photos=[n for n, _d, _t in stored])
+    return c.render("assistant.html", item=db.item(c.con, new_id), photos=[n for n, _d, _t in stored],
+                    code=(db.codes_of(c.con, new_id) or [""])[0])
 
 
 def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = None) -> int:

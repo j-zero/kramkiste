@@ -860,7 +860,7 @@ document.querySelectorAll("[data-code-scan]").forEach((button) => {
     if (!file.files[0]) return;
     const code = codeFromQr(await readQr(file.files[0]));
     file.value = "";
-    if (code) input.value = code; else alert(button.dataset.notfound);
+    if (code) { input.value = code; input.dispatchEvent(new Event("change")); } else alert(button.dataset.notfound);
   });
 });
 
@@ -1246,4 +1246,28 @@ document.querySelectorAll("[data-shelf]").forEach((wrap) => {
   wrap.addEventListener("dragend", () => { dragged = null; wrap.querySelectorAll(".drop-over").forEach((c) => c.classList.remove("drop-over")); });
   if (sessionStorage.getItem("kk-shelf-edit") === location.pathname) setMode(true);   // keep rearranging after a move
   sessionStorage.removeItem("kk-shelf-edit");
+});
+
+// Code typed or scanned where the form cannot come back with an error (assistant): check it at once and
+// do not send a code that is malformed or already on another item.
+document.querySelectorAll("input[data-code-check]").forEach((input) => {
+  const note = input.closest("label").querySelector("[data-code-note]");
+  const check = async () => {
+    const code = input.value.trim();
+    let answer = { ok: true, error: "" };
+    if (code) {
+      try { answer = await (await fetch(`/api/code-free?item_id=${input.dataset.codeCheck}&code=${encodeURIComponent(code)}`)).json(); } catch { /* the server decides */ }
+    }
+    note.textContent = answer.error || "";
+    note.hidden = answer.ok;
+    input.setCustomValidity(answer.ok ? "" : answer.error);
+    return answer.ok;
+  };
+  input.addEventListener("change", check);
+  input.addEventListener("input", () => { input.setCustomValidity(""); note.hidden = true; });
+  input.form.addEventListener("submit", async (e) => {
+    if (input.dataset.checked === input.value || !input.value.trim()) return;
+    e.preventDefault();
+    if (await check()) { input.dataset.checked = input.value; input.form.requestSubmit(e.submitter || undefined); } else input.reportValidity();
+  });
 });

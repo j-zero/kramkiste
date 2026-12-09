@@ -1329,3 +1329,14 @@ def test_search_by_template(client):
     both = client.get(f"/search?q=10k&tpl={tid}").text                 # words and template
     assert f'/i/{a}"' in both and f'/i/{b}"' not in both
     assert f'tpl={tid}' in client.get("/search?q=tplpoti").text and "By template" in client.get("/search").text
+
+
+def test_assistant_draft_takes_a_code(client):
+    page = client.post("/assistant", data={"text": "Sortierkasten mit Schrauben", "kind": "container"}).text
+    assert 'name="code"' in page and "data-code-scan" in page and "data-code-check" in page
+    draft = db.connect().execute("SELECT id FROM item WHERE draft=1 ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert client.get(f"/api/code-free?item_id={draft}&code=ak77").json() == {"ok": True, "code": "AK77", "error": ""}
+    client.post(f"/i/{draft}/recognize", data={"finish": "1", "code": "ak77", "text": "x"})
+    assert db.codes_of(db.connect(), draft) == ["AK77"]
+    assert client.get("/api/code-free?code=AK77").json()["ok"] is False and client.get(f"/api/code-free?item_id={draft}&code=AK77").json()["ok"]
+    assert client.get("/api/code-free?code=!!").json()["ok"] is False

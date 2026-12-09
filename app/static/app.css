@@ -528,3 +528,5 @@ details.tplfilter > .chips { margin: .5rem 0; }
 .tplfilter a.tag small { font-size: .8em; opacity: .75; }
 .valuefilter .chips { align-items: center; margin: .35rem 0; }
 .valuefilter .chips > span { min-width: 6.5rem; font-size: .9rem; }
+small.error { color: var(--red, #fb4934); }
+small.error[hidden] { display: none; }

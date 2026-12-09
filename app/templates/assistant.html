@@ -8,6 +8,11 @@
 <form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="stack" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
   <input type="hidden" name="finish" value="1">
   <div>{{ photo_input(_) }}</div>
+  <label>{{ _("Code of a printed label") }}
+    <span class="code-field"><input name="code" value="{{ code }}" class="code" autocapitalize="characters" autocomplete="off" placeholder="{{ _('optional') }}" data-code-check="{{ item.id }}"{{ " readonly" if code }}>
+      {% if not code %}<button type="button" class="code-scan" data-code-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Photograph label") }}</button>{% endif %}</span>
+    <small class="error" data-code-note hidden></small>
+  </label>
   <label>{{ _("Hint for the AI (optional)") if ai else _("Note (optional)") }}
     <textarea name="text" rows="3" placeholder="{{ _('e.g. 20 pieces, goes to the workshop, belongs to the 3D printer') }}"></textarea>
   </label>
