@@ -230,7 +230,7 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     loadThingNames();
     const row = document.createElement("div");
     row.className = "obj";
-    row.innerHTML = '<input class="on" list="thing-names" autocomplete="off" aria-label="Name"><input class="oq" inputmode="decimal"><button type="button" class="remove" aria-label="×">×</button>';
+    row.innerHTML = '<input class="on" list="thing-names" autocomplete="off" aria-label="Name"><input class="oq" autocomplete="off"><button type="button" class="remove" aria-label="×">×</button>';
     row.querySelector(".oq").placeholder = document.body.dataset.lQty || "";
     row.querySelector(".oq").setAttribute("aria-label", document.body.dataset.lQty || "");
     row.querySelector(".oq").value = q;

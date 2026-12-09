@@ -25,7 +25,7 @@
 <form method="post" action="/i/{{ item.id }}/count" class="stepper" data-stepper>
   {% if stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in stocks %}<option value="{{ s.parent_id }}" data-num="{{ s.num }}" data-unit="{{ s.unit }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
   <button type="button" class="out" data-step="-1" title="{{ _('Took out') }}" aria-label="−1">−</button>
-  <input name="value" value="{{ stocks[0].num if stocks else '0' }}" type="text" inputmode="decimal" aria-label="{{ _('Quantity') }}">
+  <input name="value" value="{{ stocks[0].num if stocks else '0' }}" type="text" autocomplete="off" aria-label="{{ _('Quantity') }}">
   <button type="button" class="in" data-step="1" title="{{ _('Added') }}" aria-label="+1">+</button>
   <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
@@ -99,7 +99,7 @@
   <summary>{{ _("Also lies somewhere else") }}</summary>
   <form method="post" action="/i/{{ item.id }}/stock/add" class="stack">
     {{ picker(_, "target_id", "target_text", _("Place"), 1) }}
-    <label>{{ _("Quantity there") }}<input name="quantity" inputmode="decimal"></label>
+    <label>{{ _("Quantity there") }}<input name="quantity" autocomplete="off"></label>
     <button>{{ _("Add place") }}</button>
   </form>
 </details>{% endif %}
@@ -276,7 +276,7 @@
       <form method="post" action="/i/{{ k.id }}/addobject" class="add-inline">
         <input type="hidden" name="back" value="{{ item.id }}">
         <input name="name" list="thing-names" placeholder="{{ _('Add object') }}" autocomplete="off" required>
-        <input name="qty" inputmode="decimal" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}" size="5">
+        <input name="qty" autocomplete="off" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}" size="5">
         <button class="primary" title="{{ _('Add') }}">+</button>
         <button type="button" data-existing-add title="{{ _('Add a thing that exists already') }}">{{ _("Existing") }}</button>
         {% if vtemplates %}<button type="button" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" title="{{ _('Add an object from a template') }}">{{ _("Template") }}</button>{% endif %}
@@ -299,7 +299,7 @@
     <h2>{{ _("Object from a template") }} <small class="muted"></small></h2>
     <input type="hidden" name="back" value="{{ item.id }}">
     {{ tplbox(_) }}
-    <label>{{ _("Quantity") }}<input name="qty" inputmode="decimal" size="5"></label>
+    <label>{{ _("Quantity") }}<input name="qty" autocomplete="off" size="5"></label>
     <div class="actions"><button class="primary">{{ _("Add") }}</button><button type="button" data-close>{{ _("Cancel") }}</button></div>
   </form>
 </dialog>

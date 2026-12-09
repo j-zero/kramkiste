@@ -12,7 +12,7 @@
     <a class="dthumb" href="/i/{{ d.id }}" title="{{ _('Open') }}">{% if d.image %}<img src="/media/{{ d.image }}" alt="" loading="lazy">{% else %}{{ kind_icon[d.kind] }}{% endif %}</a>
     <input name="name_{{ d.id }}" value="{{ d.name }}" aria-label="{{ _('Name') }}"{% if loop.first %} autofocus{% endif %}>
     <select name="kind_{{ d.id }}" aria-label="{{ _('Kind') }}">{% for k in kinds %}<option value="{{ k }}" {{ "selected" if k == d.kind }}>{{ _(kind_label[k]) }}</option>{% endfor %}</select>
-    <input name="qty_{{ d.id }}" value="{{ d.quantity }}" inputmode="decimal" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}">
+    <input name="qty_{{ d.id }}" value="{{ d.quantity }}" autocomplete="off" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}">
     <select name="tpl_{{ d.id }}" aria-label="{{ _('Template') }}"><option value="">{{ _("(none)") }}</option>{% for t in vtemplates %}<option value="{{ t.id }}" {{ "selected" if t.id == d.vtemplate_id }}>{{ t.name }}</option>{% endfor %}</select>
     <input name="place_{{ d.id }}" list="place-paths" placeholder="{{ d.path or _('Place') }}" aria-label="{{ _('Place') }}" autocomplete="off">
     <label class="check"><input type="checkbox" name="done_{{ d.id }}" value="1"> <span class="narrow-only">{{ _("Finished") }}</span></label>

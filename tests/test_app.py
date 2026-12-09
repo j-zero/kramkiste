@@ -1584,3 +1584,10 @@ def test_a_range_in_the_contents_of_a_new_container(client):
     con = db.connect()
     assert con.execute("SELECT quantity FROM item WHERE name='Zzschenkel'").fetchone()[0] == "10-12"
     assert con.execute("SELECT quantity FROM item WHERE name='Zzflügel'").fetchone()[0] == "ca. 5"
+
+
+def test_new_thing_with_a_range(client):
+    client.post("/new", data={"kind": "thing", "name": "Zztüte Hähnchen", "quantity": "10-12"})
+    t = db.connect().execute("SELECT id, quantity FROM item WHERE name='Zztüte Hähnchen'").fetchone()
+    assert t["quantity"] == "10-12"
+    assert 'name="value" value="10-12"' in client.get(f"/i/{t['id']}").text
