@@ -468,3 +468,8 @@ form.add-direct { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
 .obj { grid-template-columns: 1fr 5.2rem 2.4rem; }
 .obj .oq { width: auto; }
 .row-ident { color: var(--muted); font-size: .85em; font-weight: 400; margin-left: .2rem; }
+/* Rename in place on a phone: the name gets the full width, the buttons go below */
+@media (max-width: 640px) {
+  form.rename { flex-wrap: wrap; }
+  form.rename input[name=name] { flex: 1 0 100%; }
+}
