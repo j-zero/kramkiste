@@ -508,5 +508,10 @@
  "Set up the shelf view": "Regalansicht einrichten",
  "Similar things lie here:": "Ähnliche Dinge liegen hier:",
  "Filter by kind": "Nach Art filtern",
- "By template": "Nach Vorlage"
+ "By template": "Nach Vorlage",
+ "{name} (copy)": "{name} (Kopie)",
+ "This is the copy. It has no code and no photos yet.": "Das ist die Kopie. Sie hat noch keinen Code und keine Fotos.",
+ "A second one like this: same compartments, tags and values, without code and photos": "Ein zweiter wie dieser: gleiche Fächer, Tags und Werte, ohne Code und Fotos",
+ "with contents": "mit Inhalt",
+ "Copy": "Kopieren"
 }

@@ -1340,3 +1340,24 @@ def test_assistant_draft_takes_a_code(client):
     assert db.codes_of(db.connect(), draft) == ["AK77"]
     assert client.get("/api/code-free?code=AK77").json()["ok"] is False and client.get(f"/api/code-free?item_id={draft}&code=AK77").json()["ok"]
     assert client.get("/api/code-free?code=!!").json()["ok"] is False
+
+
+def test_copy_a_container(client):
+    con = db.connect(); room = db.create(con, "place", "Raum K"); box = db.create(con, "container", "Kasten K", room, "8 Fächer")
+    c1 = db.create(con, "compartment", "M3", box); c2 = db.create(con, "compartment", "M4", box)
+    db.set_grid(con, box, "2x1"); db.add_tags(con, box, ["schrauben"]); db.assign_code(con, "KK11", box)
+    nut = db.create(con, "thing", "Mutter K3", c1, "", "40"); con.commit(); con.close()
+    r = client.post(f"/i/{box}/copy", follow_redirects=False)
+    new = int(r.headers["location"].split("/i/")[1].split("?")[0])
+    con = db.connect(); copy = db.item(con, new)
+    assert copy["name"] == "Kasten K (copy)" and copy["parent_id"] == room and copy["grid"] == "2x1" and copy["description"] == "8 Fächer"
+    kids = con.execute("SELECT id, name FROM item WHERE parent_id=? ORDER BY pos, id", (new,)).fetchall()
+    assert [k["name"] for k in kids] == ["M3", "M4"] and db.tags_of(con, new) == ["schrauben"] and db.codes_of(con, new) == []
+    assert not con.execute("SELECT 1 FROM stock WHERE parent_id=?", (kids[0]["id"],)).fetchone()          # empty by default
+    con.close()
+    r = client.post(f"/i/{box}/copy", data={"contents": "1"}, follow_redirects=False)
+    new2 = int(r.headers["location"].split("/i/")[1].split("?")[0])
+    con = db.connect(); first = con.execute("SELECT id FROM item WHERE parent_id=? ORDER BY pos, id", (new2,)).fetchone()[0]
+    assert con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (nut, first)).fetchone()[0] == "40"   # the same thing also lies there
+    assert con.execute("SELECT COUNT(*) FROM item WHERE name='Mutter K3'").fetchone()[0] == 1
+    assert "Copy" in client.get(f"/i/{box}").text and 'action="/i/%d/copy"' % nut not in client.get(f"/i/{nut}").text

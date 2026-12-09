@@ -1384,6 +1384,16 @@ def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
     return c.redirect(f"/i/{item_id}", error or "")
 
 
+@app.post("/i/{item_id}/copy")
+def copy_item(item_id: int, c: Ctx = Depends(ctx), contents: str = Form("")):
+    """A copy of a container, compartment or place with its structure; see db.copy_item."""
+    it = _get_item(c, item_id)
+    new_id = db.copy_item(c.con, item_id, c.t("{name} (copy)", name=it["name"]), bool(contents))
+    if not new_id:
+        return c.redirect(f"/i/{item_id}")
+    return c.redirect(f"/i/{new_id}", c.t("This is the copy. It has no code and no photos yet."))
+
+
 @app.post("/i/{item_id}/delete")
 def delete_item(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)

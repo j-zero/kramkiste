@@ -393,6 +393,10 @@
 {% else %}{{ rest }}{% endif %}
 <div class="actions">
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
+  {% if item.kind != "thing" %}<form method="post" action="/i/{{ item.id }}/copy" class="copy-form">
+    <button title="{{ _('A second one like this: same compartments, tags and values, without code and photos') }}">{{ _("Copy") }}</button>
+    <label class="check"><input type="checkbox" name="contents" value="1"> {{ _("with contents") }}</label>
+  </form>{% endif %}
   <form method="post" action="/i/{{ item.id }}/delete"
         data-confirm="{{ _('Delete this item and the {n} items inside it?', n=descendants) if descendants else _('Delete this item?') }}">
     <button class="danger">{{ _("Delete") }}</button>

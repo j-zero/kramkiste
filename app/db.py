@@ -829,6 +829,34 @@ def move(con, item_id: int, target_id: int | None) -> str | None:
     return None
 
 
+def copy_item(con, item_id: int, name: str, with_contents: bool = False) -> int | None:
+    """A second box like this one, next to it: compartments with their names and grid, description, tags and
+    values. No code and no photos, those belong to the one piece. With contents the things inside also lie
+    in the copy (same quantities); single pieces with a code or serial number stay where they are."""
+    src = item(con, item_id)
+    if not src or src["kind"] == "thing":
+        return None
+
+    def clone(s, parent, new_name):
+        new = create(con, s["kind"], new_name, parent, s["description"])
+        con.execute("UPDATE item SET grid=?, cell=?, pos=? WHERE id=?", (s["grid"], s["cell"] if parent != src["parent_id"] else "", s["pos"], new))
+        add_tags(con, new, tags_of(con, s["id"]))
+        set_props(con, new, [(p["name"], p["value"]) for p in props_of(con, s["id"])])
+        for k in con.execute("SELECT * FROM item WHERE parent_id=? AND draft=0 ORDER BY pos, id", (s["id"],)).fetchall():
+            if k["kind"] != "thing":
+                clone(k, new, k["name"])
+            elif with_contents and not ident(con, k["id"]):
+                add_stock(con, k["id"], new, k["quantity"])
+        if with_contents:
+            for r in con.execute("SELECT item_id, quantity FROM stock WHERE parent_id=?", (s["id"],)).fetchall():
+                add_stock(con, r["item_id"], new, r["quantity"])
+        return new
+
+    new_id = clone(src, src["parent_id"], name)
+    con.execute("UPDATE item SET pos=(SELECT COALESCE(MAX(pos),0)+1 FROM item WHERE parent_id IS ?) WHERE id=?", (src["parent_id"], new_id))
+    return new_id
+
+
 def log(con, item_id: int | None, action: str, detail: str = "", name: str | None = None) -> None:
     """One line in the change log: who did what to which item."""
     if name is None:
