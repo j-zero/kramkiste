@@ -1077,6 +1077,34 @@ def unique_hit(con, hits: list[dict]) -> dict | None:
     return None
 
 
+def at_least_one(quantity: str) -> str:
+    """Quantity of a thing that is being inventoried: nothing or zero makes no sense, so it is one."""
+    q = (quantity or "").strip()
+    m = _NUMBER.match(q)
+    return "1" + (m.group(2) if m else "") if not q or (m and float(m.group(1).replace(",", ".")) == 0) else q
+
+
+def place_hints(con, item_id: int, limit: int = 3) -> list[dict]:
+    """Where a thing without a place probably belongs: the places of things from the same template and of
+    things with a similar name. [{place_id, path, like}], best guess first."""
+    it = item(con, item_id)
+    if not it or it["kind"] != "thing" or it["parent_id"]:
+        return []
+    rows = []
+    if it["vtemplate_id"]:
+        rows += [dict(r) for r in con.execute("SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY updated DESC LIMIT 40", (it["vtemplate_id"],))]
+    rows += similar(con, [it["name"]], 40)
+    out, seen = [], set()
+    for r in rows:
+        if r["kind"] != "thing" or r["id"] == item_id or r["draft"] or not r["parent_id"] or r["parent_id"] in seen:
+            continue
+        seen.add(r["parent_id"])
+        out.append({"place_id": r["parent_id"], "path": path_text(con, r["parent_id"], True), "like": r["name"]})
+        if len(out) == limit:
+            break
+    return out
+
+
 def similar(con, terms: list[str], limit: int = 15) -> list[dict]:
     """Candidates for AI matching: the more terms match, the higher the rank."""
     words = [w for w in _words(" ".join(terms)) if len(w) >= 2]

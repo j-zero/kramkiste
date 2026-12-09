@@ -37,6 +37,12 @@
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
 </div>
 {% endif %}
+{% if place_hints %}
+<div class="banner place-hints"><span class="grow"><strong>{{ _("No place yet.") }}</strong> {{ _("Similar things lie here:") }}</span>
+  {% for h in place_hints %}<form method="post" action="/i/{{ item.id }}/move"><input type="hidden" name="target_id" value="{{ h.place_id }}">
+    <button class="{{ 'primary' if loop.first }}" title="{{ _('Move here') }}">{{ h.path }} <small>({{ h.like }})</small></button></form>{% endfor %}
+</div>
+{% endif %}
 {# Everything about the item itself. A compartment shows its contents first; this part follows below. #}
 {% set below = item.kind in ('compartment', 'container') %}
 {% set assist %}{% if ai and item.kind != "thing" %}

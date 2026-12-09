@@ -510,3 +510,7 @@ body.moving main, body.moving .tree-root { padding-bottom: 6rem; }
 body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; }
 body > footer { width: 100%; box-sizing: border-box; margin: 1rem auto .8rem; }
+.place-hints { flex-wrap: wrap; }
+.place-hints .grow { flex: 1 0 100%; }
+.place-hints button { text-align: left; white-space: normal; }
+.place-hints button small { opacity: .75; font-weight: 400; }

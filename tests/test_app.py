@@ -1302,3 +1302,16 @@ def test_shelf_view_of_a_place(client):
     assert cell(a) == "2,1,1,1" and cell(b) == "2,3,1,1"
     client.post(f"/i/{shelf}/shelf", data={"a": str(a), "x": "9", "y": "9"})          # outside: nothing happens
     assert cell(a) == "2,1,1,1"
+
+
+def test_place_hints_for_a_thing_without_place(client):
+    con = db.connect(); box = db.create(con, "container", "Potikiste H"); comp = db.create(con, "compartment", "Fach H1", box)
+    db.create(con, "thing", "Hpoti 10kB (lin)", comp); new = db.create(con, "thing", "Hpoti 5kB (lin)"); con.commit()
+    hints = db.place_hints(con, new)
+    assert hints and hints[0]["place_id"] == comp and hints[0]["like"] == "Hpoti 10kB (lin)"
+    assert db.at_least_one("") == "1" and db.at_least_one("0") == "1" and db.at_least_one("0 pcs") == "1 pcs" and db.at_least_one("12") == "12" and db.at_least_one("a few") == "a few"
+    con.close()
+    page = client.get(f"/i/{new}").text
+    assert "Similar things lie here:" in page and "Potikiste H › Fach H1" in page
+    client.post(f"/i/{new}/move", data={"target_id": str(comp)})
+    assert "Similar things lie here:" not in client.get(f"/i/{new}").text

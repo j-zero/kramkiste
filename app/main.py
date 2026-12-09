@@ -617,7 +617,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
-        proposal=_proposal(it), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
+        proposal=_proposal(it), place_hints=db.place_hints(c.con, item_id), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
         copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
@@ -883,6 +883,8 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     description = it["description"] or (found.description + (
         "\n" + found.visible_text if getattr(found, "visible_text", "") and found.visible_text.lower() not in found.description.lower() else "")).strip()
     quantity = it["quantity"] or (found.quantity if kind == "thing" else "")
+    if kind == "thing":
+        quantity = db.at_least_one(quantity)             # nobody inventories zero things
     parts = []
     if name != it["name"]:
         parts.append(c.t("Named: {name}", name=name))
@@ -2030,7 +2032,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 extra = found.visible_text if found.visible_text.lower() not in found.description.lower() else ""
                 fill("description", (found.description + ("\n" + extra if extra else "")).strip())
                 if new_kind == "thing":
-                    fill("quantity", found.quantity)
+                    fill("quantity", db.at_least_one(found.quantity))
                 if not contents.strip() and not compartments.strip():
                     form["contents"], form["compartments"] = outline.labels_only(found.contents), found.compartments or ""
                     if outline.count_things(outline.parse(found.contents)):
@@ -2064,7 +2066,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                     new_kind = result.kind
                 fill("name", result.name)
                 if new_kind == "thing":
-                    fill("quantity", result.quantity)
+                    fill("quantity", db.at_least_one(result.quantity))
                 if not contents.strip() and not compartments.strip():
                     form["contents"], form["compartments"] = outline.labels_only(result.contents), result.compartments or ""
                     if outline.count_things(outline.parse(result.contents)):
