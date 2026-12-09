@@ -114,12 +114,12 @@ details.tree > summary { cursor: pointer; padding: .3rem 0; }
 .tree-root a { color: var(--text); }
 
 nav.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; margin: 1rem 0 1.5rem; flex: none; }
-a.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
   min-height: 6.2rem; padding: .6rem .3rem; background: var(--card); border: 1px solid var(--line);
   border-radius: 12px; color: var(--text); text-decoration: none; font-size: 1rem; text-align: center; }
-a.tile .ti { font-size: 2rem; line-height: 1; }
-a.tile.main { border-color: var(--accent); }
-a.tile:active, a.tile:hover { background: var(--line); }
+.tile .ti { font-size: 2rem; line-height: 1; }
+.tile.main { border-color: var(--accent); }
+.tile:active, a.tile:hover { background: var(--line); }
 @media (min-width: 700px) { nav.tiles { grid-template-columns: repeat(3, 1fr); max-width: 34rem; } }
 /* On phones the top bar only carries the logo (home); everything is reachable from the landing page. */
 @media (max-width: 640px) { header > nav:not(.tiles) { display: none; } header { padding-bottom: .4rem; } }
@@ -180,3 +180,11 @@ dialog.chooser .result-row .result { flex: 1; position: relative; }
 dialog.chooser .result .arrow { position: absolute; right: .9rem; top: 50%; transform: translateY(-50%); font-size: 1.4rem; color: var(--muted); }
 dialog.chooser .pick { width: 3.2rem; font-size: 1.3rem; border-color: var(--accent); color: var(--accent); }
 dialog.chooser .result.here { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: bold; text-align: left; }
+
+.ico { flex: none; vertical-align: middle; }
+.assist-btn { gap: .7rem; background: var(--card); border: 2px solid var(--accent); color: var(--text); }
+.assist-btn .ico { color: var(--accent); }
+.tile .ti .ico, label.tile .ti .ico { color: var(--accent); }
+.savebar button .ico { color: var(--accent); margin-right: .2rem; }
+
+.tile .ti .ico { color: var(--accent); }

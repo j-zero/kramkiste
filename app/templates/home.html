@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row with context %}
+{% from "_macros.html" import row, icon, icon_ai with context %}
 {% block content %}
 <form action="/search" class="searchbar">
   <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}" autofocus>
   <button class="primary">{{ _("Search") }}</button>
 </form>
 <nav class="tiles" aria-label="{{ _('Start') }}">
-  <a class="tile main" href="/scan"><span class="ti">📷</span>{{ _("Scan") }}</a>
+  <a class="tile main" href="/scan"><span class="ti">{{ icon("scan") }}</span>{{ _("Scan") }}</a>
   <form method="post" action="/identify" enctype="multipart/form-data" class="tile-form" data-auto-submit data-busy="{{ _('Working…') }}">
-    <label class="tile main"><span class="ti">{{ "✨" if ai else "📸" }}</span>{{ _("AI assistant") if ai else _("Photo") }}
+    <label class="tile main"><span class="ti">{{ icon_ai(34, ai) }}</span>{{ _("AI assistant") if ai else _("Photo") }}
       <input type="file" name="photo" accept="image/*" capture="environment" hidden>
     </label>
   </form>
-  <a class="tile main" href="/new"><span class="ti">➕</span>{{ _("New item") }}</a>
-  <a class="tile" href="/new?kind=place"><span class="ti">📍</span>{{ _("New place") }}</a>
-  <a class="tile" href="/places"><span class="ti">🏠</span>{{ _("Places") }}</a>
-  <a class="tile" href="/inventory"><span class="ti">📦</span>{{ _("Inventory") }}</a>
-  <a class="tile" href="/labels"><span class="ti">🏷️</span>{{ _("Labels") }}</a>
-  <a class="tile" href="/collections"><span class="ti">🗂️</span>{{ _("Collections") }}</a>
-  <a class="tile" href="/settings"><span class="ti">⚙️</span>{{ _("Settings") }}</a>
+  <a class="tile main" href="/new"><span class="ti">{{ icon("plus") }}</span>{{ _("New item") }}</a>
+  <a class="tile" href="/new?kind=place"><span class="ti">{{ icon("pin") }}</span>{{ _("New place") }}</a>
+  <a class="tile" href="/places"><span class="ti">{{ icon("home") }}</span>{{ _("Places") }}</a>
+  <a class="tile" href="/inventory"><span class="ti">{{ icon("box") }}</span>{{ _("Inventory") }}</a>
+  <a class="tile" href="/labels"><span class="ti">{{ icon("tag") }}</span>{{ _("Labels") }}</a>
+  <a class="tile" href="/collections"><span class="ti">{{ icon("folder") }}</span>{{ _("Collections") }}</a>
+  <a class="tile" href="/settings"><span class="ti">{{ icon("settings") }}</span>{{ _("Settings") }}</a>
 </nav>
 
 {% if favorites %}

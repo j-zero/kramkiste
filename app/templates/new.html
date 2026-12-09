@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, kind_select, photo_input with context %}
+{% from "_macros.html" import row, picker, kind_select, photo_input, icon_ai with context %}
 {% block content %}
 <h1>{{ _("New place") if kind == "place" else _("New item") }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if not pending_photo %}
 <form method="post" action="/identify" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
-  <label class="button primary big">{{ "✨ " + _("AI assistant") if ai else "📷 " + _("Take photo") }}
+  <label class="button big assist-btn">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Take photo") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
   <p class="muted">{{ _("One photo, the AI recognises it and fills in the form. Add more photos and change anything afterwards.") if ai else _("The photo is attached to the new item.") }}</p>
@@ -66,7 +66,7 @@
   <div class="actions savebar">
     <button class="primary">{{ _("Save") }}</button>
     <button name="again" value="1">{{ _("Save and next") }}</button>
-    {% if ai %}<button formaction="/identify" formnovalidate data-busy-text="{{ _('Working…') }}">✨ {{ _("Evaluate with AI") }}</button>{% endif %}
+    {% if ai %}<button formaction="/identify" formnovalidate data-busy-text="{{ _('Working…') }}">{{ icon_ai(18) }} {{ _("Evaluate with AI") }}</button>{% endif %}
   </div>
 </form>
 {% endblock %}
