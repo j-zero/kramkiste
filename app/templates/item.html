@@ -35,6 +35,15 @@
 </div>
 {% endif %}
 {# Everything about the item itself. A compartment shows its contents first; this part follows below. #}
+{% set below = item.kind in ('compartment', 'container') %}
+{% set assist %}{% if ai and item.kind != "thing" %}
+<form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
+  <label class="button assist-btn">{{ icon_ai(24) }} {{ _("Photograph the contents") }}
+    <input type="file" name="photo" accept="image/*" capture="environment" hidden>
+  </label>
+</form>
+{% endif %}
+{% endset %}
 {% set meta %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
 {% if item.kind != "thing" %}
@@ -107,13 +116,6 @@
     <button>{{ _("Link") }}</button>
   </form>
 </details>
-{% if ai and item.kind != "thing" %}
-<form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
-  <label class="button assist-btn">{{ icon_ai(24) }} {{ _("Photograph the contents") }}
-    <input type="file" name="photo" accept="image/*" capture="environment" hidden>
-  </label>
-</form>
-{% endif %}
 {% if item.kind == "place" %}
 <div class="actions">
   <a class="button" href="/new?parent={{ item.id }}&kind=place">{{ _("New place inside") }}</a>
@@ -132,7 +134,7 @@
 </div>
 {% endif %}
 {% endset %}
-{% if item.kind != 'compartment' %}{{ meta }}{% endif %}
+{% if not below %}{{ meta }}{{ assist }}{% endif %}
 
 {% if proposal %}
 <div class="banner proposal">
@@ -305,9 +307,10 @@
 {% endif %}
 
 {% endset %}
-{% if item.kind == 'compartment' %}
+{% if below %}
+{{ assist }}
 <details class="meta-more">
-  <summary>{{ _("More about this compartment") }}</summary>
+  <summary>{% if item.kind == 'compartment' %}{{ _("More about this compartment") }}{% else %}{{ _("More about this container") }}{% endif %}</summary>
   <div class="meta-body">
   {{ meta }}
   {{ rest }}

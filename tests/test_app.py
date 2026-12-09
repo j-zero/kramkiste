@@ -1066,4 +1066,7 @@ def test_compartment_page_shows_contents_first(client):
     page = client.get(f"/i/{comp}").text
     assert page.index("<h2>Contents</h2>") < page.index("More about this compartment") < page.index("cf description text") < page.index("Code and label")
     page = client.get(f"/i/{box}").text
-    assert "More about this compartment" not in page and page.index("tagbar") < page.index("<h2>Contents</h2>")
+    assert page.index("<h2>Contents</h2>") < page.index("More about this container") < page.index("tagbar")
+    con = db.connect(); place = db.create(con, "place", "Cfplace"); db.create(con, "thing", "Cf other", place); con.commit(); con.close()
+    page = client.get(f"/i/{place}").text
+    assert "More about this" not in page and page.index("tagbar") < page.index("<h2>Contents</h2>")
