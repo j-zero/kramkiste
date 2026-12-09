@@ -24,4 +24,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-// No dependencies on purpose: the app is a thin shell around the platform WebView.
+dependencies {
+    // Google's code scanner: a ready-made scan screen, needs no camera permission and no https.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+}

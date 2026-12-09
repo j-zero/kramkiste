@@ -40,6 +40,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -774,8 +778,41 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void scan() {
+            runOnUiThread(() -> startScan());
+        }
+
+        @JavascriptInterface
         public void changeServer() {
             runOnUiThread(() -> showInstances());
+        }
+    }
+
+    /** Native scan screen (works on plain http, where the WebView has no camera access). */
+    private void startScan() {
+        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build();
+        GmsBarcodeScanning.getClient(this, options).startScan()
+                .addOnSuccessListener(barcode -> onScanned(barcode.getRawValue()))
+                .addOnFailureListener(e -> callWeb("window.kramkisteScanFailed && window.kramkisteScanFailed()"));
+    }
+
+    private void onScanned(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        Intent link = new Intent(Intent.ACTION_VIEW, Uri.parse(text));
+        String[] parsed = parseLink(link);
+        if (parsed != null && !parsed[0].isEmpty()) {
+            handleLink(link);      // may switch to another instance
+        } else {
+            callWeb("window.kramkisteScanned && window.kramkisteScanned(" + JSONObject.quote(text) + ")");
+        }
+    }
+
+    private void callWeb(String js) {
+        if (web != null) {
+            web.evaluateJavascript(js, null);
         }
     }
 

@@ -42,7 +42,7 @@
   {% else %}
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   {% endif %}
-  <label>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
+  <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <details {{ "open" if kind != "thing" or form.contents }}>
     <summary>{{ _("Contents and compartments") }}</summary>

@@ -112,3 +112,19 @@ details.tree > summary { cursor: pointer; padding: .3rem 0; }
 .tree-children { margin-left: .6rem; padding-left: .8rem; border-left: 1px solid var(--line); }
 .tree-leaf { padding: .3rem 0 .3rem 1.1rem; }
 .tree-root a { color: var(--text); }
+
+nav.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; margin: 1rem 0 1.5rem; flex: none; }
+a.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+  min-height: 6.2rem; padding: .6rem .3rem; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; color: var(--text); text-decoration: none; font-size: 1rem; text-align: center; }
+a.tile .ti { font-size: 2rem; line-height: 1; }
+a.tile.main { border-color: var(--accent); }
+a.tile:active, a.tile:hover { background: var(--line); }
+@media (min-width: 700px) { nav.tiles { grid-template-columns: repeat(3, 1fr); max-width: 34rem; } }
+/* On phones the top bar only carries the logo (home); everything is reachable from the landing page. */
+@media (max-width: 640px) { header > nav:not(.tiles) { display: none; } header { padding-bottom: .4rem; } }
+
+.picker-select { margin-top: .4rem; }
+
+/* author display rules (label, .button ...) must not defeat the hidden attribute */
+[hidden] { display: none !important; }

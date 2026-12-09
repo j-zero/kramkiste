@@ -127,7 +127,6 @@
  "Collection (only for the top level)": "Sammlung (nur für die oberste Ebene)",
  "Starting camera…": "Kamera startet…",
  "Point the camera at a label.": "Halte die Kamera auf ein Etikett.",
- "No camera available. Type the code instead, or open the label with the camera app of the phone.": "Keine Kamera verfügbar. Gib stattdessen den Code ein oder öffne das Etikett mit der Kamera-App des Handys.",
  "Type the code": "Code eingeben",
  "Open": "Öffnen",
  "No label, just writing on it? Use Photo to read it, or type the text into the search.": "Kein Etikett, nur Beschriftung? Nimm „Foto“, um sie zu lesen, oder tippe den Text in die Suche.",
@@ -204,5 +203,12 @@
  "House": "Haus",
  "  Ground floor": "  Erdgeschoss",
  "    Workshop": "    Werkstatt",
- "      Shelf 4": "      Regal 4"
+ "      Shelf 4": "      Regal 4",
+ "Reading the photo…": "Lese das Foto…",
+ "No QR code found in the photo. Try again, closer and sharper.": "Im Foto wurde kein QR-Code gefunden. Versuche es näher und schärfer noch einmal.",
+ "No live camera here (the browser needs https for that). Take a photo of the code, or type it.": "Hier ist keine Live-Kamera möglich (der Browser braucht dafür https). Mache ein Foto vom Code oder tippe ihn ein.",
+ "Scan with the camera": "Mit der Kamera scannen",
+ "Take a photo of the code": "Foto vom Code aufnehmen",
+ "Start": "Start",
+ "Choose a place from the list": "Ort aus der Liste wählen"
 }

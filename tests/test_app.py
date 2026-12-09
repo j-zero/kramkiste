@@ -314,3 +314,27 @@ def test_instance_info_is_public(client):
     assert r.status_code == 200
     data = r.json()
     assert data["app"] == "kramkiste" and data["id"] == db.instance_id(db.connect())
+
+
+def test_landing_page_tiles(client):
+    page = client.get("/").text
+    for href in ("/scan", "/identify", "/new", "/new?kind=place", "/places", "/inventory", "/labels", "/collections", "/settings"):
+        assert f'class="tile' in page and f'href="{href}"' in page, href
+
+
+def test_storage_list_and_quantity_only_for_things(client):
+    from app import db
+    data = client.get("/api/storage").json()
+    names = [e["name"] for e in data]
+    assert "House zp" in names and all(e["id"] for e in data)
+    house = next(e for e in data if e["name"] == "House zp")
+    floor = next(e for e in data if e["name"] == "Ground floor")
+    assert floor["depth"] == house["depth"] + 1 and floor["path"] == "House zp › Ground floor"
+    assert names.index("House zp") < names.index("Ground floor")
+    con = db.connect()
+    box = db.create(con, "container", "Qty box", None, "", "5")
+    assert con.execute("SELECT quantity FROM item WHERE id=?", (box,)).fetchone()[0] == ""
+    thing = db.create(con, "thing", "Qty thing", None, "", "5")
+    db.update(con, thing, "container", "Qty thing", "", "5")
+    assert con.execute("SELECT quantity FROM item WHERE id=?", (thing,)).fetchone()[0] == ""
+    con.commit()

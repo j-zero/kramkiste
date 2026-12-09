@@ -359,6 +359,30 @@ def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0):
     return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits)
 
 
+@app.get("/api/storage")
+def api_storage(c: Ctx = Depends(ctx)):
+    """All places, boxes and compartments in tree order, for the location chooser."""
+    rows = c.con.execute("SELECT id,parent_id,kind,name,collection_id FROM item WHERE kind != 'thing' ORDER BY pos,id").fetchall()
+    hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+    known = {r["id"] for r in rows}
+    by_parent: dict = {}
+    for r in rows:
+        by_parent.setdefault(r["parent_id"] if r["parent_id"] in known else None, []).append(r)
+    out: list[dict] = []
+
+    def walk(parent, depth, trail):
+        for r in by_parent.get(parent, []):
+            if r["collection_id"] in hidden:
+                continue
+            out.append({"id": r["id"], "name": r["name"], "depth": depth, "icon": KIND_ICON[r["kind"]],
+                        "path": " › ".join(trail + [r["name"]])})
+            if depth < 30:
+                walk(r["id"], depth + 1, trail + [r["name"]])
+
+    walk(None, 0, [])
+    return out
+
+
 @app.get("/api/search")
 def api_search(c: Ctx = Depends(ctx), q: str = "", storage: int = 0):
     hits = db.search(c.con, q, c.user["id"], True, bool(storage), limit=12)

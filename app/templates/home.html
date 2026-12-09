@@ -5,12 +5,17 @@
   <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}" autofocus>
   <button class="primary">{{ _("Search") }}</button>
 </form>
-<div class="actions">
-  <a class="button" href="/scan">{{ _("Scan code") }}</a>
-  <a class="button" href="/identify">{{ _("Take photo") }}</a>
-  <a class="button" href="/new?kind=place">{{ _("New place") }}</a>
-  <a class="button" href="/new">{{ _("New item") }}</a>
-</div>
+<nav class="tiles" aria-label="{{ _('Start') }}">
+  <a class="tile main" href="/scan"><span class="ti">📷</span>{{ _("Scan") }}</a>
+  <a class="tile main" href="/identify"><span class="ti">✨</span>{{ _("Photo") }}</a>
+  <a class="tile main" href="/new"><span class="ti">➕</span>{{ _("New item") }}</a>
+  <a class="tile" href="/new?kind=place"><span class="ti">📍</span>{{ _("New place") }}</a>
+  <a class="tile" href="/places"><span class="ti">🏠</span>{{ _("Places") }}</a>
+  <a class="tile" href="/inventory"><span class="ti">📦</span>{{ _("Inventory") }}</a>
+  <a class="tile" href="/labels"><span class="ti">🏷️</span>{{ _("Labels") }}</a>
+  <a class="tile" href="/collections"><span class="ti">🗂️</span>{{ _("Collections") }}</a>
+  <a class="tile" href="/settings"><span class="ti">⚙️</span>{{ _("Settings") }}</a>
+</nav>
 
 {% if favorites %}
 <h2>★ {{ _("Favorites") }}</h2>

@@ -7,7 +7,15 @@
    data-aim="{{ _('Point the camera at a label.') }}"
    data-instance="{{ instance_id }}"
    data-foreign="{{ _('This code belongs to another Kramkiste instance.') }}"
-   data-nocamera="{{ _('No camera available. Type the code instead, or open the label with the camera app of the phone.') }}"></p>
+   data-reading="{{ _('Reading the photo…') }}"
+   data-notfound="{{ _('No QR code found in the photo. Try again, closer and sharper.') }}"
+   data-nocamera="{{ _('No live camera here (the browser needs https for that). Take a photo of the code, or type it.') }}"></p>
+<div class="actions">
+  <button type="button" id="scan-native" class="primary" hidden>{{ _("Scan with the camera") }}</button>
+  <label id="scan-photo" class="button" hidden>{{ _("Take a photo of the code") }}
+    <input type="file" accept="image/*" capture="environment" hidden>
+  </label>
+</div>
 <form id="scan-form" class="searchbar">
   <input id="scan-code" class="code" placeholder="{{ _('Type the code') }}" autocapitalize="characters" autocomplete="off">
   <button class="primary">{{ _("Open") }}</button>

@@ -113,6 +113,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 On first start enter a name, the address of your server and the instance ID. Long press an
 instance in the list to remove it.
 
+Scanning inside the app uses Google's code scanner, so it works on plain `http://` too, where a
+browser (and a WebView) refuses camera access. In a normal browser the scan page needs `https://`;
+without it, it offers "take a photo of the code" and reads the QR code from the picture. On first
+start only the address is needed, the app reads the instance ID from `/instance.json` itself.
+
 Three layouts: **with room for handwriting** (small QR code, code beside it, ruled lines below),
 **compact** (code directly below the QR code, nothing else) and **QR code only**. By default a
 small **K** sits in the middle of every QR code, so a glance tells a Kramkiste code from any other.

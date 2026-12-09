@@ -196,6 +196,8 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
            quantity: str = "", collection_id: int | None = None) -> int:
     if kind not in KINDS:
         kind = "thing"
+    if kind != "thing":
+        quantity = ""          # only things are counted, boxes and places are not
     name = name.strip() or "?"
     if parent_id:
         parent = item(con, parent_id)
@@ -251,6 +253,8 @@ def adjust_quantity(con, item_id: int, delta: float) -> tuple[str, str] | None:
 
 def update(con, item_id: int, kind: str, name: str, description: str, quantity: str) -> None:
     name = name.strip() or "?"
+    if kind != "thing":
+        quantity = ""
     con.execute(
         "UPDATE item SET kind=?, name=?, description=?, quantity=?, search=?, "
         "updated=CURRENT_TIMESTAMP WHERE id=?",

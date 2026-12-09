@@ -97,7 +97,17 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
   };
 });
 
-// Location picker: type a name or code, choose from live suggestions.
+// Show the quantity field only for things; boxes and places are not counted.
+document.querySelectorAll("select[name=kind]").forEach((select) => {
+  const sync = () => document.querySelectorAll("[data-for-things]").forEach((el) => (el.hidden = select.value !== "thing"));
+  select.addEventListener("change", sync);
+});
+
+// The list of places and boxes is fetched once per page.
+let storageCache = null;
+const storageList = () => (storageCache ??= fetch("/api/storage").then((r) => (r.ok ? r.json() : [])).catch(() => []));
+
+// Location picker: type a name or code, or choose from the list.
 document.querySelectorAll(".picker").forEach((picker) => {
   const [idInput, textInput] = picker.querySelectorAll("input");
   const list = picker.querySelector(".picker-list");
@@ -131,6 +141,28 @@ document.querySelectorAll(".picker").forEach((picker) => {
   });
   document.addEventListener("click", (e) => {
     if (!picker.contains(e.target)) list.classList.remove("open");
+  });
+
+  // Choose from the list of all places and boxes (indented like the tree), no code needed.
+  storageList().then((items) => {
+    if (!items.length) return;
+    const select = document.createElement("select");
+    select.className = "picker-select";
+    select.setAttribute("aria-label", picker.dataset.choose || "");
+    select.append(new Option(picker.dataset.choose || "…", ""));
+    for (const it of items) {
+      const option = new Option("\u00a0\u00a0".repeat(it.depth) + it.icon + " " + it.name, it.id);
+      option.dataset.path = it.path;
+      select.append(option);
+    }
+    select.value = idInput.value;
+    select.addEventListener("change", () => {
+      const option = select.selectedOptions[0];
+      idInput.value = select.value;
+      textInput.value = select.value ? option.dataset.path : "";
+    });
+    textInput.addEventListener("input", () => (select.value = ""));
+    picker.append(select);
   });
 });
 

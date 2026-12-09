@@ -20,9 +20,60 @@
     open(document.getElementById("scan-code").value);
   });
 
-  if (!navigator.mediaDevices?.getUserMedia) {
+  // A live camera needs https (or localhost). Two ways around it:
+  // 1. the Android app has its own scanner, 2. take a photo of the code and read it from the picture.
+  const nativeButton = document.getElementById("scan-native");
+  const photoLabel = document.getElementById("scan-photo");
+  const photoInput = photoLabel.querySelector("input");
+  let detector = null;
+  if ("BarcodeDetector" in window) {
+    try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch { detector = null; }
+  }
+
+  window.kramkisteScanned = (text) => { if (text) open(text); };
+  window.kramkisteScanFailed = () => { status.textContent = status.dataset.nocamera; };
+
+  async function readPhoto(file) {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const g = canvas.getContext("2d", { willReadFrequently: true });
+    g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (detector) {
+      try { const r = await detector.detect(canvas); if (r[0]?.rawValue) return r[0].rawValue; } catch { /* use jsQR */ }
+    }
+    const image = g.getImageData(0, 0, canvas.width, canvas.height);
+    return window.jsQR ? (jsQR(image.data, image.width, image.height)?.data || "") : "";
+  }
+  photoInput.addEventListener("change", async () => {
+    const file = photoInput.files[0];
+    photoInput.value = "";
+    if (!file) return;
+    status.textContent = status.dataset.reading;
+    let text = "";
+    try { text = await readPhoto(file); } catch { /* not an image */ }
+    if (text) open(text); else status.textContent = status.dataset.notfound;
+  });
+
+  const noLiveCamera = () => {
     video.hidden = true;
     status.textContent = status.dataset.nocamera;
+    photoLabel.hidden = false;
+  };
+
+  if (window.KramkisteApp && KramkisteApp.scan) {
+    video.hidden = true;
+    nativeButton.hidden = false;
+    photoLabel.hidden = false;
+    status.textContent = "";
+    nativeButton.addEventListener("click", () => KramkisteApp.scan());
+    KramkisteApp.scan();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    noLiveCamera();
     return;
   }
   status.textContent = status.dataset.starting;
@@ -32,16 +83,11 @@
     });
     await video.play();
   } catch {
-    video.hidden = true;
-    status.textContent = status.dataset.nocamera;
+    noLiveCamera();
     return;
   }
   status.textContent = status.dataset.aim;
 
-  let detector = null;
-  if ("BarcodeDetector" in window) {
-    try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch { detector = null; }
-  }
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   let done = false;
