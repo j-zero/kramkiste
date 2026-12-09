@@ -14,11 +14,11 @@
   <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}
   <nav>
+    <a href="/inventory">{{ _("Inventory") }}</a>
     <a href="/scan">{{ _("Scan") }}</a>
-    <a href="/identify">{{ _("Photo") }}</a>
+    <a href="/assistant">{{ _("Photo") }}</a>
     <a href="/new">{{ _("New") }}</a>
     <a href="/places">{{ _("Places") }}</a>
-    <a href="/inventory">{{ _("Inventory") }}</a>
     <a href="/labels">{{ _("Labels") }}</a>
     <a href="/collections">{{ _("Collections") }}</a>
     <a href="/settings">{{ _("Settings") }}</a>
