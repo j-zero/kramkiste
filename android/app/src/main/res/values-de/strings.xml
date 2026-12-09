@@ -16,9 +16,11 @@
     <string name="unknown_instance">Der Code gehört zu einer unbekannten Instanz (%1$s). Füge sie hier hinzu.</string>
     <string name="back">Zurück</string>
     <string name="instances_title">Deine Kramkiste-Instanzen</string>
-    <string name="instances_help">Antippen zum Öffnen. Lange drücken zum Entfernen.</string>
+    <string name="instances_help">Antippen zum Öffnen, ✕ entfernt sie aus dieser App.</string>
     <string name="instance_add">Instanz hinzufügen</string>
     <string name="instance_removed">%1$s entfernt</string>
     <string name="setup_checking">Suche den Server…</string>
     <string name="setup_not_found">Unter dieser Adresse wurde kein Kramkiste-Server gefunden. Prüfe die Adresse oder trage die Instanz-ID ein (Web-App, Einstellungen).</string>
+    <string name="instance_remove">Entfernen</string>
+    <string name="instance_remove_confirm">%1$s aus dieser App entfernen? Die Daten auf dem Server bleiben.</string>
 </resources>

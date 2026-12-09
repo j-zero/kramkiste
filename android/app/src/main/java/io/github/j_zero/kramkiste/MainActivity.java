@@ -154,6 +154,10 @@ public class MainActivity extends Activity {
 
     /** Opens the instance a kramkiste://ID/CODE link belongs to; unknown IDs lead to the add screen. */
     private void handleLink(Intent intent) {
+        handleLink(intent, false);
+    }
+
+    private void handleLink(Intent intent, boolean refreshed) {
         pendingId = null;
         pendingCode = null;
         String[] link = parseLink(intent);
@@ -165,6 +169,14 @@ public class MainActivity extends Activity {
         Instance target = null;
         if (pendingId != null && !pendingId.isEmpty()) {
             target = find(all, pendingId);
+            if (target == null && !refreshed && !all.isEmpty()) {
+                // The server may have a new ID (reset, restored backup): ask the saved servers once.
+                new Thread(() -> {
+                    refreshInstanceIds();
+                    runOnUiThread(() -> handleLink(intent, true));
+                }).start();
+                return;
+            }
             if (target == null) {
                 showSetup(pendingId, null, getString(R.string.unknown_instance, pendingId));
                 return;
@@ -226,7 +238,34 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    /** Reads the current ID from every saved server and stores it when it changed. Runs off the UI thread. */
+    private void refreshInstanceIds() {
+        List<Instance> all = instances();
+        List<Instance> updated = new ArrayList<>();
+        boolean changed = false;
+        String current = prefs().getString(KEY_CURRENT, "");
+        for (Instance i : all) {
+            String fresh = fetchInstanceId(i.url);
+            if (fresh != null && !fresh.isEmpty() && !fresh.equals(i.id)) {
+                if (i.id.equals(current)) {
+                    prefs().edit().putString(KEY_CURRENT, fresh).apply();
+                }
+                if (i.id.equals(serverId)) {
+                    serverId = fresh;
+                }
+                updated.add(new Instance(i.name, i.url, fresh));
+                changed = true;
+            } else {
+                updated.add(i);
+            }
+        }
+        if (changed) {
+            saveInstances(updated);
+        }
+    }
+
     private void open(Instance i) {
+        new Thread(this::refreshInstanceIds).start();
         prefs().edit().putString(KEY_CURRENT, i.id).apply();
         serverId = i.id;
         showWeb(i.url);
@@ -490,21 +529,33 @@ public class MainActivity extends Activity {
         LinearLayout col = column();
         col.addView(text(getString(R.string.instances_title), 20, TEXT, true));
         for (Instance i : instances()) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
             Button b = button(i.name + "\n" + i.id, i.id.equalsIgnoreCase(prefs().getString(KEY_CURRENT, "")));
             b.setOnClickListener(v -> open(i));
-            b.setOnLongClickListener(v -> {
-                List<Instance> all = instances();
-                all.remove(find(all, i.id));
-                saveInstances(all);
-                Toast.makeText(this, getString(R.string.instance_removed, i.name), Toast.LENGTH_SHORT).show();
-                if (all.isEmpty()) {
-                    showSetup(null, null, null);
-                } else {
-                    showInstances();
-                }
-                return true;
-            });
-            col.addView(b);
+            line.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Button del = button("\u2715", false);
+            del.setContentDescription(getString(R.string.instance_remove));
+            del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.instance_remove_confirm, i.name))
+                    .setPositiveButton(R.string.instance_remove, (d, w) -> {
+                        List<Instance> all = instances();
+                        all.remove(find(all, i.id));
+                        saveInstances(all);
+                        if (prefs().getString(KEY_CURRENT, "").equalsIgnoreCase(i.id)) {
+                            prefs().edit().remove(KEY_CURRENT).apply();
+                        }
+                        Toast.makeText(this, getString(R.string.instance_removed, i.name), Toast.LENGTH_SHORT).show();
+                        if (all.isEmpty()) {
+                            showSetup(null, null, null);
+                        } else {
+                            showInstances();
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show());
+            line.addView(del);
+            col.addView(line);
         }
         col.addView(text(getString(R.string.instances_help), 12, MUTED, false));
         Button add = button(getString(R.string.instance_add), false);

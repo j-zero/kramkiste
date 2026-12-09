@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -70,7 +71,7 @@ class Ctx:
             "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "kind_label": KIND_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
-            "vtemplates": db.templates(self.con), **data,
+            "vtemplates": db.templates(self.con), "itemtpls": db.itemtpls(self.con), **data,
         })
 
     def redirect(self, url: str, msg: str = "") -> Response:
@@ -458,7 +459,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
-        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
+        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
@@ -737,6 +738,26 @@ def templates_save(c: Ctx = Depends(ctx), name: str = Form(""), fields: str = Fo
     c.con.execute("INSERT INTO vtemplate(name,fields) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET fields=excluded.fields",
                   (name.strip(), fields.strip()))
     return c.redirect("/templates", "Saved.")
+
+
+@app.post("/itemtpl/{tid}/delete")
+def itemtpl_delete(tid: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM itemtpl WHERE id=?", (tid,))
+    return c.redirect("/templates")
+
+
+@app.post("/i/{item_id}/savetpl")
+def save_item_template(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")):
+    """Keep this item (kind, description, tags, values, compartments, contents) as a template for new ones."""
+    it = _get_item(c, item_id)
+    name = name.strip() or it["name"]
+    contents, count = db.outline_of(c.con, item_id)
+    data = {"kind": it["kind"], "description": it["description"], "tags": ", ".join(db.tags_of(c.con, item_id)),
+            "values": "\n".join(f"{p['name']}: {p['value']}" for p in db.props_of(c.con, item_id)),
+            "compartments": count or "", "contents": contents}
+    c.con.execute("INSERT INTO itemtpl(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
+                  (name, json.dumps(data, ensure_ascii=False)))
+    return c.redirect(f"/i/{item_id}", c.t("Saved as template: {name}", name=name))
 
 
 @app.post("/templates/{tid}/delete")

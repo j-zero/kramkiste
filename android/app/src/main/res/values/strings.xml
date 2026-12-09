@@ -16,9 +16,11 @@
     <string name="unknown_instance">The code belongs to an unknown instance (%1$s). Add it here.</string>
     <string name="back">Back</string>
     <string name="instances_title">Your Kramkiste instances</string>
-    <string name="instances_help">Tap to open. Long press to remove.</string>
+    <string name="instances_help">Tap to open, ✕ removes it from this app.</string>
     <string name="instance_add">Add instance</string>
     <string name="instance_removed">%1$s removed</string>
     <string name="setup_checking">Looking for the server…</string>
     <string name="setup_not_found">No Kramkiste server found at this address. Check the address, or enter the instance ID (web app, Settings).</string>
+    <string name="instance_remove">Remove</string>
+    <string name="instance_remove_confirm">Remove %1$s from this app? The data on the server stays.</string>
 </resources>

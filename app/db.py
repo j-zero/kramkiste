@@ -1,6 +1,7 @@
 """SQLite database: schema, connection and the domain logic around items."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
@@ -54,6 +55,10 @@ CREATE TABLE IF NOT EXISTS vtemplate(
   id INTEGER PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
   fields TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS itemtpl(
+  id INTEGER PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS prop(
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
@@ -282,6 +287,30 @@ def templates(con) -> list[dict]:
                 fields.append({"name": name.strip(), "options": [o.strip() for o in opts.split("|") if o.strip()]})
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"]})
     return out
+
+
+def itemtpls(con) -> list[dict]:
+    """Saved templates for new items: kind, description, tags, values, compartments and contents."""
+    out = []
+    for r in con.execute("SELECT id, name, data FROM itemtpl ORDER BY name COLLATE NOCASE"):
+        try:
+            data = json.loads(r["data"])
+        except ValueError:
+            data = {}
+        out.append({"id": r["id"], "name": r["name"], "data": data})
+    return out
+
+
+def outline_of(con, item_id: int) -> tuple[str, int]:
+    """Contents of an item as outline text for the form ("Compartment 2: a; 3x b") and its compartment count."""
+    lines, count = [], 0
+    for k in con.execute("SELECT id, kind, name, quantity FROM item WHERE parent_id=? ORDER BY pos, id", (item_id,)):
+        inner = [(f"{c['quantity']}x " if c["quantity"] else "") + c["name"]
+                 for c in con.execute("SELECT name, quantity FROM item WHERE parent_id=? ORDER BY pos, id", (k["id"],))]
+        if k["kind"] == "compartment":
+            count += 1
+        lines.append(f"{k['name']}: {'; '.join(inner)}" if inner else k["name"])
+    return "\n".join(lines), count
 
 
 def remove_prop(con, item_id: int, name: str) -> None:

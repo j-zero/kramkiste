@@ -573,6 +573,30 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       label.append(input, chips, list);
       wrap.append(label);
       inputs.push([f.name, input]);
+      const current = (JSON.parse(box.dataset.current || "{}"))[f.name];
+      if (current) { input.value = current; input.dispatchEvent(new Event("input")); }
     });
+    serialize();
+  });
+});
+
+// Item template: fills kind, description, tags, values, compartments and contents of the new-item form.
+document.querySelectorAll("[data-itemtpl]").forEach((box) => {
+  const data = JSON.parse(box.dataset.templates);
+  const form = box.closest("form");
+  box.querySelector("select").addEventListener("change", (e) => {
+    const t = data.find((x) => String(x.id) === e.target.value);
+    if (!t) return;
+    const d = t.data;
+    const kind = form.elements.kind;
+    if (kind && d.kind) { kind.value = d.kind; kind.dispatchEvent(new Event("change", { bubbles: true })); }
+    if (d.description && !form.elements.description.value.trim()) form.elements.description.value = d.description;
+    if (d.tags && form.elements.tags && !form.elements.tags.value.trim()) form.elements.tags.value = d.tags;
+    if (d.values && form.elements.values && !form.elements.values.value.trim()) form.elements.values.value = d.values;
+    const editor = form.querySelector("[data-comp-editor]");
+    if (editor && (d.contents || d.compartments)) {
+      editor.load(d.contents || "", d.compartments || 0);
+      editor.closest("details")?.setAttribute("open", "");
+    }
   });
 });

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, kind_select, photo_input, icon_ai, tplbox with context %}
+{% from "_macros.html" import row, picker, kind_select, photo_input, icon_ai, tplbox, itemtpl_picker with context %}
 {% block content %}
 <h1>{{ _("New place") if kind == "place" else _("New item") }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
@@ -32,6 +32,7 @@
 
 <form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
+  {{ itemtpl_picker(_) }}
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" placeholder="{{ _('Optional: taken from the description') }}" {{ "autofocus" if not ai and not pending_photo }}></label>
   <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
   <label>{{ _("Stored in") }}

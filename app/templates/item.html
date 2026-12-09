@@ -64,11 +64,18 @@
     <button title="{{ _('Add value') }}">+</button>
     <datalist id="known-props">{% for n in known_props %}<option value="{{ n }}">{% endfor %}</datalist>
   </form>
-  {% if vtemplates %}<details class="prop-tpl"><summary>{{ _("From a template") }}</summary>
-    <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_) }}<button>{{ _("Save") }}</button></form>
+  {% if vtemplates %}<details class="prop-tpl" {{ "open" if not props }}><summary>{{ _("From a template") }}</summary>
+    <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_, propdict) }}<button>{{ _("Save") }}</button></form>
   </details>{% endif %}
 </div>
 {% endif %}
+<details class="save-tpl"><summary>{{ _("Save as template") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/savetpl" class="stack">
+    <label>{{ _("Template name") }}<input name="name" value="{{ item.name }}"></label>
+    <p class="muted">{{ _("Kind, description, tags, values, compartments and contents are kept. New items can start from it.") }}</p>
+    <button>{{ _("Save") }}</button>
+  </form>
+</details>
 <div class="tagbar">
   {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="inline"><input type="hidden" name="tag" value="{{ t }}"><a class="tag" href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="icon-btn del" title="{{ _('Remove tag') }}">×</button></form>{% endfor %}
   <form method="post" action="/i/{{ item.id }}/tags" class="inline">

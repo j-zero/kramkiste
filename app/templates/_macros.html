@@ -58,12 +58,21 @@
 {%- endif %}</svg>{% endmacro %}
 
 {# Template picker: choose a template, fill its values (suggestions per value). Sends "Name: value" lines as tplvalues. #}
-{% macro tplbox(_) %}{% if vtemplates %}
-<div class="tplbox" data-tplbox data-templates='{{ vtemplates|tojson|forceescape }}'>
+{% macro tplbox(_, current=none) %}{% if vtemplates %}
+<div class="tplbox" data-tplbox data-templates='{{ vtemplates|tojson|forceescape }}' data-current='{{ (current or {})|tojson|forceescape }}'>
   <label>{{ _("Template") }}
     <select><option value="">{{ _("(none)") }}</option>{% for t in vtemplates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
   </label>
   <div class="tpl-fields"></div>
   <input type="hidden" name="tplvalues"><input type="hidden" name="tplname">
+</div>
+{% endif %}{% endmacro %}
+
+{# Template for the whole new item: kind, description, tags, values, compartments and contents. #}
+{% macro itemtpl_picker(_) %}{% if itemtpls %}
+<div class="itemtpl" data-itemtpl data-templates='{{ itemtpls|tojson|forceescape }}'>
+  <label>{{ _("Item template") }}
+    <select><option value="">{{ _("(none)") }}</option>{% for t in itemtpls %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+  </label>
 </div>
 {% endif %}{% endmacro %}

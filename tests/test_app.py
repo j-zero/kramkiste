@@ -598,3 +598,18 @@ def test_assistant_start_page_and_text_draft(client):
     item_id = int(re.findall(r'/i/(\d+)/recognize', r.text)[0])
     row = db.item(db.connect(), item_id)
     assert row["draft"] == 1 and row["description"] == "20 pots B10K, workshop"
+
+
+def test_item_templates(client):
+    from app import db
+    con = db.connect()
+    box = db.create(con, "container", "Zzsortierkasten", None, "Kleinteile", ""); c1 = db.create(con, "compartment", "Fach 1", box, "", ""); db.create(con, "thing", "Poti", c1, "", "5")
+    db.create(con, "compartment", "Fach 2", box, "", ""); con.commit()
+    client.post(f"/i/{box}/tags", data={"tags": "kleinteile"}); client.post(f"/i/{box}/props", data={"name": "Fächer", "value": "2"})
+    client.post(f"/i/{box}/savetpl", data={"name": "Zzkasten"})
+    tpl = db.itemtpls(db.connect())[0]
+    assert tpl["name"] == "Zzkasten" and tpl["data"]["kind"] == "container" and tpl["data"]["compartments"] == 2
+    assert "Fach 1: 5x Poti" in tpl["data"]["contents"] and tpl["data"]["tags"] == "kleinteile"
+    assert "data-itemtpl" in client.get("/new?nocode=1").text and "Zzkasten" in client.get("/templates").text
+    client.post(f"/itemtpl/{tpl['id']}/delete")
+    assert db.itemtpls(db.connect()) == []
