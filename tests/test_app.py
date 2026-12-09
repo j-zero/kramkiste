@@ -1646,3 +1646,16 @@ def test_login_name_and_display_name(client):
     t = db.create(con, "thing", "Zzwho"); db.log(con, t, "created"); con.commit()
     who = con.execute("SELECT user FROM log WHERE item_id=?", (t,)).fetchone()[0]
     assert who == "" or db.shown_names(con).get(who, who) in ("Der Admin", who)
+
+
+def test_thing_choices_carry_collection_category_and_words(client):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzküche')").lastrowid
+    shelf = db.create(con, "place", "Zzvorrat"); db.set_collection(con, shelf, food)
+    t = db.create(con, "thing", "Zzmehl", shelf); db.add_tags(con, t, ["backen"]); db.set_category(con, t, "Zzzutaten")
+    con.commit()
+    data = client.get("/api/thing-choices").json()
+    e = next(x for x in data["things"] if x["name"] == "Zzmehl")
+    assert e["category"] == "Zzzutaten" and food in e["collections"] and "backen" in e["words"]
+    assert any(c["id"] == food for c in data["collections"]) and "Zzzutaten" in data["categories"]
+    assert f'data-collection="{food}"' in client.get(f"/i/{shelf}").text

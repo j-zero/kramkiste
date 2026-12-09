@@ -30,7 +30,7 @@
 </section>
 {% endif %}
 
-<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
+<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form" data-collection="{{ parent.collection_id if parent and parent.collection_id else '' }}" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" placeholder="{{ _('Optional: taken from the description') }}" {{ "autofocus" if not pending_photo }}></label>
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}" autocomplete="off"></label>

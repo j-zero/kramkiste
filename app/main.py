@@ -645,6 +645,23 @@ def api_thing_names(c: Ctx = Depends(ctx)):
     return [r[0] for r in c.con.execute("SELECT DISTINCT name FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE LIMIT 3000")]
 
 
+@app.get("/api/thing-choices")
+def api_thing_choices(c: Ctx = Depends(ctx)):
+    """Things for the "existing thing" chooser: name, category, collections and words to filter by (tags, values).
+    Things of the same name are one entry (they are one sort)."""
+    out: dict[str, dict] = {}
+    for r in c.con.execute("SELECT id, name, category_id, collection_id FROM item WHERE kind='thing' AND draft=0 "
+                           "ORDER BY name COLLATE NOCASE LIMIT 5000"):
+        e = out.setdefault(r["name"], {"name": r["name"], "category": "", "collections": [], "words": ""})
+        e["category"] = e["category"] or db.category_of(c.con, r["id"])
+        if r["collection_id"] not in e["collections"]:
+            e["collections"].append(r["collection_id"])
+        extra = " ".join(db.tags_of(c.con, r["id"]) + [p["value"] for p in db.props_of(c.con, r["id"])])
+        e["words"] = (e["words"] + " " + extra).strip()
+    collections = [{"id": r["id"], "name": r["name"]} for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE")]
+    return {"things": list(out.values()), "collections": collections, "categories": [x["name"] for x in db.categories(c.con)]}
+
+
 @app.get("/api/storage")
 def api_storage(c: Ctx = Depends(ctx)):
     """All places, boxes and compartments in tree order, for the location chooser."""

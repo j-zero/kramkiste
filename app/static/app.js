@@ -256,7 +256,8 @@ function objectList(wrap, hidden, text, separator, addLabel) {
   existing.type = "button";
   existing.className = "obj-add";
   existing.textContent = "+ " + (document.body.dataset.lExisting || "");
-  existing.addEventListener("click", () => chooseThing((name) => { addObj("", name).querySelector(".oq").focus(); serialize(); }));
+  existing.addEventListener("click", () => chooseThing((name) => { addObj("", name).querySelector(".oq").focus(); serialize(); },
+                                                        { collection: wrap.closest("[data-collection]")?.dataset.collection || "" }));
   add.after(existing);
   load(text);
   return { load, serialize, list };
@@ -1199,10 +1200,10 @@ document.querySelectorAll("[data-place-scan]").forEach((button) => {
 
 // Chooser for a thing that exists already: a filter field and the names of all things. onPick gets the name.
 let thingDialog = null;
-function chooseThing(onPick) {
+function chooseThing(onPick, preset = {}) {
   if (!thingDialog) {
     thingDialog = Object.assign(document.createElement("dialog"), { className: "chooser thing-dialog" });
-    thingDialog.innerHTML = '<header><strong></strong><button type="button" class="close" aria-label="×">×</button></header><input type="search" autocomplete="off"><div class="thing-names"></div>';
+    thingDialog.innerHTML = '<header><strong></strong><button type="button" class="close" aria-label="×">×</button></header><input type="search" autocomplete="off"><div class="chips pick-cols"></div><div class="chips pick-cats"></div><div class="thing-names"></div>';
     thingDialog.querySelector("strong").textContent = document.body.dataset.lExisting || "";
     thingDialog.querySelector("input").placeholder = document.body.dataset.lExistingFilter || "";
     thingDialog.querySelector(".close").addEventListener("click", () => thingDialog.close());
@@ -1210,13 +1211,32 @@ function chooseThing(onPick) {
   }
   const field = thingDialog.querySelector("input");
   const list = thingDialog.querySelector(".thing-names");
-  let names = [];
+  const colBox = thingDialog.querySelector(".pick-cols");
+  const catBox = thingDialog.querySelector(".pick-cats");
+  const all = document.body.dataset.lAllShort || "*";
+  // the collection of the box things are added to is chosen first; "" = all
+  let things = [], col = preset.collection || "", cat = "";
+  const chips = (box, title, entries, current, set) => {
+    box.replaceChildren(Object.assign(document.createElement("small"), { className: "muted pick-title", textContent: title }), ...entries.map(([value, label]) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "tag check" + (String(value) === String(current) ? " on" : ""), textContent: label });
+      b.addEventListener("click", () => { set(value); render(); });
+      return b;
+    }));
+    box.hidden = entries.length <= 1;
+  };
+  let data = { collections: [], categories: [] };
   const render = () => {
+    chips(colBox, document.body.dataset.lCollection || "", [["", all], ...data.collections.map((c) => [String(c.id), c.name])], col, (v) => { col = v; });
+    chips(catBox, document.body.dataset.lCategory || "", [["", all], ...data.categories.map((c) => [c, c])], cat, (v) => { cat = v; });
     const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = names.filter((n) => words.every((w) => n.toLowerCase().includes(w))).slice(0, 80);
-    list.replaceChildren(...hits.map((n) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", className: "row", textContent: n });
-      b.addEventListener("click", () => { thingDialog.close(); onPick(n); });
+    const hits = things.filter((t) => (!col || t.collections.map(String).includes(col))
+      && (!cat || t.category === cat)
+      && words.every((w) => `${t.name} ${t.category} ${t.words}`.toLowerCase().includes(w))).slice(0, 80);
+    list.replaceChildren(...hits.map((t) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "row" });
+      b.append(document.createTextNode(t.name));
+      if (t.category) b.append(" ", Object.assign(document.createElement("small"), { className: "muted", textContent: t.category }));
+      b.addEventListener("click", () => { thingDialog.close(); onPick(t.name); });
       return b;
     }));
     if (!hits.length) list.append(Object.assign(document.createElement("p"), { className: "muted", textContent: document.body.dataset.lExistingNone || "" }));
@@ -1224,19 +1244,24 @@ function chooseThing(onPick) {
   field.value = "";
   field.oninput = render;
   field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); list.querySelector("button")?.click(); } };
-  fetch("/api/thing-names").then((r) => r.json()).then((all) => { names = all; render(); }).catch(render);
+  fetch("/api/thing-choices").then((r) => r.json()).then((d) => {
+    data = d; things = d.things;
+    if (col && !d.collections.some((c) => String(c.id) === String(col))) col = "";
+    render();
+  }).catch(render);
   thingDialog.showModal();
   field.focus();
 }
 // "Existing" next to an add field on an item page: the picked thing goes into that place (it then also lies there).
 document.querySelectorAll("[data-existing-add]").forEach((button) => button.addEventListener("click", () => {
   const form = button.closest("form");
+  const preset = { collection: button.closest("[data-collection]")?.dataset.collection || "" };
   chooseThing((name) => {
     form.elements.name.value = name;
     const qty = form.elements.qty;
     // The quantity lying here is asked for next (Enter adds); it is sent at once if it was typed before.
     if (qty && !qty.value.trim()) qty.focus(); else form.requestSubmit(form.querySelector("button.primary"));
-  });
+  }, preset);
 }));
 
 // Shelf view of a place: boxes stand in slots. Drag a box onto a slot or another box, or switch on
