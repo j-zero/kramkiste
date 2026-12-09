@@ -168,6 +168,7 @@ def init() -> None:
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "category_id", "INTEGER"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
+                               ("users", "display_name", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "offset", "REAL NOT NULL DEFAULT 0"),
                                ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),
@@ -183,6 +184,11 @@ def init() -> None:
             FORMATS,
         )
     purge_trash(con)
+    if not setting(con, "display_names"):
+        # users get a name to be shown, from their login name with a capital letter ("johannes" -> "Johannes")
+        for r in con.execute("SELECT id, name FROM users WHERE display_name=''").fetchall():
+            con.execute("UPDATE users SET display_name=? WHERE id=?", (r["name"][:1].upper() + r["name"][1:], r["id"]))
+        set_setting(con, "display_names", "1")
     if not setting(con, "units_seeded"):
         con.executemany("INSERT OR IGNORE INTO unit_def(name, si, aliases, pos) VALUES(?,?,?,?)",
                         [(n, 1 if si else 0, a, i) for i, (n, si, a) in enumerate(units.BUILTIN)])
@@ -538,6 +544,11 @@ def renormalize(con) -> int:
         set_props(con, i, [(p["name"], p["value"]) for p in props_of(con, i)])
         apply_pattern(con, i)
     return len(ids)
+
+
+def shown_names(con) -> dict[str, str]:
+    """Login name -> name to show (the change log keeps the login name)."""
+    return {r["name"]: r["display_name"] or r["name"] for r in con.execute("SELECT name, display_name FROM users")}
 
 
 def field_units(con, item_id: int) -> dict[str, str]:

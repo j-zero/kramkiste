@@ -2,7 +2,7 @@
 {% block content %}
 <h1>{{ _("Sign in") }}</h1>
 <form method="post" class="stack narrow">
-  <label>{{ _("Name") }}<input name="name" autocomplete="username" required autofocus></label>
+  <label>{{ _("Login name") }}<input name="name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus></label>
   <label>{{ _("Password") }}<input name="password" type="password" autocomplete="current-password" required></label>
   <button class="primary">{{ _("Sign in") }}</button>
 </form>

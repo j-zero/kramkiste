@@ -1634,3 +1634,15 @@ def test_template_gives_its_collection(client):
     con = db.connect()
     got = dict(con.execute("SELECT name, collection_id FROM item WHERE vtemplate_id=?", (tpl["id"],)).fetchall())
     assert list(got.values()).count(food) == 1 and list(got.values()).count(tools) == 1   # on top: the template's; in the shed: the shed's
+
+
+def test_login_name_and_display_name(client):
+    client.post("/settings/users", data={"name": "zzanna", "password": "geheim123"})
+    con = db.connect()
+    assert con.execute("SELECT display_name FROM users WHERE name='zzanna'").fetchone()[0] == "Zzanna"   # capitalised
+    client.post("/settings/profile", data={"locale": "en", "display_name": "Der Admin"})
+    page = client.get("/settings").text
+    assert "Der Admin" in page and "Zzanna" in page
+    t = db.create(con, "thing", "Zzwho"); db.log(con, t, "created"); con.commit()
+    who = con.execute("SELECT user FROM log WHERE item_id=?", (t,)).fetchone()[0]
+    assert who == "" or db.shown_names(con).get(who, who) in ("Der Admin", who)

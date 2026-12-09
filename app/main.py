@@ -184,7 +184,7 @@ class Ctx:
             "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
-            "si_units": list(units.UNITS), "all_units": units.unit_list(), "themes": THEMES,
+            "si_units": list(units.UNITS), "all_units": units.unit_list(), "themes": THEMES, "who": db.shown_names(self.con),
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
@@ -1947,7 +1947,7 @@ def delete_format(format_id: int, c: Ctx = Depends(ctx)):
 @app.get("/collections")
 def collections_page(c: Ctx = Depends(ctx)):
     rows = c.con.execute(
-        "SELECT c.*, u.name AS owner, "
+        "SELECT c.*, COALESCE(NULLIF(u.display_name, ''), u.name) AS owner, "
         "(SELECT COUNT(*) FROM item i WHERE i.collection_id=c.id) AS items, "
         "EXISTS(SELECT 1 FROM hidden h WHERE h.collection_id=c.id AND h.user_id=?) AS is_hidden "
         "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name",
@@ -1990,14 +1990,17 @@ def delete_collection(cid: int, c: Ctx = Depends(ctx)):
 def settings_page(c: Ctx = Depends(ctx)):
     return c.render(
         "settings.html", locales=i18n.locales(),
-        users=c.con.execute("SELECT id,name,admin,locale FROM users ORDER BY name").fetchall(),
+        users=c.con.execute("SELECT id,name,display_name,admin,locale FROM users ORDER BY name").fetchall(),
         instance_id=db.instance_id(c.con), aliases=", ".join(db.instance_aliases(c.con)),
         code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.MODEL,
     )
 
 
 @app.post("/settings/profile")
-def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str = Form(""), theme: str = Form("")):
+def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str = Form(""), theme: str = Form(""),
+                 display_name: str = Form("")):
+    if display_name.strip():
+        c.con.execute("UPDATE users SET display_name=? WHERE id=?", (" ".join(display_name.split())[:60], c.user["id"]))
     if locale in i18n.locales():
         c.con.execute("UPDATE users SET locale=? WHERE id=?", (locale, c.user["id"]))
     if theme in THEMES:
@@ -2024,13 +2027,15 @@ def save_system(c: Ctx = Depends(admin_ctx), instance_id: str = Form(""), code_l
 
 @app.post("/settings/users")
 def create_user(c: Ctx = Depends(admin_ctx), name: str = Form(), password: str = Form(),
-                locale: str = Form("en"), admin: str = Form("")):
+                locale: str = Form("en"), admin: str = Form(""), display_name: str = Form("")):
     if not name.strip() or len(password) < 6:
         return c.redirect("/settings", "Name and a password of at least 6 characters are required.")
     if c.con.execute("SELECT 1 FROM users WHERE name=? COLLATE NOCASE", (name.strip(),)).fetchone():
         return c.redirect("/settings", "This name is already taken.")
-    c.con.execute("INSERT INTO users(name,pw,admin,locale) VALUES(?,?,?,?)",
-                  (name.strip(), hash_pw(password), 1 if admin else 0, locale))
+    name = name.strip()
+    shown = " ".join(display_name.split())[:60] or name[:1].upper() + name[1:]
+    c.con.execute("INSERT INTO users(name,pw,admin,locale,display_name) VALUES(?,?,?,?,?)",
+                  (name, hash_pw(password), 1 if admin else 0, locale, shown))
     return c.redirect("/settings", "Saved.")
 
 

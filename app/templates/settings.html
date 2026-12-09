@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ _("Settings") }}</h1>
-<h2>{{ user.name }}</h2>
+<h2>{{ user.display_name or user.name }} <small class="muted">({{ _("signs in as") }} {{ user.name }})</small></h2>
 <form method="post" action="/settings/profile" class="stack narrow">
+  <label>{{ _("Display name") }}<input name="display_name" value="{{ user.display_name or user.name }}" autocomplete="name"></label>
   <label>{{ _("Language") }}
     <select name="locale">{% for code, name in locales.items() %}<option value="{{ code }}" {{ "selected" if code == user.locale }}>{{ name }}</option>{% endfor %}</select>
   </label>
@@ -39,7 +40,7 @@
 <div class="list">
   {% for u in users %}
   <div class="row">
-    <span class="grow"><strong>{{ u.name }}</strong> <small class="muted">{{ locales.get(u.locale, u.locale) }}{% if u.admin %} · {{ _("Administrator") }}{% endif %}</small></span>
+    <span class="grow"><strong>{{ u.display_name or u.name }}</strong> <small class="muted">{{ u.name }} · {{ locales.get(u.locale, u.locale) }}{% if u.admin %} · {{ _("Administrator") }}{% endif %}</small></span>
     <form method="post" action="/settings/users/{{ u.id }}/password" class="inline">
       <input name="password" type="password" placeholder="{{ _('New password') }}" minlength="6" required autocomplete="new-password">
       <button class="link">{{ _("Set") }}</button>
@@ -52,7 +53,8 @@
 </div>
 <form method="post" action="/settings/users" class="stack narrow">
   <h3>{{ _("Add a user") }}</h3>
-  <label>{{ _("Name") }}<input name="name" required autocomplete="off"></label>
+  <label>{{ _("Login name") }}<input name="name" required autocomplete="off" autocapitalize="none"></label>
+  <label>{{ _("Display name") }}<input name="display_name" autocomplete="off" placeholder="{{ _('optional, e.g. Johannes') }}"></label>
   <label>{{ _("Password") }}<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
   <label>{{ _("Language") }}
     <select name="locale">{% for code, name in locales.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select>

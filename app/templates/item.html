@@ -398,7 +398,7 @@
 {% if history %}
 <details>
   <summary>{{ _("History") }}</summary>
-  <div class="list log">{% for r in history %}<div class="log-row"><span class="muted">{{ r.at[5:16] }}</span><span class="muted">{{ r.user }}</span><span>{{ _(log_label.get(r.action, r.action)) }}</span><span class="grow"><small class="muted">{{ r.detail }}</small></span></div>{% endfor %}</div>
+  <div class="list log">{% for r in history %}<div class="log-row"><span class="muted">{{ r.at[5:16] }}</span><span class="muted">{{ who.get(r.user, r.user) }}</span><span>{{ _(log_label.get(r.action, r.action)) }}</span><span class="grow"><small class="muted">{{ r.detail }}</small></span></div>{% endfor %}</div>
 </details>
 {% endif %}
 

@@ -570,5 +570,9 @@
  "All collections": "Alle Sammlungen",
  "Show things": "Dinge zeigen",
  "Theme": "Farbschema",
- "Things from this template go into it, unless their place belongs to a collection already.": "Dinge aus dieser Vorlage kommen in diese Sammlung, außer ihr Ort gehört schon zu einer Sammlung."
+ "Things from this template go into it, unless their place belongs to a collection already.": "Dinge aus dieser Vorlage kommen in diese Sammlung, außer ihr Ort gehört schon zu einer Sammlung.",
+ "Display name": "Anzeigename",
+ "Login name": "Anmeldename",
+ "signs in as": "meldet sich an als",
+ "optional, e.g. Johannes": "optional, z. B. Johannes"
 }
