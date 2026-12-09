@@ -1365,3 +1365,67 @@ document.querySelectorAll("form[data-autosubmit]").forEach((form) => {
   const start = input.value;
   input.addEventListener("change", () => { if (input.value.trim() !== start) form.requestSubmit(); });
 });
+
+// Suggestions under the search field: while typing ("Potentiometer 5k") the matching things appear at once;
+// arrow keys and Enter choose one, Enter without a choice searches as before.
+document.querySelectorAll("form.searchbar input[name=q]").forEach((input) => {
+  const form = input.form;
+  form.classList.add("has-suggest");
+  const list = Object.assign(document.createElement("div"), { className: "suggest", hidden: true });
+  list.setAttribute("role", "listbox");
+  form.append(list);
+  input.setAttribute("autocomplete", "off");
+  let timer = 0, asked = "", active = -1;
+  const icons = { thing: "⬡", container: "▣", compartment: "▫", place: "⌂" };
+  const close = () => { list.hidden = true; active = -1; };
+  const mark = () => list.querySelectorAll("a").forEach((a, i) => a.classList.toggle("on", i === active));
+  const show = (hits, q) => {
+    list.replaceChildren();
+    hits.forEach((h) => {
+      const a = Object.assign(document.createElement("a"), { href: `/i/${h.id}`, className: "sugg" });
+      a.setAttribute("role", "option");
+      const pic = h.photo ? Object.assign(document.createElement("img"), { src: h.photo, alt: "", loading: "lazy" })
+                          : Object.assign(document.createElement("span"), { className: "sugg-icon", textContent: icons[h.kind] || "" });
+      const text = document.createElement("span");
+      text.className = "sugg-text";
+      const name = Object.assign(document.createElement("strong"), { textContent: h.name });
+      const where = Object.assign(document.createElement("small"), { className: "muted", textContent: h.path });
+      text.append(name, where);
+      a.append(pic, text);
+      if (h.quantity) a.append(Object.assign(document.createElement("span"), { className: "sugg-qty", textContent: h.quantity }));
+      list.append(a);
+    });
+    const all = Object.assign(document.createElement("a"), { href: `/search?q=${encodeURIComponent(q)}`, className: "sugg sugg-all",
+                                                              textContent: form.dataset.lAll || "→" });
+    if (hits.length) list.append(all);
+    list.hidden = !hits.length;
+    active = -1;
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { close(); return; }
+    timer = setTimeout(async () => {
+      asked = q;
+      try {
+        const hits = await (await fetch(`/api/suggest?q=${encodeURIComponent(q)}`)).json();
+        if (asked === input.value.trim()) show(hits, q);
+      } catch { close(); }
+    }, 180);
+  });
+  input.addEventListener("keydown", (e) => {
+    const links = [...list.querySelectorAll("a")];
+    if (list.hidden || !links.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = links.length + 1;                     // -1 is the search field itself
+      active = ((active + 1 + (e.key === "ArrowDown" ? 1 : -1)) % n + n) % n - 1;
+      mark();
+    } else if (e.key === "Enter" && active >= 0) {
+      e.preventDefault();
+      location.href = links[active].href;
+    } else if (e.key === "Escape") close();
+  });
+  input.addEventListener("focus", () => { if (list.children.length && input.value.trim().length >= 2) list.hidden = false; });
+  document.addEventListener("click", (e) => { if (!form.contains(e.target)) close(); });
+});

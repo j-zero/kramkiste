@@ -1490,3 +1490,11 @@ def test_changing_the_template_category_changes_its_things(client):
     client.post(f"/i/{ids[1]}/category", data={"category": "Sonderfall"})     # saving unchanged keeps own choices
     client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
     assert db.category_of(db.connect(), ids[1]) == "Sonderfall"
+
+
+def test_search_suggestions_while_typing(client):
+    client.post("/new", data={"kind": "thing", "name": "Zzpotentiometer", "values": "Resistance: 5 kΩ", "quantity": "3"})
+    client.post("/new", data={"kind": "thing", "name": "Zzpotentiometer", "values": "Resistance: 10 kΩ"})
+    hits = client.get("/api/suggest", params={"q": "zzpotentiometer 5k"}).json()
+    assert len(hits) == 1 and hits[0]["name"] == "Zzpotentiometer" and hits[0]["quantity"] == "3"
+    assert client.get("/api/suggest", params={"q": "z"}).json() == []

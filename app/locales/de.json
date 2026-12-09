@@ -550,5 +550,6 @@
  "Delete this category? Its things are kept.": "Kategorie löschen? Die Dinge bleiben erhalten.",
  "Every thing has one category. Type a new name on a thing or here and it exists; a name that is given twice joins both.": "Jedes Ding hat eine Kategorie. Ein neuer Name auf einem Ding oder hier legt sie an; wird ein Name doppelt vergeben, werden beide zusammengelegt.",
  "Category: %s": "Kategorie: %s",
- "Applies to everything in here, also to what is put in later.": "Gilt für alles, was hier drin liegt, auch für später Hinzugefügtes."
+ "Applies to everything in here, also to what is put in later.": "Gilt für alles, was hier drin liegt, auch für später Hinzugefügtes.",
+ "Show all hits": "Alle Treffer anzeigen"
 }

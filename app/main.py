@@ -631,6 +631,21 @@ def api_search(c: Ctx = Depends(ctx), q: str = "", storage: int = 0):
     return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"]} for h in hits]
 
 
+@app.get("/api/suggest")
+def api_suggest(c: Ctx = Depends(ctx), q: str = ""):
+    """Suggestions while typing in the search: the best hits with photo, place and quantity (hidden collections
+    stay hidden, like on the result page)."""
+    if len(q.strip()) < 2:
+        return []
+    out = []
+    for h in db.search(c.con, q, c.user["id"], False, limit=8):
+        photo = c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY main DESC, id LIMIT 1", (h["id"],)).fetchone()
+        out.append({"id": h["id"], "name": h["name"], "kind": h["kind"], "path": h["path"].rsplit(" › ", 1)[0] if " › " in h["path"] else "",
+                    "quantity": h.get("quantity") or "", "photo": f"/media/{photo['file']}" if photo else "",
+                    "code": h.get("ident") or ""})
+    return out
+
+
 # ------------------------------------------------------------------------ items
 
 def _resolve_target(c: Ctx, target_id: str, target_text: str) -> int | None:
