@@ -179,7 +179,7 @@ def test_packed_cut_sheets(client):
 def test_footer_shows_version(client):
     from app import version
     page = client.get("/").text
-    assert "<footer>" in page and version.VERSION in page
+    assert "<footer>" in page and version.VERSION in page and f"Kramkiste {version.RELEASE} ·" in page and version.RELEASE == "0.1"
 
 
 def test_building_tree_outline():

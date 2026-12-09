@@ -44,7 +44,7 @@
 {% block content %}{% endblock %}
 </main>
 {% if user %}
-<footer>{{ app_name }} · <span class="code">{{ version }}</span> · {% if ai %}{{ _("AI: {model}", model=ai_model) }}{% else %}{{ _("AI: off") }}{% endif %}</footer>
+<footer>{{ app_name }} {{ release }} · <span class="code">{{ version }}</span> · {% if ai %}{{ _("AI: {model}", model=ai_model) }}{% else %}{{ _("AI: off") }}{% endif %}</footer>
 {% endif %}
 <datalist id="thing-names"></datalist>
 <script src="/static/app.js" defer></script>

@@ -1,4 +1,5 @@
-"""Version shown in the footer: the git commit this build was made from."""
+"""Version shown in the footer: the release number (file RELEASE, raised by hand for every release) and the
+git commit this build was made from."""
 from __future__ import annotations
 
 import os
@@ -28,4 +29,12 @@ def _read() -> str:
         return "dev"
 
 
-VERSION = _read()
+def _release() -> str:
+    try:
+        return (Path(__file__).parent / "RELEASE").read_text().strip() or "0"
+    except OSError:
+        return "0"
+
+
+VERSION = _read()          # the build: a commit
+RELEASE = _release()       # the release: 0.1, 0.2, ...

@@ -167,7 +167,7 @@ class Ctx:
         self.con.commit()
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
-            "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
+            "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
@@ -304,7 +304,7 @@ def instance_info():
         con.commit()
     finally:
         con.close()
-    return {"app": "kramkiste", "id": value, "aliases": aliases, "version": version.VERSION}
+    return {"app": "kramkiste", "id": value, "aliases": aliases, "version": version.VERSION, "release": version.RELEASE}
 
 
 @app.get("/manifest.webmanifest")
