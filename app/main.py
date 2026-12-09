@@ -421,6 +421,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["child_count"]}
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
+        compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
         codes=db.codes_of(c.con, item_id),
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
@@ -516,6 +517,14 @@ def add_contents(item_id: int, c: Ctx = Depends(ctx), contents: str = Form(""),
         db.create_tree(c.con, nodes, item_id)
     db.create_tree(c.con, outline.parse(contents), item_id)
     return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/rename")
+def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")):
+    it = _get_item(c, item_id)
+    if name.strip():
+        db.update(c.con, item_id, it["kind"], name, it["description"], it["quantity"])
+    return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] else f"/i/{item_id}")
 
 
 @app.post("/i/{item_id}/move")
@@ -866,7 +875,8 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
             language = i18n.ai_language(c.locale)
             found = ai.recognize([(d, t) for _n, d, t in stored], language, text)
             form = {"name": found.name, "description": found.description, "quantity": found.quantity,
-                    "visible_text": found.visible_text, "contents": found.contents}
+                    "visible_text": found.visible_text, "contents": found.contents,
+                    "compartments": found.compartments or ""}
             new_kind = found.kind
             # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
             exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []

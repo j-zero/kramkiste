@@ -16,7 +16,7 @@ OUTLINE_RULES = """Outline notation for contents (plain text):
 - one line per compartment or thing; two spaces of indentation mean "is inside the line above"
 - "Compartment 3: thing a; thing b" puts things into a compartment on one line
 - a leading quantity is written as "5x name"
-- empty compartments are just "Compartment 1", "Compartment 2", ...
+- never list compartments that are empty or unknown: they are covered by the "compartments" count
 Use the user's language for the compartment word and all names."""
 
 
@@ -26,6 +26,7 @@ class AIError(Exception):
 
 class Structure(BaseModel):
     kind: Literal["place", "container", "compartment", "thing"]
+    compartments: int
     name: str
     description: str
     quantity: str
@@ -34,6 +35,7 @@ class Structure(BaseModel):
 
 class Recognition(BaseModel):
     kind: Literal["place", "container", "compartment", "thing"]
+    compartments: int
     contents: str
     name: str
     description: str
@@ -98,8 +100,10 @@ def structure(text: str, language: str) -> Structure:
         "- name: short and searchable, the way one would label the box\n"
         "- description: remaining details worth keeping; empty if there are none\n"
         "- quantity: only if a count for the item itself is stated\n"
+        "- compartments: the total number of compartments the item has (0 if it has none or it is not "
+        "stated). Compartments are numbered 1..N by the app, so do not list empty ones.\n"
         "- contents: what is inside, in the outline notation below; empty if nothing is stated. "
-        "If compartments are mentioned with a count but no contents, list them empty. If values "
+        "Only list compartments or things whose contents are stated. If values "
         "are listed for compartments, put one per compartment in the given order and repeat the "
         "shared words in each name so every line can be found on its own "
         "(for example 'pot 10k linear').\n\n"
@@ -124,6 +128,8 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "") ->
         "- name: short, specific, searchable (type plus the key value or size)\n"
         "- description: further details you can actually see (markings, colour, dimensions)\n"
         "- quantity: a count if several identical pieces are visible, otherwise empty\n"
+        "- compartments: total number of compartments of a container (count the visible ones), 0 if none; "
+        "the app numbers them 1..N, so never list empty compartments in contents\n"
         "- contents: only for container or place: what can be seen inside or on it, in the outline "
         "notation below; empty for a thing or if nothing can be made out\n"
         "- visible_text: text readable in the photos, transcribed exactly (labels, handwriting, "

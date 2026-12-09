@@ -97,6 +97,99 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
   };
 });
 
+// Compartment editor: a total, then one editable row per compartment. The rows are turned into the
+// outline text ("Compartment 3: pot 10k; pot 20k") when the form is sent.
+document.querySelectorAll("[data-comp-editor]").forEach((box) => {
+  const rowsEl = box.querySelector(".comp-rows");
+  const total = box.querySelector(".comp-total");
+  const area = box.querySelector("textarea[name=contents]");
+  const word = box.dataset.word;
+  const start = Number(box.dataset.start) || 0;
+  const numbered = (i) => `${word} ${i}`;
+  const placeholder = box.closest("form")?.dataset.rowPlaceholder || "";
+  const sync = () => { total.value = rowsEl.children.length || ""; };
+  const addRow = (name = "", content = "") => {
+    const row = document.createElement("div");
+    row.className = "comp-row";
+    row.innerHTML = '<input class="cname" aria-label="Name"><input class="ccontent" autocomplete="off"><button type="button" class="remove" aria-label="×">×</button>';
+    row.querySelector(".cname").value = name;
+    const c = row.querySelector(".ccontent");
+    c.value = content;
+    c.placeholder = box.dataset.placeholder || "";
+    row.querySelector(".remove").addEventListener("click", () => { row.remove(); sync(); });
+    rowsEl.append(row);
+  };
+  const rowsOf = () => [...rowsEl.children].map((r) => [r.querySelector(".cname").value.trim().replace(/:/g, " "), r.querySelector(".ccontent").value.trim()]);
+  box.load = (text, count) => {
+    const rows = [];
+    for (const raw of (text || "").replace(/\t/g, "  ").split("\n")) {
+      if (!raw.trim()) continue;
+      const indent = raw.match(/^ */)[0].length;
+      const line = raw.trim().replace(/^[-*•]\s*/, "");
+      if (indent === 0 || !rows.length) {
+        const i = line.indexOf(":");
+        rows.push(i >= 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line, ""]);
+      } else {
+        const last = rows[rows.length - 1];
+        last[1] = last[1] ? `${last[1]}; ${line}` : line;
+      }
+    }
+    const n = Number(count) || 0;
+    rowsEl.replaceChildren();
+    if (n > 0) {
+      const byNumber = new Map();
+      const others = [];
+      for (const r of rows) {
+        const m = r[0].match(/^\D*(\d+)$/);
+        if (m && Number(m[1]) >= 1 && Number(m[1]) <= n && !byNumber.has(Number(m[1]))) byNumber.set(Number(m[1]), r);
+        else others.push(r);
+      }
+      for (let i = 1; i <= n; i++) addRow(...(byNumber.get(i) || [numbered(start + i), ""]));
+      others.forEach((r) => addRow(...r));
+    } else {
+      rows.forEach((r) => addRow(...r));
+    }
+    sync();
+  };
+  total.addEventListener("change", () => {
+    const want = Math.max(0, Math.min(200, Number(total.value) || 0));
+    while (rowsEl.children.length < want) addRow(numbered(start + rowsEl.children.length + 1));
+    while (rowsEl.children.length > want) {
+      const last = rowsEl.lastElementChild;
+      if (last.querySelector(".ccontent").value.trim()) break;   // never silently drop a filled row
+      last.remove();
+    }
+    sync();
+  });
+  box.querySelector(".comp-add").addEventListener("click", () => {
+    addRow(numbered(start + rowsEl.children.length + 1));
+    sync();
+    rowsEl.lastElementChild.querySelector(".ccontent").focus();
+  });
+  box.closest("form").addEventListener("submit", () => {
+    area.value = rowsOf().filter(([n, c]) => n || c).map(([n, c], i) => (c ? `${n || numbered(start + i + 1)}: ${c}` : n)).join("\n");
+  });
+  box.load(area.value, box.dataset.total);
+});
+
+// Pencil on a row: rename in place. Escape or Cancel goes back.
+document.querySelectorAll(".row-wrap").forEach((wrap) => {
+  const line = wrap.querySelector(".row-line");
+  const form = wrap.querySelector("form.rename");
+  const edit = wrap.querySelector(".icon-btn.edit");
+  if (!form || !edit) return;
+  const close = () => { form.hidden = true; line.hidden = false; };
+  edit.addEventListener("click", () => {
+    line.hidden = true;
+    form.hidden = false;
+    const input = form.querySelector("input");
+    input.focus();
+    input.select();
+  });
+  form.querySelector(".cancel").addEventListener("click", close);
+  form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+});
+
 // Show the quantity field only for things; boxes and places are not counted.
 document.querySelectorAll("select[name=kind]").forEach((select) => {
   const sync = () => document.querySelectorAll("[data-for-things]").forEach((el) => (el.hidden = select.value !== "thing"));
@@ -239,7 +332,9 @@ if (aiBox) {
       for (const key of ["name", "kind", "quantity", "description", "contents"]) {
         form.elements[key].value = data[key] ?? "";
       }
-      if (data.contents) form.elements.contents.closest("details").open = true;
+      const editor = form.querySelector("[data-comp-editor]");
+      if (editor) editor.load(data.contents, data.compartments);
+      if (data.contents || data.compartments) form.elements.contents.closest("details").open = true;
       if (data.photos && data.photos.length) {
         // Stored on the server already: attach them on save instead of uploading again.
         const pending = form.elements.pending_photo;

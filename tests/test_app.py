@@ -205,7 +205,7 @@ def test_multiple_photos(client, monkeypatch):
 
     def fake_recognize(images, language, text=""):
         seen["n"], seen["text"] = len(images), text
-        return ai.Recognition(kind="container", contents="Compartment 1: pot 10k", name="Pot box", description="blue",
+        return ai.Recognition(kind="container", compartments=8, contents="Compartment 1: pot 10k", name="Pot box", description="blue",
                               quantity="", visible_text="POTS", search_terms=["pot"])
 
     monkeypatch.setattr(ai, "enabled", lambda: True)
@@ -344,3 +344,17 @@ def test_chooser_texts_on_new_page(client):
     page = client.get("/new").text
     assert 'data-top="Top level (no place)"' in page and 'data-title="Where does it belong?"' in page
     assert 'data-top=""' in client.get("/i/1").text            # no "top level" choice when moving
+
+
+def test_rename_and_editor_markup(client):
+    from app import db
+    con = db.connect()
+    box = db.create(con, "container", "Edit box", None, "", "")
+    fach = db.create(con, "compartment", "Compartment 1", box, "", "")
+    con.commit()
+    page = client.get(f"/i/{box}").text
+    assert "data-comp-editor" in page and f"/i/{fach}/rename" in page and f"/i/{fach}/delete" in page and 'class="icon-btn edit"' in page
+    r = client.post(f"/i/{fach}/rename", data={"name": "Potis 1k"})
+    assert r.status_code == 303 and r.headers["location"] == f"/i/{box}"
+    assert con.execute("SELECT name FROM item WHERE id=?", (fach,)).fetchone()[0] == "Potis 1k"
+    assert "data-comp-editor" in client.get("/new").text

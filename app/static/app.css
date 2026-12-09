@@ -142,3 +142,24 @@ dialog.chooser .result { display: flex; flex-direction: column; align-items: fle
   padding: .7rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }
 dialog.chooser .result small { color: var(--muted); font-size: .85rem; }
 dialog.chooser .result.top { border-color: var(--accent); }
+
+.comp-editor .comp-rows { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; }
+.comp-row { display: grid; grid-template-columns: 7rem 1fr 2.4rem; gap: .4rem; }
+.comp-row input { min-width: 0; }
+.comp-row .remove { padding: 0; }
+.manage-row { display: flex; gap: .5rem; margin-bottom: .4rem; align-items: center; }
+.manage-row form:first-child { display: flex; gap: .4rem; flex: 1; }
+.manage-row form:first-child input { flex: 1; min-width: 0; }
+
+.row-wrap { border-top: 1px solid var(--line); }
+.row-wrap:first-child { border-top: 0; }
+.row-wrap .row { border-top: 0; }
+.row-line { display: flex; align-items: center; padding-right: .5rem; gap: .25rem; }
+.row-line form { margin: 0; }
+.row-main { flex: 1; min-width: 0; }
+.icon-btn { width: 2.4rem; height: 2.4rem; padding: 0; font-size: 1.15rem; line-height: 1; background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 8px; }
+.icon-btn:hover, .icon-btn:focus-visible { border-color: var(--line); color: var(--text); }
+.icon-btn.del:hover, .icon-btn.del:focus-visible { color: var(--danger); border-color: var(--danger); }
+form.rename { display: flex; gap: .4rem; padding: .5rem .8rem; }
+form.rename[hidden] { display: none; }
+form.rename input { flex: 1; min-width: 0; }

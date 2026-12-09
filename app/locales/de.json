@@ -213,5 +213,11 @@
  "Choose a place from the list": "Ort auswählen …",
  "Where does it belong?": "Wo gehört es hin?",
  "Filter, e.g. workshop shelf 4": "Filtern, z. B. werkstatt regal 4",
- "Top level (no place)": "Ganz oben (kein Ort)"
+ "Top level (no place)": "Ganz oben (kein Ort)",
+ "Compartments and contents": "Fächer und Inhalt",
+ "Compartments in total": "Fächer insgesamt",
+ "Compartments to add": "Fächer, die hinzukommen",
+ "Add row": "Zeile hinzufügen",
+ "What is inside (separate with ;)": "Was ist drin? (mit ; trennen)",
+ "Delete {name} and everything inside it?": "{name} und alles darin löschen?"
 }

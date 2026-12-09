@@ -44,12 +44,14 @@
   {% endif %}
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
-  <details {{ "open" if kind != "thing" or form.contents }}>
-    <summary>{{ _("Contents and compartments") }}</summary>
-    <label>{{ _("One line per thing or compartment") }}
-      <textarea name="contents" rows="5" placeholder="{{ _('Compartment 1: pot 10k linear') }}&#10;{{ _('5x M3 screw 12 mm') }}">{{ form.contents }}</textarea>
-    </label>
-    <label>{{ _("Add empty compartments") }}<input name="compartments" type="number" min="1" max="200" inputmode="numeric"></label>
+  <details {{ "open" if kind != "thing" or form.contents or form.compartments }}>
+    <summary>{{ _("Compartments and contents") }}</summary>
+    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('What is inside (separate with ;)') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ form.compartments }}">
+      <label>{{ _("Compartments in total") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric"></label>
+      <div class="comp-rows"></div>
+      <button type="button" class="comp-add">{{ _("Add row") }}</button>
+      <textarea name="contents" hidden>{{ form.contents }}</textarea>
+    </div>
   </details>
   <details {{ "open" if code }}>
     <summary>{{ _("Code, collection") }}</summary>

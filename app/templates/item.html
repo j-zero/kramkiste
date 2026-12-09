@@ -44,10 +44,23 @@
 <h2>{{ _("Contents") }}</h2>
 <div class="list">
   {% for k in children %}
-    {{ row(k) }}
+  <div class="row-wrap">
+    <div class="row-line">
+      <div class="row-main">{{ row(k) }}</div>
+      <button type="button" class="icon-btn edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
+      <form method="post" action="/i/{{ k.id }}/delete"{% if k.child_count %} data-confirm="{{ _('Delete {name} and everything inside it?', name=k.name) }}"{% endif %}>
+        <button class="icon-btn del" title="{{ _('Delete') }}" aria-label="{{ _('Delete') }}">×</button>
+      </form>
+    </div>
+    <form method="post" action="/i/{{ k.id }}/rename" class="rename" hidden>
+      <input name="name" value="{{ k.name }}" aria-label="{{ _('Name') }}" required>
+      <button class="primary">{{ _("Save") }}</button>
+      <button type="button" class="cancel">{{ _("Cancel") }}</button>
+    </form>
     {% if grandkids.get(k.id) %}
     <div class="sub">{% for g in grandkids[k.id] %}<a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} ({{ g.quantity }}){% endif %}</a>{% endfor %}</div>
     {% endif %}
+  </div>
   {% endfor %}
 </div>
 {% endif %}
@@ -55,10 +68,12 @@
 <details {{ "open" if not children and item.kind != "thing" }}>
   <summary>{{ _("Add contents") }}</summary>
   <form method="post" action="/i/{{ item.id }}/add" class="stack">
-    <label>{{ _("One line per thing or compartment") }}
-      <textarea name="contents" rows="4" placeholder="{{ _('Compartment 1: pot 10k linear') }}&#10;{{ _('5x M3 screw 12 mm') }}"></textarea>
-    </label>
-    <label>{{ _("Add empty compartments") }}<input name="compartments" type="number" min="1" max="200" inputmode="numeric"></label>
+    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('What is inside (separate with ;)') }}" data-word="{{ _('Compartment') }}" data-start="{{ compartment_count }}" data-total="">
+      <label>{{ _("Compartments to add") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric"></label>
+      <div class="comp-rows"></div>
+      <button type="button" class="comp-add">{{ _("Add row") }}</button>
+      <textarea name="contents" hidden></textarea>
+    </div>
     <div class="actions">
       <button class="primary">{{ _("Add") }}</button>
       <a class="button" href="/new?parent={{ item.id }}">{{ _("New item with details") }}</a>
@@ -66,6 +81,7 @@
     </div>
   </form>
 </details>
+
 
 <details>
   <summary>{{ _("Photos") }}</summary>
