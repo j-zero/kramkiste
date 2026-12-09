@@ -5,7 +5,12 @@
 <form method="post" class="stack">
   <label>{{ _("Name") }}<input name="name" value="{{ item.name }}" required></label>
   <label>{{ _("Kind") }}{{ kind_select(_, item.kind) }}</label>
-  <label data-for-things {{ "hidden" if item.kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ item.quantity }}"></label>
+  <label data-for-things {{ "hidden" if item.kind != "thing" }}>{{ _("Quantity") }}
+  <div class="stepper qty-stepper" data-qty-stepper>
+    <button type="button" class="out" data-qty-step="-1" aria-label="−1">−</button>
+    <input name="quantity" value="{{ item.quantity }}" autocomplete="off" aria-label="{{ _('Quantity') }}">
+    <button type="button" class="in" data-qty-step="1" aria-label="+1">+</button>
+  </div></label>
   <input type="hidden" name="has_place" value="1">
   <label>{{ _("Stored in") }}
     {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, item.parent_id or "", parent_path, allow_top=true, exclude=item.id) }}

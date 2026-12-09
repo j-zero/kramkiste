@@ -110,11 +110,11 @@ label.choice span { font-size: .9rem; text-align: center; }
 
 footer { max-width: 100rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }
 
-form.stepper { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
-form.stepper input { width: 6rem; text-align: center; font-size: 1.4rem; }
-form.stepper button { width: 3.4rem; height: 3.4rem; font-size: 1.8rem; line-height: 1; padding: 0; border-radius: 10px; }
-form.stepper button.in { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-form.stepper button.out { color: var(--danger); }
+.stepper { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
+.stepper input { width: 6rem; text-align: center; font-size: 1.4rem; }
+.stepper button { width: 3.4rem; height: 3.4rem; font-size: 1.8rem; line-height: 1; padding: 0; border-radius: 10px; }
+.stepper button.in { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.stepper button.out { color: var(--danger); }
 
 .thumbs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
 .thumbs:empty { display: none; }
@@ -730,3 +730,5 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .catalog-text small { overflow-wrap: anywhere; }
 .catalog-source { margin-bottom: .4rem; }
 .catalog-text .pill { justify-self: start; }
+.qty-stepper { margin: .3rem 0 0; }
+.qty-stepper input { width: 9rem; }

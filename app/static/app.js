@@ -734,6 +734,28 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
   apply();
 })();
 
+// A quantity one step up or down: a number, a range ("10-12": both ends move) or about ("ca. 10");
+// text after it ("100 Stk") stays.
+function shiftQuantity(text, step) {
+  const m = String(text).trim().match(/^((?:ca\.?|~|≈)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?(.*)$/i);
+  const fix = (x) => String(Math.round(Math.max(0, x) * 1000) / 1000);
+  if (!m) return fix(step);
+  const low = parseFloat(m[2].replace(",", ".")) + step;
+  const rest = m[4] || "";
+  if (!m[3]) return (m[1] || "") + fix(low) + rest;
+  const high = parseFloat(m[3].replace(",", ".")) + step;
+  return (m[1] || "") + (fix(low) === fix(high) ? fix(low) : `${fix(low)}-${fix(high)}`) + rest;
+}
+
+// The quantity field of the new and edit forms: − and + around it, as on a thing's page
+document.querySelectorAll("[data-qty-stepper]").forEach((box) => {
+  const input = box.querySelector("input");
+  box.querySelectorAll("[data-qty-step]").forEach((b) => b.addEventListener("click", () => {
+    input.value = shiftQuantity(input.value, Number(b.dataset.qtyStep));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }));
+});
+
 // Stepper: the middle shows the total; - and + change it by one, typing sets it. Taps are collected
 // for a moment and saved together.
 document.querySelectorAll("[data-stepper]").forEach((form) => {
@@ -741,18 +763,8 @@ document.querySelectorAll("[data-stepper]").forEach((form) => {
   const place = form.elements.place;
   let timer;
   const save = () => { clearTimeout(timer); timer = setTimeout(() => form.requestSubmit(), 700); };
-  // a number, a range ("10-12": both ends move) or about ("ca. 10")
-  const shift = (text, step) => {
-    const m = String(text).trim().match(/^((?:ca\.?|~|≈)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?$/i);
-    const fix = (x) => String(Math.round(Math.max(0, x) * 1000) / 1000);
-    if (!m) return fix((parseFloat(String(text).replace(",", ".")) || 0) + step);
-    const low = parseFloat(m[2].replace(",", ".")) + step;
-    if (!m[3]) return (m[1] || "") + fix(low);
-    const high = parseFloat(m[3].replace(",", ".")) + step;
-    return (m[1] || "") + (fix(low) === fix(high) ? fix(low) : `${fix(low)}-${fix(high)}`);
-  };
   form.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
-    input.value = shift(input.value, Number(b.dataset.step));
+    input.value = shiftQuantity(input.value, Number(b.dataset.step));
     save();
   }));
   input.addEventListener("change", save);
