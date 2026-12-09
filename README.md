@@ -39,6 +39,11 @@ free text you type yourself (`HN-23` for "chicken, 23.10.16"); searching for tex
 *Collections* group places (a cabinet, all freezers). Each user can hide collections from the home
 page and normal search; the extended search still finds everything. Users have favorites.
 
+*Sorts and pieces*: a thing is normally a sort ("pot 10k linear"); the same sort can lie in several
+places, each with its own quantity. A thing with its own code or a value "Serial number" is one
+particular piece instead: it lies in exactly one place, and two of them are never merged, so the
+list tells them apart. Containers and places are always in one place only.
+
 Contents are entered one line per item, indentation means "inside":
 
     Compartment 1: pot 1k linear
@@ -57,18 +62,45 @@ pick an existing object or create a new one; nothing is free text.
   (`Resistance: 1 kΩ | 10 kΩ`), a name pattern (`Potentiometer {Resistance} {Curve}`) and what a new
   object starts with (kind, tags, compartments, contents). Change the template and everything made
   from it is renamed. Add an object from a template right in a compartment: pick the values, done.
+- **Values.** Name, value and optional unit per row (`Resistance: 10 kΩ`); listed values of a template
+  are fixed unless the field allows input. A web address becomes a link value. Every page can switch
+  between the rows and a text view.
+- **Compartments and grids.** A box shows its compartments as a grid (`8x4`), with pieces / different
+  things per cell. Compartments can be renamed in the grid, merged, split and swapped. With the AI a
+  photo of a box creates its compartments and takes printed labels as their names; the things the AI
+  believes to see are only proposed and added with one button.
+- **Places tab and shelf view.** The *Places* tab shows everything as a tree; tap ⇅ on an entry and
+  then the place it belongs to (or drag it on a computer). A place can be set up as a shelf with
+  slots (`4x5`) in which its boxes are rearranged by tapping or dragging.
+- **Marks on photos.** On any photo you can tap where a box or thing is. Its page then shows the photo
+  with a pin; a thing that is not marked itself shows the nearest marked box or place above it, so
+  marking the boxes on a photo of the shelf is enough.
+- **Copy.** A container, compartment or place is copied with its compartments, grid, tags and
+  values, without code and photos; optionally the things inside also lie in the copy.
 - **Drafts and series mode.** A photo or a few words create a draft at once, so you can start on
   the phone and finish on the PC. In series mode (start it on a box) every photo becomes a draft
   in that box without questions in between. The drafts page is a table: name, kind, quantity,
   template and place per row, saved and finished together.
 - **Scan.** QR labels, barcodes (a known barcode opens its thing, an unknown one can be remembered
   on a thing or start a new one) and, with the AI, *Analyze*: a photo is recognised, its text is
-  read and the inventory says whether it is already there.
-- **Quantities.** +/- on the thing and directly in the contents list of a box. A minimum stock per
-  thing feeds the "Running low" list.
+  read and the inventory says whether it is already there. An unused code asks whether a container
+  (default) or a thing is made. In the form *New* the label of the place can be scanned: a free code
+  becomes a new container, and the next item starts there too.
+- **Search.** Every word must match the item or a place above it, and at least one the item itself.
+  Check buttons narrow the hits to things, containers or places, the tags below to the tags of the
+  hits. *By template* lists the things of a template and offers its values as check buttons
+  (10 kΩ, B (lin) …), alone or together with the words.
+- **Place hints.** A thing without a place shows where similar things (same template, similar name)
+  lie; one tap puts it there.
+- **Quantities and shopping list.** +/- on the thing and directly in the contents list of a box. A
+  minimum stock per thing feeds the shopping list: per collection the things below their minimum
+  (with how many are missing) and those that will get there within 30 days if they are taken out as
+  fast as in the last 90 days (from the − buttons).
 - **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory.
 - **History and trash.** Every change is logged with user and time. Deleted items stay in the
   trash for 30 days, with everything that was inside them.
+- **Photos.** A photo opens in an overlay, can be turned and made the main photo (shown in lists and on
+  the page of a box).
 - **Export and backup.** CSV and JSON export of the whole inventory; a copy of the database is
   written to `data/backups` every day (the last 14 are kept), and Settings offers a full backup
   (database and photos) as one zip file.
@@ -125,6 +157,14 @@ has its own ID (Settings, admin). That way one phone can use several instances (
 another household): the app keeps a list of name, address and ID, and a scanned code opens the
 instance with the matching ID. The web app's scan page and the typed code field understand the
 same format (and plain codes).
+
+An instance can take over the IDs of an old one (*Settings*, admin: "IDs taken over"), so labels
+printed for a previous installation keep working.
+
+## Versions
+
+The release number is in `app/RELEASE` and shown in the footer next to the commit; releases are
+tagged `v0.1`, `v0.2` … `/instance.json` returns it as `release`.
 
 ## Android app
 
