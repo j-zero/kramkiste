@@ -377,6 +377,16 @@ document.querySelectorAll("select[name=kind]").forEach((select) => {
 let storageCache = null;
 const storageList = () => (storageCache ??= fetch("/api/storage").then((r) => (r.ok ? r.json() : [])).catch(() => []));
 
+// A picker that moves an item offers neither the item itself nor anything inside it.
+const withoutSelf = (flat, exclude) => {
+  if (!exclude) return flat;
+  let cut = -1;
+  return flat.filter((it) => {
+    if (cut >= 0 && it.depth > cut) return false;
+    cut = String(it.id) === String(exclude) ? it.depth : -1;
+    return cut < 0;
+  });
+};
 // Location picker: type a name or code, or choose from the list.
 document.querySelectorAll(".picker").forEach((picker) => {
   const [idInput, textInput] = picker.querySelectorAll("input");
@@ -389,7 +399,11 @@ document.querySelectorAll(".picker").forEach((picker) => {
       const q = textInput.value.trim();
       if (q.length < 2) return list.classList.remove("open");
       const url = `/api/search?storage=${picker.dataset.storage}&q=${encodeURIComponent(q)}`;
-      const hits = await (await fetch(url)).json();
+      let hits = await (await fetch(url)).json();
+      if (picker.dataset.exclude) {
+        const allowed = new Set(withoutSelf(await storageList(), picker.dataset.exclude).map((i) => String(i.id)));
+        hits = hits.filter((hit) => allowed.has(String(hit.id)));
+      }
       list.replaceChildren(...hits.map((hit) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -465,7 +479,7 @@ async function chooseStorage(picker, done) {
   filter.value = "";
 
   // tree from the flat, depth-ordered list
-  const flat = await storageList();
+  const flat = withoutSelf(await storageList(), picker.dataset.exclude);
   const root = { id: "", name: picker.dataset.root, children: [], path: "" };
   const stack = [root];
   for (const it of flat) {

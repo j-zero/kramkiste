@@ -10,11 +10,11 @@
 </a>
 {% endmacro %}
 
-{% macro picker(_, id_name, text_name, placeholder, storage=1, value_id="", value_text="", allow_top=false, remember=false) %}
+{% macro picker(_, id_name, text_name, placeholder, storage=1, value_id="", value_text="", allow_top=false, remember=false, exclude="") %}
 <div class="picker" data-storage="{{ storage }}" data-choose="{{ _('Choose a place from the list') }}"
      data-title="{{ _('Where does it belong?') }}" data-filter="{{ _('Filter, e.g. workshop shelf 4') }}"
      data-top="{{ _('Top level (no place)') if allow_top else '' }}" data-empty="{{ _('Nothing found.') }}"
-     data-here="{{ _('Put it here') }}" data-root="{{ _('Places') }}"{% if remember %} data-remember{% endif %}>
+     data-here="{{ _('Put it here') }}" data-root="{{ _('Places') }}"{% if remember %} data-remember{% endif %}{% if exclude %} data-exclude="{{ exclude }}"{% endif %}>
   <input type="hidden" name="{{ id_name }}" value="{{ value_id }}">
   <input type="text" name="{{ text_name }}" value="{{ value_text }}" placeholder="{{ placeholder }}" autocomplete="off">
   <div class="picker-list"></div>

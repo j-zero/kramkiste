@@ -283,7 +283,7 @@
 <details>
   <summary>{{ _("Move") }}</summary>
   <form method="post" action="/i/{{ item.id }}/move" class="stack">
-    {{ picker(_, "target_id", "target_text", _("Code or name of the new location")) }}
+    {{ picker(_, "target_id", "target_text", _("Code or name of the new location"), exclude=item.id) }}
     <div class="actions">
       <button class="primary">{{ _("Move") }}</button>
       {% if item.parent_id %}<button name="to_top" value="1">{{ _("Move to top level") }}</button>{% endif %}
