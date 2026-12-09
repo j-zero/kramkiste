@@ -401,3 +401,11 @@ details.meta-more > .meta-body { padding: .6rem 0 0 .8rem; border-left: 2px soli
 .compgrid .cell-edit { font-size: .95rem; }
 h1 .title-code { color: var(--muted); font-size: .7em; font-weight: 400; margin-left: .35rem; white-space: nowrap; }
 .icon-btn.copy { font-size: 1rem; }
+/* Tag field with chips */
+.field { display: flex; flex-direction: column; gap: .3rem; }
+.taginput { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: .35rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.taginput:focus-within { border-color: var(--accent); }
+.taginput .tag { display: inline-flex; align-items: center; gap: .25rem; background: var(--bg); padding: .15rem .35rem .15rem .7rem; }
+.taginput .tag-x { background: none; border: 0; padding: 0 .25rem; color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer; border-radius: 50%; }
+.taginput .tag-x:hover { color: var(--accent); }
+.taginput input { flex: 1; min-width: 8rem; width: auto; border: 0; background: none; padding: .25rem .3rem; outline: none; box-shadow: none; }

@@ -47,7 +47,7 @@
     <textarea name="values" hidden>{{ form.get('values', '') }}</textarea>
   </div>
   </div>
-  <label>{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" placeholder="{{ _('comma separated, e.g. electronics, 3d printing') }}" autocomplete="off"></label>
+  <div class="field">{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" autocomplete="off" data-taginput data-new="{{ _('new tag') }}" data-remove="{{ _('Remove') }}"></div>
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <details {{ "open" if kind != "thing" or form.contents or form.compartments }}>

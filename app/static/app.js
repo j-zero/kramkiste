@@ -1,3 +1,38 @@
+// Tag field: the tags are chips with a small ×, a field next to them takes a new one (Enter or comma).
+// The original input stays in the form as the hidden, comma separated value.
+document.querySelectorAll("input[data-taginput]").forEach((store) => {
+  const wrap = Object.assign(document.createElement("div"), { className: "taginput" });
+  const entry = Object.assign(document.createElement("input"), { placeholder: store.dataset.new || "", autocomplete: "off", size: 12 });
+  entry.setAttribute("list", "known-tags");
+  const tags = () => [...wrap.querySelectorAll(".tag")].map((t) => t.dataset.value);
+  const save = () => { store.value = tags().join(", "); };
+  const add = (text) => {
+    const value = text.trim().toLowerCase();
+    if (!value || tags().includes(value)) return;
+    const chip = Object.assign(document.createElement("span"), { className: "tag" });
+    chip.dataset.value = value;
+    const x = Object.assign(document.createElement("button"), { type: "button", className: "tag-x", textContent: "×", title: store.dataset.remove || "" });
+    x.setAttribute("aria-label", `${store.dataset.remove || "×"} ${value}`);
+    x.addEventListener("click", () => { chip.remove(); save(); entry.focus(); });
+    chip.append(value, x);
+    wrap.insertBefore(chip, entry);
+  };
+  const commit = () => { entry.value.split(",").forEach(add); entry.value = ""; save(); };
+  const load = () => { wrap.querySelectorAll(".tag").forEach((t) => t.remove()); store.value.split(",").forEach(add); save(); };
+  entry.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); commit(); }
+    else if (e.key === "Backspace" && !entry.value && wrap.querySelector(".tag")) { [...wrap.querySelectorAll(".tag")].pop().remove(); save(); }
+  });
+  entry.addEventListener("blur", commit);
+  entry.addEventListener("change", commit);          // a suggestion picked from the list
+  store.addEventListener("tags-set", load);
+  store.form?.addEventListener("submit", commit);
+  wrap.append(entry);
+  store.type = "hidden";
+  store.after(wrap);
+  load();
+});
+
 // Small progressive enhancements; every page also works as a plain form.
 "use strict";
 
@@ -668,7 +703,7 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
     const kind = form.elements.kind;
     if (kind && d.kind && kind.value !== d.kind) { kind.value = d.kind; kind.dispatchEvent(new Event("change", { bubbles: true })); }
     if (d.description && !form.elements.description.value.trim()) form.elements.description.value = d.description;
-    if (d.tags && form.elements.tags && !form.elements.tags.value.trim()) form.elements.tags.value = d.tags;
+    if (d.tags && form.elements.tags && !form.elements.tags.value.trim()) { form.elements.tags.value = d.tags; form.elements.tags.dispatchEvent(new Event("tags-set")); }
     const editor = form.querySelector("[data-comp-editor]");
     if (editor && editor.load && (d.contents || d.compartments)) {
       editor.load(d.contents || "", d.compartments || 0);
