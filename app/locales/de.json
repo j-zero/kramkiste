@@ -447,5 +447,6 @@
  "PCB (angled)": "Print (gewinkelt)",
  "allow input": "Eingabe erlauben",
  "The listed values are fixed unless allow input is checked. As text: one line per value, Name [unit]: value | value; a final | … allows input.": "Die aufgeführten Werte sind fest, außer „Eingabe erlauben“ ist angehakt. Als Text: eine Zeile pro Wert, Name [Einheit]: Wert | Wert; ein abschließendes | … erlaubt die Eingabe.",
- "Drag to move": "Ziehen zum Verschieben"
+ "Drag to move": "Ziehen zum Verschieben",
+ "The value (null) stands for empty: with unit Ω the values (null), k and M give Ω, kΩ and MΩ.": "Der Wert (null) steht für leer: Mit der Einheit Ω ergeben die Werte (null), k und M die Auswahl Ω, kΩ und MΩ."
 }

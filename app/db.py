@@ -324,6 +324,8 @@ def set_props(con, item_id: int, pairs: list[tuple[str, str]]) -> None:
 
 
 FREE_MARKS = ("…", "...")
+EMPTY_MARK = "∅"
+EMPTY_WORDS = ("∅", "(null)", "null", "(leer)", "(empty)")
 
 
 def templates(con) -> list[dict]:
@@ -342,6 +344,10 @@ def templates(con) -> list[dict]:
             options = [o.strip() for o in opts.split("|") if o.strip()]
             # The listed values are fixed: only they can be chosen. "…" as an entry ("10k | 100k | …") also allows a
             # value typed by hand; a field without any values is always typed.
+            # "∅" (also written "(null)") is the empty value: with a unit it stands for the unit alone,
+            # e.g. "Resistance [Ω]: ∅ | k | M" offers Ω, kΩ and MΩ.
+            options = [EMPTY_MARK if o.casefold() in EMPTY_WORDS else o for o in options]
+            options = list(dict.fromkeys(options))
             free = any(o in FREE_MARKS for o in options)
             options = [o for o in options if o not in FREE_MARKS]
             if name.strip():
@@ -371,7 +377,7 @@ def learn_options(con, template_id: int, pairs: list[tuple[str, str]]) -> None:
         if f["unit"] and value.endswith(f["unit"]):
             value = value[:-len(f["unit"])].strip()
         known = {o.casefold() for o in f["options"]} | {f"{o} {f['unit']}".casefold() for o in f["options"]}
-        if value and "|" not in value and value.casefold() not in known:
+        if value and "|" not in value and value.casefold() not in known and value not in {o + f["unit"] for o in f["options"]}:
             f["options"].append(value)
             changed = True
     if changed:

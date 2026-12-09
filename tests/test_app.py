@@ -982,3 +982,12 @@ def test_listed_values_are_fixed_unless_own_values_are_allowed(client):
     fields = db.template_by_name(db.connect(), "Fpot")["fields"]
     assert fields[0]["options"] == ["A (log)", "B (lin)"] and fields[1]["options"] == ["10k", "4k7"] and fields[1]["free"] is True
     assert "Resistance [Ω]: 10k | 4k7 | …" in db.template_by_name(db.connect(), "Fpot")["text"]
+
+
+def test_empty_value_stands_for_the_unit_alone(client):
+    client.post("/templates", data={"name": "Eunit", "kind": "thing", "fields": "Scale [Ω]: (null) | k | M\nValue", "pattern": "Eunit {Value} {Scale}"})
+    tpl = db.template_by_name(db.connect(), "Eunit")
+    assert tpl["fields"][0] == {"name": "Scale", "unit": "Ω", "options": ["∅", "k", "M"], "free": False}
+    assert "Scale [Ω]: (null) | k | M" in client.get(f"/templates?edit={tpl['id']}").text
+    client.post("/new", data={"kind": "thing", "tplid": str(tpl["id"]), "tplname": "Eunit", "tplvalues": "Value: 470\nScale: Ω"})
+    assert db.connect().execute("SELECT 1 FROM item WHERE name='Eunit 470 Ω'").fetchone()

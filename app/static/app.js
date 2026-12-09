@@ -608,17 +608,17 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       input.setAttribute("list", `tpl-${n}-${i}`);
       const list = document.createElement("datalist");
       list.id = `tpl-${n}-${i}`;
-      f.options.forEach((o) => { const opt = document.createElement("option"); opt.value = (f.unit && !o.endsWith(f.unit) ? `${o} ${f.unit}` : o); list.append(opt); });
+      f.options.map((o) => unitValue(o, (f.unit || "").trim())).filter(Boolean).forEach((o) => { const opt = document.createElement("option"); opt.value = o; list.append(opt); });
       input.addEventListener("input", serialize);
       const chips = document.createElement("div");
       chips.className = "chips";
       const unit = (f.unit || "").trim();
-      const withUnit = (v) => (unit && v && !v.endsWith(unit) ? `${v} ${unit}` : v);
+      const withUnit = (v) => unitValue(v, unit);
       // Always possible: a value of your own that is not among the suggestions (it is remembered as one).
       input.placeholder = (box.dataset.own || "") + (unit ? ` (${unit})` : "");
       if (f.free === false && f.options.length) input.hidden = true;        // only the suggestions can be chosen
       if (unit) input.addEventListener("change", () => { input.value = withUnit(input.value.trim()); serialize(); });
-      f.options.map(withUnit).forEach((o) => {
+      f.options.map(withUnit).filter(Boolean).forEach((o) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "tag";
@@ -734,7 +734,8 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
     if (fields) {
       const chips = el("div", "chips");
       const addChip = (text) => {
-        const value = text.trim().replace(/[|]/g, "");
+        let value = text.trim().replace(/[|]/g, "");
+        if (["(null)", "null", "(leer)", "(empty)"].includes(value.toLowerCase())) value = "∅";
         if (value === "…" || value === "...") { const box2 = row.querySelector(".vfree input"); if (box2) box2.checked = true; return; }
         if (!value || [...chips.children].some((c) => c.dataset.value === value)) return;
         const chip = el("button", "tag", { type: "button", textContent: `${value} ×`, title: box.dataset.lRemove });
@@ -829,3 +830,11 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
   box.closest("form").addEventListener("submit", () => { if (!code) commitRows(); });
   box.setValues = (text) => { rows.replaceChildren(); text.split("\n").forEach((line) => { const [h, ...r] = line.split(":"); if (h.trim()) addRow(h.trim(), [r.join(":").trim()]); }); serialize(); };
 });
+
+// A value with its unit: "10" + "Ω" → "10 Ω"; a prefix without digits joins directly ("k" → "kΩ");
+// the empty value "∅" is the unit alone.
+function unitValue(value, unit) {
+  if (value === "∅") return unit;
+  if (!unit || !value || value.endsWith(unit)) return value;
+  return /\d/.test(value) ? `${value} ${unit}` : `${value}${unit}`;
+}
