@@ -8,10 +8,17 @@
 </p>
 <div class="title">
   <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if item.quantity %} <span class="pill">{{ item.quantity }}</span>{% endif %}</h1>
+  <button type="button" class="icon-btn edit title-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
   <form method="post" action="/i/{{ item.id }}/favorite">
     <button class="star {{ 'on' if favorite }}" title="{{ _('Favorite') }}">{{ "★" if favorite else "☆" }}</button>
   </form>
 </div>
+<form method="post" action="/i/{{ item.id }}/rename" class="rename title-rename" hidden>
+  <input type="hidden" name="stay" value="1">
+  <input name="name" value="{{ item.name }}" aria-label="{{ _('Name') }}" required>
+  <button class="primary">{{ _("Save") }}</button>
+  <button type="button" class="cancel">{{ _("Cancel") }}</button>
+</form>
 {% if item.kind == "thing" %}
 <form method="post" action="/i/{{ item.id }}/adjust" class="stepper">
   <button name="direction" value="-" class="out" title="{{ _('Took out') }}">−</button>

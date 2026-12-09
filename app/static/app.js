@@ -493,3 +493,14 @@ document.querySelectorAll("button[data-busy-text]").forEach((b) =>
   b.closest("form").addEventListener("submit", (e) => { if (e.submitter === b) busyOverlay(b.dataset.busyText); }));
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// Pencil next to the title: rename the item itself.
+document.querySelectorAll(".title-edit").forEach((edit) => {
+  const form = document.querySelector("form.title-rename");
+  const title = edit.closest(".title");
+  if (!form) return;
+  const close = () => { form.hidden = true; title.hidden = false; };
+  edit.addEventListener("click", () => { title.hidden = true; form.hidden = false; form.querySelector("input[name=name]").focus(); form.querySelector("input[name=name]").select(); });
+  form.querySelector(".cancel").addEventListener("click", close);
+  form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+});

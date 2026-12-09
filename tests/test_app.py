@@ -475,3 +475,12 @@ def test_pages_know_the_instance_for_qr_in_photos(client):
     page = client.get("/").text
     assert f'data-instance="{db.instance_id(db.connect())}"' in page and "data-qr-redirect" in page
     assert "data-qr-code" in client.get("/new?nocode=1").text and "data-qr-code" in client.post("/assistant", data={}).text
+
+
+def test_rename_from_item_page(client):
+    from app import db
+    con = db.connect(); box = db.create(con, "container", "Kiste", None, "", ""); t = db.create(con, "thing", "Poti", box, "", "5"); con.commit()
+    assert "title-rename" in client.get(f"/i/{t}").text
+    r = client.post(f"/i/{t}/rename", data={"name": "Poti 10k", "stay": "1"}, follow_redirects=False)
+    assert r.headers["location"].split("?")[0] == f"/i/{t}"
+    assert db.item(db.connect(), t)["name"] == "Poti 10k"

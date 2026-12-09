@@ -574,11 +574,11 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
 
 
 @app.post("/i/{item_id}/rename")
-def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")):
+def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay: str = Form("")):
     it = _get_item(c, item_id)
     if name.strip():
         db.update(c.con, item_id, it["kind"], name, it["description"], it["quantity"])
-    return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] else f"/i/{item_id}")
+    return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] and not stay else f"/i/{item_id}")
 
 
 @app.post("/i/{item_id}/move")
