@@ -4,6 +4,15 @@
 <h1>{{ _("New place") if kind == "place" else _("New item") }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
+{% if not pending_photo %}
+<form method="post" action="/identify" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
+  <label class="button primary big">{{ "✨ " + _("AI assistant") if ai else "📷 " + _("Take photo") }}
+    <input type="file" name="photo" accept="image/*" capture="environment" hidden>
+  </label>
+  <p class="muted">{{ _("One photo, the AI recognises it and fills in the form. Add more photos and change anything afterwards.") if ai else _("The photo is attached to the new item.") }}</p>
+</form>
+{% endif %}
+
 {% if pending_photo %}
 <div class="thumbs">{% for p in pending_photo.split(",") if p %}<img src="/media/{{ p }}" alt="">{% endfor %}</div>
 {% if form.visible_text %}<p class="muted">{{ _("Text in the photo") }}: <span class="pre">{{ form.visible_text }}</span></p>{% endif %}
@@ -25,25 +34,14 @@
 
 <form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
+  <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" placeholder="{{ _('Optional: taken from the description') }}" {{ "autofocus" if not ai and not pending_photo }}></label>
   <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
-  <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" {{ "autofocus" if not ai }}></label>
   <label>{{ _("Stored in") }}
-    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path, allow_top=true) }}
+    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path, allow_top=true, remember=true) }}
   </label>
-  {% if ai and not pending_photo %}
-  <section class="box" id="ai-box" data-working="{{ _('Working…') }}" data-failed="{{ _('That did not work.') }}">
-    <label>{{ _("Describe it in your own words, add photos, or both") }}
-      <textarea id="ai-text" rows="3" placeholder="{{ _('Organizer with 8 compartments, linear pots 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M') }}"></textarea>
-    </label>
-    {{ photo_input(_) }}
-    <button type="button" id="ai-button">{{ _("Fill in the form with AI") }}</button>
-    <span id="ai-status" class="muted"></span>
-  </section>
-  {% else %}
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
-  {% endif %}
-  <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
+  <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <details {{ "open" if kind != "thing" or form.contents or form.compartments }}>
     <summary>{{ _("Compartments and contents") }}</summary>
     <div class="comp-editor" data-comp-editor data-placeholder="{{ _('What is inside (separate with ;)') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ form.compartments }}">
@@ -60,11 +58,15 @@
     <label>{{ _("Collection (only for the top level)") }}
       <select name="collection_id">
         <option value="">{{ _("Without collection") }}</option>
-        {% for col in collections %}<option value="{{ col.id }}">{{ col.name }}</option>{% endfor %}
+        {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if form.collection_id|string == col.id|string }}>{{ col.name }}</option>{% endfor %}
       </select>
     </label>
     {% endif %}
   </details>
-  <button class="primary">{{ _("Save") }}</button>
+  <div class="actions savebar">
+    <button class="primary">{{ _("Save") }}</button>
+    <button name="again" value="1">{{ _("Save and next") }}</button>
+    {% if ai %}<button formaction="/identify" formnovalidate data-busy-text="{{ _('Working…') }}">✨ {{ _("Evaluate with AI") }}</button>{% endif %}
+  </div>
 </form>
 {% endblock %}

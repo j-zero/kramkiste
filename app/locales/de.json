@@ -119,7 +119,6 @@
  "This seems to be new.": "Das scheint neu zu sein.",
  "That did not work.": "Das hat nicht geklappt.",
  "Organizer with 8 compartments, linear pots 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M": "Sortierkasten mit 8 Fächern, Potis linear 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M",
- "Fill in the form with AI": "Formular per KI ausfüllen",
  "Stored in": "Liegt in",
  "Code or name of the location (empty: top level)": "Code oder Name des Orts (leer: ganz oben)",
  "Contents and compartments": "Inhalt und Fächer",
@@ -175,7 +174,6 @@
  "The quantity of this item is not a number. Change it with Edit.": "Die Menge dieses Eintrags ist keine Zahl. Ändere sie über Bearbeiten.",
  "Photograph a thing, a box, a shelf or a handwritten label, as many photos as help (angles, close-ups, labels). The AI suggests a name and contents and checks whether it is already stored somewhere. Everything can be corrected before saving.": "Fotografiere ein Ding, eine Kiste, ein Regal oder ein handgeschriebenes Etikett, so viele Fotos wie helfen (Blickwinkel, Nahaufnahmen, Etiketten). Die KI schlägt Name und Inhalt vor und prüft, ob es schon irgendwo liegt. Vor dem Speichern lässt sich alles korrigieren.",
  "AI is not set up. The photos are attached to a new item and the details are filled in by hand.": "Die KI ist nicht eingerichtet. Die Fotos werden an einen neuen Eintrag gehängt, die Angaben trägst du selbst ein.",
- "Describe it in your own words, add photos, or both": "Beschreibe es mit eigenen Worten, füge Fotos hinzu oder beides",
  "Code, collection": "Code, Sammlung",
  "Add another photo": "Weiteres Foto aufnehmen",
  "Choose from gallery": "Aus der Galerie wählen",
@@ -219,5 +217,13 @@
  "Compartments to add": "Fächer, die hinzukommen",
  "Add row": "Zeile hinzufügen",
  "What is inside (separate with ;)": "Was ist drin? (mit ; trennen)",
- "Delete {name} and everything inside it?": "{name} und alles darin löschen?"
+ "Delete {name} and everything inside it?": "{name} und alles darin löschen?",
+ "AI assistant": "KI-Assistent",
+ "Evaluate with AI": "Mit KI auswerten",
+ "Save and next": "Speichern & nächstes",
+ "Saved: {name}": "Gespeichert: {name}",
+ "Optional: taken from the description": "Optional: wird sonst aus der Beschreibung übernommen",
+ "One photo, the AI recognises it and fills in the form. Add more photos and change anything afterwards.": "Ein Foto, die KI erkennt es und füllt das Formular aus. Danach kannst du weitere Fotos hinzufügen und alles ändern.",
+ "The photo is attached to the new item.": "Das Foto wird an den neuen Eintrag gehängt.",
+ "Put it here": "Hier ablegen"
 }

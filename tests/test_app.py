@@ -358,3 +358,39 @@ def test_rename_and_editor_markup(client):
     assert r.status_code == 303 and r.headers["location"] == f"/i/{box}"
     assert con.execute("SELECT name FROM item WHERE id=?", (fach,)).fetchone()[0] == "Potis 1k"
     assert "data-comp-editor" in client.get("/new").text
+
+
+def test_name_is_optional_and_save_and_next(client):
+    from app import db
+    con = db.connect()
+    name_of = lambda r: con.execute("SELECT name, description FROM item WHERE id=?", (int(r.headers["location"].rsplit("/", 1)[1]),)).fetchone()
+    r = client.post("/new", data={"kind": "container"})
+    assert name_of(r)["name"] == "Container"                                    # nameless box named by its kind
+    r = client.post("/new", data={"kind": "container", "description": "Blue box\nwith a lid"})
+    row = name_of(r)
+    assert row["name"] == "Blue box" and row["description"] == "with a lid"     # name from the description
+    long_line = "x" * 100
+    r = client.post("/new", data={"kind": "thing", "description": long_line})
+    row = name_of(r)
+    assert row["name"].endswith("…") and len(row["name"]) <= 60 and row["description"] == long_line
+    r = client.post("/new", data={"kind": "thing"})                              # a thing needs something
+    assert r.headers["location"].startswith("/new?msg=")
+    shelf = db.create(con, "place", "Next shelf", None, "", "")
+    con.commit()
+    r = client.post("/new", data={"kind": "thing", "name": "Washer", "parent_id": str(shelf), "again": "1"})
+    assert r.headers["location"].startswith(f"/new?kind=thing&parent={shelf}&msg=")
+
+
+def test_identify_keeps_what_the_user_entered(client, monkeypatch):
+    from app import ai
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
+        kind="container", compartments=4, contents="Compartment 2: screws", name="AI box", description="AI says blue",
+        quantity="", visible_text="", search_terms=["box"]))
+    monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="new", item_id=0, reason="x"))
+    jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
+    page = client.post("/identify", files=[jpg]).text                           # fresh: AI fills everything
+    assert "AI box" in page and 'data-total="4"' in page and '<option value="container" selected>' in page
+    page = client.post("/identify", data={"name": "My own name", "kind": "place"}, files=[jpg]).text
+    assert "My own name" in page and "AI box" not in page and '<option value="place" selected>' in page
+    assert "AI says blue" in page                                               # empty fields still get suggestions

@@ -449,13 +449,23 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
+    kind = kind if kind in db.KINDS else "thing"
     if not name.strip():
-        # A bare description is enough: its first line becomes the name.
-        name, _, description = description.strip().partition("\n")
+        # The name is optional: the first line of the description becomes the name (a long first
+        # line is shortened and the description stays complete).
+        first, _sep, rest = description.strip().partition("\n")
+        first = first.strip()
+        if len(first) > 60:
+            name = first[:57].rstrip() + "…"
+        else:
+            name, description = first, rest
+    if not name.strip() and (kind != "thing" or code.strip()):
+        # Boxes, places and compartments can be nameless: the label code (or the kind) names them.
+        name = (db.norm_code(code) if code.strip() else c.t(KIND_LABEL[kind]))
     if not name.strip():
         return c.redirect("/new", "A name or description is required.")
     code = db.norm_code(code) if code.strip() else ""
@@ -474,6 +484,10 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
         _attach_pending(c.con, new_id, pending_photo)
+    if again:
+        # Save and go on: same place, same kind, ready for the next one.
+        target = f"/new?kind={kind}" + (f"&parent={parent}" if parent else "")
+        return c.redirect(target, c.t("Saved: {name}", name=name))
     return c.redirect(f"/i/{new_id}")
 
 
@@ -863,41 +877,82 @@ def identify_page(c: Ctx = Depends(ctx)):
 
 
 @app.post("/identify")
-def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), text: str = Form("")):
-    """Photos -> prefilled "new item" form plus matching items already in the inventory."""
+def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), text: str = Form(""),
+             pending_photo: str = Form(""), kind: str = Form(""), name: str = Form(""),
+             description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
+             compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
+             collection_id: str = Form(""), code: str = Form("")):
+    """Photos and/or what the user has typed -> prefilled "new item" form plus matching items already
+    in the inventory. The AI only fills what is still empty; the user's own entries stay."""
     stored = _store_photos(photo)
-    if not stored:
-        return c.redirect("/identify", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    name = ",".join(n for n, _d, _t in stored)
-    form, candidates, verdict, error, new_kind = {}, [], None, "", "thing"
+    names = [n.strip() for n in pending_photo.split(",")
+             if PHOTO_NAME.match(n.strip()) and (db.PHOTO_DIR / n.strip()).is_file()]
+    images: list[tuple[bytes, str]] = []
+    for n in names:
+        data = (db.PHOTO_DIR / n).read_bytes()
+        sniffed = _sniff(data)
+        if sniffed:
+            images.append((data, sniffed[1]))
+    names += [n for n, _d, _t in stored]
+    images += [(d, t) for _n, d, t in stored]
+    note = (text or description).strip()
+    if not images and not note:
+        return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    form = {"name": name, "description": description, "quantity": quantity, "contents": contents,
+            "compartments": compartments, "visible_text": "", "collection_id": collection_id}
+    new_kind = kind if kind in db.KINDS else "thing"
+    candidates, verdict, error = [], None, ""
+
+    def fill(key, value):
+        if value and not str(form.get(key, "")).strip():
+            form[key] = value
+
     if ai.enabled():
         try:
             language = i18n.ai_language(c.locale)
-            found = ai.recognize([(d, t) for _n, d, t in stored], language, text)
-            form = {"name": found.name, "description": found.description, "quantity": found.quantity,
-                    "visible_text": found.visible_text, "contents": found.contents,
-                    "compartments": found.compartments or ""}
-            new_kind = found.kind
-            # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
-            exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
-            candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
-                                  if h["id"] not in {e["id"] for e in exact}]
-            if candidates:
-                m = ai.match(found, candidates, language)
-                verdict = {"verdict": m.verdict, "item_id": m.item_id, "reason": m.reason}
-                candidates.sort(key=lambda h: h["id"] != m.item_id)
+            if images:
+                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note)
+                if not kind or kind == "thing":
+                    new_kind = found.kind
+                fill("name", found.name)
+                extra = found.visible_text if found.visible_text.lower() not in found.description.lower() else ""
+                fill("description", (found.description + ("\n" + extra if extra else "")).strip())
+                if new_kind == "thing":
+                    fill("quantity", found.quantity)
+                if not contents.strip() and not compartments.strip():
+                    form["contents"], form["compartments"] = found.contents, found.compartments or ""
+                form["visible_text"] = found.visible_text
+                # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
+                exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
+                candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
+                                      if h["id"] not in {e["id"] for e in exact}]
+                if candidates:
+                    m = ai.match(found, candidates, language)
+                    verdict = {"verdict": m.verdict, "item_id": m.item_id, "reason": m.reason}
+                    candidates.sort(key=lambda h: h["id"] != m.item_id)
+            else:
+                result = ai.structure(note[:6000], language)
+                if not kind or kind == "thing":
+                    new_kind = result.kind
+                fill("name", result.name)
+                if new_kind == "thing":
+                    fill("quantity", result.quantity)
+                if not contents.strip() and not compartments.strip():
+                    form["contents"], form["compartments"] = result.contents, result.compartments or ""
+                fill("description", result.description)
         except ai.AIError as e:
             error = c.t(str(e))
+    parent = _resolve_target(c, parent_id, parent_text)
+    suggested = db.item(c.con, parent) if parent else None
     best = next((h for h in candidates if verdict and h["id"] == verdict["item_id"]), None)
-    # "same": put it next to the match; "similar": put it into the matching storage item.
-    suggested = None
-    if best:
+    # Only when the user has not chosen a place: "same" goes next to the match, "similar" into it.
+    if best and not suggested:
         target = best["id"] if best["kind"] != "thing" else best["parent_id"]
         suggested = db.item(c.con, target) if target else None
     return c.render(
         "new.html", parent=suggested,
         parent_path=db.path_text(c.con, suggested["id"], True) if suggested else "",
-        code="", kind=new_kind, form=form, pending_photo=name, candidates=candidates,
-        verdict=verdict, error=error,
+        code=db.norm_code(code) if code.strip() else "", kind=new_kind, form=form,
+        pending_photo=",".join(names), candidates=candidates, verdict=verdict, error=error,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
     )

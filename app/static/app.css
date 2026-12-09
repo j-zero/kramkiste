@@ -163,3 +163,20 @@ dialog.chooser .result.top { border-color: var(--accent); }
 form.rename { display: flex; gap: .4rem; padding: .5rem .8rem; }
 form.rename[hidden] { display: none; }
 form.rename input { flex: 1; min-width: 0; }
+
+form.assist { margin: .5rem 0 1rem; }
+.button.big { display: flex; justify-content: center; align-items: center; min-height: 4rem; font-size: 1.3rem; cursor: pointer; }
+form.assist .muted { margin: .4rem 0 0; font-size: .9rem; }
+form.tile-form { display: contents; }
+label.tile { cursor: pointer; }
+.savebar { position: sticky; bottom: 0; background: var(--bg); padding: .6rem 0; border-top: 1px solid var(--line); margin-top: .5rem; }
+.busy-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  background: rgba(40, 40, 40, .88); color: var(--text); font-size: 1.4rem; }
+dialog.chooser .crumbs-bar { padding: 0 1rem .4rem; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem; color: var(--muted); }
+dialog.chooser .crumb { background: transparent; border: 0; padding: .2rem .3rem; color: var(--accent); }
+dialog.chooser .crumb.current { color: var(--text); font-weight: bold; }
+dialog.chooser .result-row { display: flex; gap: .4rem; }
+dialog.chooser .result-row .result { flex: 1; position: relative; }
+dialog.chooser .result .arrow { position: absolute; right: .9rem; top: 50%; transform: translateY(-50%); font-size: 1.4rem; color: var(--muted); }
+dialog.chooser .pick { width: 3.2rem; font-size: 1.3rem; border-color: var(--accent); color: var(--accent); }
+dialog.chooser .result.here { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: bold; text-align: left; }

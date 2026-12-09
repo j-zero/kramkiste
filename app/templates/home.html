@@ -7,7 +7,11 @@
 </form>
 <nav class="tiles" aria-label="{{ _('Start') }}">
   <a class="tile main" href="/scan"><span class="ti">📷</span>{{ _("Scan") }}</a>
-  <a class="tile main" href="/identify"><span class="ti">✨</span>{{ _("Photo") }}</a>
+  <form method="post" action="/identify" enctype="multipart/form-data" class="tile-form" data-auto-submit data-busy="{{ _('Working…') }}">
+    <label class="tile main"><span class="ti">{{ "✨" if ai else "📸" }}</span>{{ _("AI assistant") if ai else _("Photo") }}
+      <input type="file" name="photo" accept="image/*" capture="environment" hidden>
+    </label>
+  </form>
   <a class="tile main" href="/new"><span class="ti">➕</span>{{ _("New item") }}</a>
   <a class="tile" href="/new?kind=place"><span class="ti">📍</span>{{ _("New place") }}</a>
   <a class="tile" href="/places"><span class="ti">🏠</span>{{ _("Places") }}</a>

@@ -241,21 +241,39 @@ document.querySelectorAll(".picker").forEach((picker) => {
   open.type = "button";
   open.className = "picker-open";
   open.textContent = picker.dataset.choose;
+  const remember = (id, path) => { if (picker.dataset.remember !== undefined && id) localStorage.setItem("kk-last-place", JSON.stringify({ id, path })); };
   open.addEventListener("click", () => chooseStorage(picker, (item) => {
     idInput.value = item ? item.id : "";
     textInput.value = item ? item.path : "";
+    remember(idInput.value, textInput.value);
   }));
   picker.append(open);
+  if (picker.dataset.remember !== undefined) {
+    // Fresh form without a place: start with the place used last (inventorying goes faster).
+    if (!idInput.value && !textInput.value) {
+      try {
+        const last = JSON.parse(localStorage.getItem("kk-last-place") || "null");
+        if (last) storageList().then((items) => {
+          if (!idInput.value && items.some((i) => String(i.id) === String(last.id))) {
+            idInput.value = last.id;
+            textInput.value = last.path;
+          }
+        });
+      } catch { /* ignore a broken entry */ }
+    }
+    picker.closest("form").addEventListener("submit", () => remember(idInput.value, textInput.value));
+  }
 });
 
-// Overlay to pick a place: flat list of paths (not a tree), filtered while typing.
+// Overlay to pick a place, level by level: building, room, shelf ... A level with only one choice is
+// skipped. Typing a filter searches all places at once. Every row has a tick to take it right away.
 let chooser = null;
 async function chooseStorage(picker, done) {
   if (!chooser) {
     const dialog = document.createElement("dialog");
     dialog.className = "chooser";
     dialog.innerHTML = '<header><strong class="title"></strong><button type="button" class="close" aria-label="×">×</button></header>' +
-      '<input type="search" class="filter" autocomplete="off"><div class="results"></div>';
+      '<div class="crumbs-bar"></div><input type="search" class="filter" autocomplete="off"><div class="results"></div>';
     document.body.append(dialog);
     dialog.querySelector(".close").addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
@@ -264,38 +282,89 @@ async function chooseStorage(picker, done) {
   const dialog = chooser;
   const filter = dialog.querySelector(".filter");
   const results = dialog.querySelector(".results");
+  const bar = dialog.querySelector(".crumbs-bar");
   dialog.querySelector(".title").textContent = picker.dataset.title;
   filter.placeholder = picker.dataset.filter;
   filter.value = "";
-  const items = (await storageList()).slice().sort((x, y) => x.path.localeCompare(y.path));
+
+  // tree from the flat, depth-ordered list
+  const flat = await storageList();
+  const root = { id: "", name: picker.dataset.root, children: [], path: "" };
+  const stack = [root];
+  for (const it of flat) {
+    const node = { ...it, children: [] };
+    stack[it.depth].children.push(node);
+    stack[it.depth + 1] = node;
+    stack.length = it.depth + 2;
+  }
+  const trail = [root];            // root ... current node
+  const settle = () => {           // skip levels that offer no choice
+    let node = trail[trail.length - 1];
+    while (node.children.length === 1 && node.children[0].children.length) {
+      node = node.children[0];
+      trail.push(node);
+    }
+  };
   const pick = (item) => { dialog.close(); done(item); };
+  const button = (cls, text, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.textContent = text;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const rowFor = (it, label) => {
+    const main = document.createElement("button");
+    main.type = "button";
+    main.className = "result";
+    const name = document.createElement("strong");
+    name.textContent = it.icon + " " + it.name;
+    main.append(name);
+    if (label) {
+      const small = document.createElement("small");
+      small.textContent = label;
+      main.append(small);
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "result-row";
+    wrap.append(main);
+    if (it.children && it.children.length) {
+      const arrow = document.createElement("span");
+      arrow.className = "arrow";
+      arrow.textContent = "›";
+      main.append(arrow);
+      main.addEventListener("click", () => { trail.push(it); settle(); filter.value = ""; render(); });
+      wrap.append(button("pick", "✓", () => pick(it)));
+    } else {
+      main.addEventListener("click", () => pick(it));
+    }
+    return wrap;
+  };
   const render = () => {
     const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = items.filter((it) => words.every((w) => it.path.toLowerCase().includes(w))).slice(0, 200);
     const rows = [];
-    if (picker.dataset.top && !words.length) {
-      const top = document.createElement("button");
-      top.type = "button";
-      top.className = "result top";
-      top.textContent = picker.dataset.top;
-      top.addEventListener("click", () => pick(null));
-      rows.push(top);
-    }
-    for (const it of shown) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "result";
-      const cut = it.path.lastIndexOf(" › ");
-      const name = document.createElement("strong");
-      name.textContent = it.icon + " " + it.name;
-      button.append(name);
-      if (cut >= 0) {
-        const small = document.createElement("small");
-        small.textContent = it.path.slice(0, cut);
-        button.append(small);
+    bar.replaceChildren();
+    if (words.length) {
+      for (const it of flat.filter((x) => words.every((w) => x.path.toLowerCase().includes(w))).slice(0, 100)) {
+        const cut = it.path.lastIndexOf(" › ");
+        rows.push(rowFor({ ...it, children: [] }, cut >= 0 ? it.path.slice(0, cut) : ""));
       }
-      button.addEventListener("click", () => pick(it));
-      rows.push(button);
+    } else {
+      trail.forEach((node, i) => {
+        if (i) bar.append(document.createTextNode(" › "));
+        const last = i === trail.length - 1;
+        const crumb = button("crumb" + (last ? " current" : ""), node.name, () => { trail.length = i + 1; render(); });
+        crumb.disabled = last;
+        bar.append(crumb);
+      });
+      const here = trail[trail.length - 1];
+      if (here !== root) {
+        rows.push(button("result here", "✓ " + picker.dataset.here + ": " + here.path, () => pick(here)));
+      } else if (picker.dataset.top) {
+        rows.push(button("result top", picker.dataset.top, () => pick(null)));
+      }
+      for (const child of here.children) rows.push(rowFor(child, child.children.length ? String(child.children.length) : ""));
     }
     if (!rows.length) {
       const none = document.createElement("p");
@@ -305,48 +374,35 @@ async function chooseStorage(picker, done) {
     }
     results.replaceChildren(...rows);
   };
+  settle();
   filter.oninput = render;
   render();
   dialog.showModal();
-  filter.focus();
+  results.scrollTop = 0;
 }
 
-// "Describe it in your own words": the AI fills the form, the user corrects and saves.
-const aiBox = document.getElementById("ai-box");
-if (aiBox) {
-  const button = document.getElementById("ai-button");
-  const status = document.getElementById("ai-status");
-  const form = document.getElementById("new-form");
-  button.addEventListener("click", async () => {
-    const body = new FormData();
-    body.set("text", document.getElementById("ai-text").value);
-    const widget = form.querySelector("[data-multi]");
-    const sent = widget ? widget.photos() : [];
-    sent.forEach((f) => body.append("photo", f));
-    button.disabled = true;
-    status.textContent = aiBox.dataset.working;
+// A photo from the "AI assistant" button goes straight to the server, no extra click.
+const busyOverlay = (text) => {
+  const o = document.createElement("div");
+  o.className = "busy-overlay";
+  o.textContent = text;
+  document.body.append(o);
+};
+document.querySelectorAll("form[data-auto-submit]").forEach((form) => {
+  const input = form.querySelector("input[type=file]");
+  input.addEventListener("change", async () => {
+    if (!input.files.length) return;
+    busyOverlay(form.dataset.busy || "…");
     try {
-      const response = await fetch("/api/structure", { method: "POST", body });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      for (const key of ["name", "kind", "quantity", "description", "contents"]) {
-        form.elements[key].value = data[key] ?? "";
-      }
-      const editor = form.querySelector("[data-comp-editor]");
-      if (editor) editor.load(data.contents, data.compartments);
-      if (data.contents || data.compartments) form.elements.contents.closest("details").open = true;
-      if (data.photos && data.photos.length) {
-        // Stored on the server already: attach them on save instead of uploading again.
-        const pending = form.elements.pending_photo;
-        pending.value = [pending.value, ...data.photos].filter(Boolean).join(",");
-        widget.freeze();
-      }
-      status.textContent = "";
-    } catch (err) {
-      status.textContent = err.message || aiBox.dataset.failed;
-    }
-    button.disabled = false;
+      const transfer = new DataTransfer();
+      transfer.items.add(await shrink(input.files[0]));
+      input.files = transfer.files;
+    } catch { /* send the original */ }
+    form.submit();
   });
-}
+});
+// "Evaluate with AI" inside the form shows the same overlay.
+document.querySelectorAll("button[data-busy-text]").forEach((b) =>
+  b.closest("form").addEventListener("submit", (e) => { if (e.submitter === b) busyOverlay(b.dataset.busyText); }));
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
