@@ -217,3 +217,4 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .assist-choices { display: flex; flex-direction: column; gap: .8rem; }
 .assist-choices form { margin: 0; }
 .assist-choices .assist-btn { width: 100%; justify-content: center; }
+.searchbar select { max-width: 9rem; }

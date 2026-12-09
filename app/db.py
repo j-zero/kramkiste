@@ -574,7 +574,7 @@ def _like(word: str) -> str:
 
 
 def search(con, text: str, user_id: int | None = None, everything: bool = False,
-           storage_only: bool = False, limit: int = 60) -> list[dict]:
+           storage_only: bool = False, limit: int = 60, kinds: tuple | None = None) -> list[dict]:
     """Every word must occur in the item itself (name, description, quantity) or in one of the
     places above it, so "room 3 shelf 4" finds the shelf and everything stored on it. Codes match too."""
     words = _words(text)
@@ -599,6 +599,9 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
     args: list = []
     if storage_only:
         sql += " AND i.kind != 'thing'"
+    if kinds:
+        sql += " AND i.kind IN (" + ",".join("?" for _ in kinds) + ")"
+        args += list(kinds)
     if user_id and not everything:
         v, a2 = visible(user_id)
         sql += " " + v

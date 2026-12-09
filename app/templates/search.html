@@ -1,11 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row with context %}
+{% from "_macros.html" import searchbar with context %}
 {% block content %}
-<form action="/search" class="searchbar">
-  <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}" autofocus>
-  {% if everything %}<input type="hidden" name="everything" value="1">{% endif %}
-  <button class="primary">{{ _("Search") }}</button>
-</form>
+{{ searchbar(_, q, kind) }}
 {% if hits %}
 <div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>
 {% elif q %}

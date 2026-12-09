@@ -381,17 +381,18 @@ def add_places(c: Ctx = Depends(ctx), names: str = Form(""), parent_id: str = Fo
 
 
 @app.get("/search")
-def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0):
+def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = ""):
     code = db.norm_code(q)
     if db.code_valid(code) and " " not in q.strip():
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if row and row["item_id"]:
             return c.redirect(f"/i/{row['item_id']}")
-    hits = db.search(c.con, q, c.user["id"], bool(everything))
+    kinds = {"place": ("place",), "container": ("container", "compartment"), "thing": ("thing",)}.get(kind)
+    hits = db.search(c.con, q, c.user["id"], bool(everything), kinds=kinds)
     hidden_hits = 0
     if not everything:
-        hidden_hits = len(db.search(c.con, q, None, True)) - len(hits)
-    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits)
+        hidden_hits = len(db.search(c.con, q, None, True, kinds=kinds)) - len(hits)
+    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind)
 
 
 @app.get("/api/storage")

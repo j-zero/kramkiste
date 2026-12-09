@@ -330,5 +330,8 @@
  "Name pattern": "Namensmuster",
  "e.g. Potentiometer {Resistance} {Curve} {Diameter}": "z. B. Potentiometer {Widerstand} {Kurve} {Durchmesser}",
  "Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.": "Dinge aus dieser Vorlage heißen nach dem Muster, {Wert} wird durch die gewählte Auswahl ersetzt. Eine Änderung der Vorlage benennt alle um.",
- "Saved, {n} items renamed.": "Gespeichert, {n} Einträge umbenannt."
+ "Saved, {n} items renamed.": "Gespeichert, {n} Einträge umbenannt.",
+ "Everything": "Alles",
+ "Containers": "Behälter",
+ "Search in": "Suchen in"
 }

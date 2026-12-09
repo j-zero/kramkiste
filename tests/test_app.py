@@ -631,3 +631,14 @@ def test_template_pattern_names_things_and_follows_changes(client):
     client.post(f"/i/{t['id']}/rename", data={"name": "My poti"})
     client.post(f"/i/{t['id']}/props", data={"name": "", "value": "", "tplid": str(tid), "tplvalues": "Diameter: 9 mm"})
     assert db.item(db.connect(), t["id"])["name"] == "My poti"
+
+
+def test_search_filter_by_kind(client):
+    from app import db
+    con = db.connect(); db.create(con, "place", "Zzmagnet shelf", None, "", ""); db.create(con, "container", "Zzmagnet box", None, "", ""); db.create(con, "thing", "Zzmagnet round", None, "", ""); con.commit()
+    both = client.get("/search?q=zzmagnet").text
+    assert "Zzmagnet shelf" in both and "Zzmagnet box" in both and "Zzmagnet round" in both
+    things = client.get("/search?q=zzmagnet&kind=thing").text
+    assert "Zzmagnet round" in things and "Zzmagnet box" not in things and "Zzmagnet shelf" not in things
+    assert "Zzmagnet shelf" in client.get("/search?q=zzmagnet&kind=place").text and "Zzmagnet box" in client.get("/search?q=zzmagnet&kind=container").text
+    assert 'name="kind"' in client.get("/inventory").text

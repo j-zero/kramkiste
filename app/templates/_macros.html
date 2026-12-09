@@ -76,3 +76,17 @@
   </label>
 </div>
 {% endif %}{% endmacro %}
+
+{# Search field with a filter for places, containers or things. #}
+{% macro searchbar(_, q="", kind="") %}
+<form action="/search" class="searchbar">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}">
+  <select name="kind" aria-label="{{ _('Search in') }}">
+    <option value="">{{ _("Everything") }}</option>
+    <option value="place" {{ "selected" if kind == "place" }}>{{ _("Places") }}</option>
+    <option value="container" {{ "selected" if kind == "container" }}>{{ _("Containers") }}</option>
+    <option value="thing" {{ "selected" if kind == "thing" }}>{{ _("Things") }}</option>
+  </select>
+  <button class="primary">{{ _("Search") }}</button>
+</form>
+{% endmacro %}
