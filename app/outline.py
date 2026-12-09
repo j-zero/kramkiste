@@ -99,3 +99,32 @@ def numbered_compartments(nodes: list[dict], total: int, word: str) -> list[dict
             others.append(n)
     empty = lambda i: {"kind": "compartment", "name": f"{word} {i}", "quantity": "", "children": []}
     return [by_number.get(i) or empty(i) for i in range(1, total + 1)] + others
+
+
+def parse_rows(text: str) -> list[dict]:
+    """Text of the row editor, "Name: 5x a; b" per line: every row is a compartment, what is listed in
+    it are things. Indented lines continue the row above."""
+    rows: list[dict] = []
+    for raw in (text or "").replace("\t", "  ").splitlines():
+        if not raw.strip():
+            continue
+        line = raw.strip().lstrip("-*• ").strip()
+        if raw[0] != " " or not rows:
+            head, _sep, rest = line.partition(":")
+            rows.append({"kind": "compartment", "name": head.strip(), "quantity": "", "children": parse_things(rest)})
+        else:
+            rows[-1]["children"] += parse_things(line)
+    return rows
+
+
+def parse_things(text: str) -> list[dict]:
+    """One object per line or separated by ";": "5x M3 screw". Everything becomes a thing."""
+    out = []
+    for part in re.split(r"[\n;]+", text or ""):
+        part = part.strip().lstrip("-*• ").strip()
+        if not part:
+            continue
+        m = QUANTITY.match(part)
+        out.append({"kind": "thing", "name": (m.group(2) if m else part).strip(),
+                    "quantity": m.group(1) if m else "", "children": []})
+    return out

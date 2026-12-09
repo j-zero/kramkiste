@@ -148,6 +148,64 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
   };
 });
 
+// Objects: one line per thing (quantity, name with suggestions of existing things, remove). Every object
+// is a thing of its own; the lines are written to a hidden field as "5x name; name".
+let thingNamesLoaded = false;
+function loadThingNames() {
+  if (thingNamesLoaded) return;
+  thingNamesLoaded = true;
+  fetch("/api/thing-names").then((r) => r.json()).then((names) => {
+    const list = document.getElementById("thing-names");
+    names.forEach((n) => { const o = document.createElement("option"); o.value = n; list.append(o); });
+  }).catch(() => {});
+}
+function objectList(wrap, hidden, text, separator, addLabel) {
+  const list = document.createElement("div");
+  list.className = "objs";
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "obj-add";
+  add.textContent = "+ " + addLabel;
+  wrap.append(list, add);
+  const serialize = () => {
+    hidden.value = [...list.children].map((r) => {
+      const q = r.querySelector(".oq").value.trim();
+      const n = r.querySelector(".on").value.trim().replace(/[;:\n]/g, " ");
+      return n ? (q && Number(q.replace(",", ".")) > 0 ? `${q}x ${n}` : n) : "";
+    }).filter(Boolean).join(separator);
+    hidden.dispatchEvent(new Event("change"));
+  };
+  const addObj = (q = "", n = "") => {
+    loadThingNames();
+    const row = document.createElement("div");
+    row.className = "obj";
+    row.innerHTML = '<input class="oq" inputmode="decimal" placeholder="#" aria-label="#"><input class="on" list="thing-names" autocomplete="off" aria-label="Name"><button type="button" class="remove" aria-label="×">×</button>';
+    row.querySelector(".oq").value = q;
+    row.querySelector(".on").value = n;
+    row.addEventListener("input", serialize);
+    row.querySelector(".remove").addEventListener("click", () => { row.remove(); serialize(); });
+    list.append(row);
+    return row;
+  };
+  const load = (value) => {
+    list.replaceChildren();
+    for (const part of (value || "").split(/[;\n]+/)) {
+      const t = part.trim();
+      if (!t) continue;
+      const m = t.match(/^(\d+(?:[.,]\d+)?)\s*(?:x|×|pcs\.?|stk\.?|stück)\s+(.+)$/i);
+      addObj(m ? m[1] : "", m ? m[2] : t);
+    }
+    serialize();
+  };
+  add.addEventListener("click", () => { addObj().querySelector(".on").focus(); });
+  load(text);
+  return { load, serialize, list };
+}
+document.querySelectorAll("[data-objlist]").forEach((wrap) => {
+  const area = wrap.querySelector("textarea");
+  objectList(wrap, area, area.value, "\n", wrap.dataset.addLabel || "+");
+});
+
 // Compartment editor: a total, then one editable row per compartment. The rows are turned into the
 // outline text ("Compartment 3: pot 10k; pot 20k") when the form is sent.
 document.querySelectorAll("[data-comp-editor]").forEach((box) => {
@@ -162,22 +220,14 @@ document.querySelectorAll("[data-comp-editor]").forEach((box) => {
   const addRow = (name = "", content = "") => {
     const row = document.createElement("div");
     row.className = "comp-row";
-    row.innerHTML = '<input class="cname" aria-label="Name"><input class="ccontent" autocomplete="off"><input class="cqty" type="number" min="0" inputmode="numeric" aria-label="#" placeholder="#"><button type="button" class="remove" aria-label="×">×</button>';
+    row.innerHTML = '<div class="comp-head"><input class="cname" aria-label="Name"><button type="button" class="remove" aria-label="×">×</button></div><div class="cobjs"></div><input type="hidden" class="ccontent">';
     row.querySelector(".cname").value = name;
-    const c = row.querySelector(".ccontent");
-    // "5x pot 10k" -> quantity 5 and text "pot 10k" (only for a single item, not for "a; b")
-    const m = !content.includes(";") && content.match(/^(\d+)\s*(?:x|×)\s+(.+)$/i);
-    c.value = m ? m[2] : content;
-    row.querySelector(".cqty").value = m ? m[1] : "";
-    c.placeholder = box.dataset.placeholder || "";
+    const hidden = row.querySelector(".ccontent");
+    row._objs = objectList(row.querySelector(".cobjs"), hidden, content, "; ", box.dataset.placeholder || "+");
     row.querySelector(".remove").addEventListener("click", () => { row.remove(); sync(); });
     rowsEl.append(row);
   };
-  const rowsOf = () => [...rowsEl.children].map((r) => {
-    const text = r.querySelector(".ccontent").value.trim();
-    const qty = r.querySelector(".cqty").value.trim();
-    return [r.querySelector(".cname").value.trim().replace(/:/g, " "), qty && Number(qty) > 0 && text && !text.includes(";") ? `${qty}x ${text}` : text];
-  });
+  const rowsOf = () => [...rowsEl.children].map((r) => [r.querySelector(".cname").value.trim().replace(/:/g, " "), r.querySelector(".ccontent").value.trim()]);
   box.load = (text, count) => {
     const rows = [];
     for (const raw of (text || "").replace(/\t/g, "  ").split("\n")) {
@@ -222,7 +272,7 @@ document.querySelectorAll("[data-comp-editor]").forEach((box) => {
   box.querySelector(".comp-add").addEventListener("click", () => {
     addRow(numbered(start + rowsEl.children.length + 1));
     sync();
-    rowsEl.lastElementChild.querySelector(".ccontent").focus();
+    rowsEl.lastElementChild.querySelector(".cname").focus();
   });
   box.closest("form").addEventListener("submit", () => {
     area.value = rowsOf().filter(([n, c]) => n || c).map(([n, c], i) => (c ? `${n || numbered(start + i + 1)}: ${c}` : n)).join("\n");

@@ -218,3 +218,12 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .assist-choices form { margin: 0; }
 .assist-choices .assist-btn { width: 100%; justify-content: center; }
 .searchbar select { max-width: 9rem; }
+
+.objs { display: flex; flex-direction: column; gap: .35rem; margin: .3rem 0; }
+.obj { display: grid; grid-template-columns: 4rem 1fr 2.4rem; gap: .35rem; }
+.obj input { min-width: 0; }
+.obj-add { align-self: flex-start; }
+.comp-row { display: flex; flex-direction: column; gap: .35rem; padding: .5rem; border: 1px solid var(--line); border-radius: 8px; }
+.comp-head { display: grid; grid-template-columns: 1fr 2.4rem; gap: .4rem; }
+.cobjs { padding-left: .6rem; border-left: 2px solid var(--line); }
+.objlist { margin: .6rem 0; }

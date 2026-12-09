@@ -41,16 +41,21 @@
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   <label>{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" placeholder="{{ _('comma separated, e.g. electronics, 3d printing') }}" autocomplete="off"></label>
   {{ tplbox(_) }}
-  <label>{{ _("Values") }}<textarea name="values" rows="2" placeholder="{{ _('one per line, e.g. Resistance: 10 kOhm') }}">{{ form.values }}</textarea></label>
+  <label>{{ _("Values") }}<textarea name="values" rows="2" placeholder="{{ _('one per line, e.g. Resistance: 10 kOhm') }}">{{ form.get('values', '') }}</textarea></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <details {{ "open" if kind != "thing" or form.contents or form.compartments }}>
     <summary>{{ _("Compartments and contents") }}</summary>
-    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('What is inside (separate with ;)') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ form.compartments }}">
+    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('Add object') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ form.compartments }}">
       <label>{{ _("Compartments in total") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric"></label>
       <div class="comp-rows"></div>
       <button type="button" class="comp-add">{{ _("Add row") }}</button>
       <textarea name="contents" hidden>{{ form.contents }}</textarea>
+      <input type="hidden" name="rows_mode" value="1">
+    </div>
+    <div class="objlist" data-objlist data-add-label="{{ _('Add object') }}">
+      <strong>{{ _("Directly in it, without compartment") }}</strong>
+      <textarea name="objects" hidden></textarea>
     </div>
   </details>
   <details {{ "open" if code }}>

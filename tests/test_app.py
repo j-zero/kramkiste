@@ -642,3 +642,26 @@ def test_search_filter_by_kind(client):
     assert "Zzmagnet round" in things and "Zzmagnet box" not in things and "Zzmagnet shelf" not in things
     assert "Zzmagnet shelf" in client.get("/search?q=zzmagnet&kind=place").text and "Zzmagnet box" in client.get("/search?q=zzmagnet&kind=container").text
     assert 'name="kind"' in client.get("/inventory").text
+
+
+def test_contents_are_objects_and_existing_things_are_linked(client):
+    from app import db
+    con = db.connect(); other = db.create(con, "container", "Zzbag", None, "", ""); poti = db.create(con, "thing", "Zzpoti B10K", other, "", "40"); con.commit()
+    client.post("/new", data={"kind": "container", "name": "Zzsortbox", "rows_mode": "1", "compartments": "2",
+                              "contents": "Left: 5x Zzpoti B10K; Box of screws\nFach 2: 3x Zzmagnet",
+                              "objects": "2x Zzloose"})
+    con = db.connect()
+    box = con.execute("SELECT id FROM item WHERE name='Zzsortbox'").fetchone()[0]
+    left = con.execute("SELECT id FROM item WHERE parent_id=? AND name='Left'", (box,)).fetchone()[0]
+    names = {r["name"]: r for r in con.execute("SELECT * FROM item WHERE parent_id=?", (left,))}
+    assert names["Box of screws"]["kind"] == "thing"                       # everything in a row is a thing, whatever its first word
+    assert con.execute("SELECT kind FROM item WHERE id=?", (left,)).fetchone()[0] == "compartment"
+    assert con.execute("SELECT COUNT(*) FROM item WHERE name='Zzpoti B10K'").fetchone()[0] == 1       # not made twice
+    assert con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (poti, left)).fetchone()[0] == "5"
+    assert con.execute("SELECT kind, quantity FROM item WHERE parent_id=? AND name='Zzloose'", (box,)).fetchone()[:] == ("thing", "2")
+    assert "Zzpoti B10K" in client.get("/api/thing-names").text
+
+
+def test_new_form_values_field_is_empty_not_a_method(client):
+    page = client.get("/new?nocode=1").text
+    assert "built-in method" not in page and 'name="values"' in page

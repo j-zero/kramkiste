@@ -395,6 +395,12 @@ def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: s
     return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind)
 
 
+@app.get("/api/thing-names")
+def api_thing_names(c: Ctx = Depends(ctx)):
+    """Names of all things, to suggest while objects are added to a container."""
+    return [r[0] for r in c.con.execute("SELECT DISTINCT name FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE LIMIT 3000")]
+
+
 @app.get("/api/storage")
 def api_storage(c: Ctx = Depends(ctx)):
     """All places, boxes and compartments in tree order, for the location chooser."""
@@ -491,7 +497,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
@@ -525,7 +531,9 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
                        int(collection_id) if collection_id.isdigit() else None)
     if compartments.isdigit():
         db.create_tree(c.con, outline.empty_compartments(int(compartments), c.t("Compartment")), new_id)
-    db.create_tree(c.con, outline.parse(contents), new_id)
+    db.create_tree(c.con, outline.parse_rows(contents) if rows_mode else outline.parse(contents), new_id, bool(rows_mode))
+    if objects.strip():
+        db.create_tree(c.con, outline.parse_things(objects), new_id, True)
     if code:
         db.assign_code(c.con, code, new_id)
     if draft:
@@ -581,14 +589,16 @@ def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), na
 
 @app.post("/i/{item_id}/add")
 def add_contents(item_id: int, c: Ctx = Depends(ctx), contents: str = Form(""),
-                 compartments: str = Form("")):
+                 compartments: str = Form(""), rows_mode: str = Form(""), objects: str = Form("")):
     _get_item(c, item_id)
     if compartments.isdigit():
         existing = c.con.execute(
             "SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (item_id,)).fetchone()[0]
         nodes = outline.empty_compartments(existing + int(compartments), c.t("Compartment"))[existing:]
         db.create_tree(c.con, nodes, item_id)
-    db.create_tree(c.con, outline.parse(contents), item_id)
+    db.create_tree(c.con, outline.parse_rows(contents) if rows_mode else outline.parse(contents), item_id, bool(rows_mode))
+    if objects.strip():
+        db.create_tree(c.con, outline.parse_things(objects), item_id, True)
     return c.redirect(f"/i/{item_id}")
 
 

@@ -431,14 +431,24 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
     return cur.lastrowid
 
 
-def create_tree(con, nodes: list[dict], parent_id: int | None) -> list[int]:
-    """Create an outline (see outline.py) below parent_id."""
+def create_tree(con, nodes: list[dict], parent_id: int | None, link_existing: bool = False) -> list[int]:
+    """Create an outline (see outline.py) below parent_id. With link_existing a thing that already
+    exists under the same name is not made twice: it also lies in this place (its own quantity there)."""
     ids = []
     for n in nodes:
+        if link_existing and parent_id and n["kind"] == "thing" and not n.get("children"):
+            same = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE "
+                               "ORDER BY id LIMIT 1", (n["name"],)).fetchone()
+            if same:
+                if same["parent_id"] != parent_id and not con.execute(
+                        "SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (same["id"], parent_id)).fetchone():
+                    add_stock(con, same["id"], parent_id, n.get("quantity", ""))
+                ids.append(same["id"])
+                continue
         new = create(con, n["kind"], n["name"], parent_id, n.get("description", ""),
                      n.get("quantity", ""))
         ids.append(new)
-        create_tree(con, n.get("children", []), new)
+        create_tree(con, n.get("children", []), new, link_existing)
     return ids
 
 

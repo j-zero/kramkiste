@@ -333,5 +333,8 @@
  "Saved, {n} items renamed.": "Gespeichert, {n} Einträge umbenannt.",
  "Everything": "Alles",
  "Containers": "Behälter",
- "Search in": "Suchen in"
+ "Search in": "Suchen in",
+ "Add object": "Objekt hinzufügen",
+ "Directly in it, without compartment": "Direkt darin, ohne Fach",
+ "Objects": "Objekte"
 }

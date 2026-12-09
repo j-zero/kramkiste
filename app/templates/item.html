@@ -137,11 +137,16 @@
 <details {{ "open" if not children and item.kind != "thing" }}>
   <summary>{{ _("Add contents") }}</summary>
   <form method="post" action="/i/{{ item.id }}/add" class="stack">
-    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('What is inside (separate with ;)') }}" data-word="{{ _('Compartment') }}" data-start="{{ compartment_count }}" data-total="">
+    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('Add object') }}" data-word="{{ _('Compartment') }}" data-start="{{ compartment_count }}" data-total="">
       <label>{{ _("Compartments to add") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric"></label>
       <div class="comp-rows"></div>
       <button type="button" class="comp-add">{{ _("Add row") }}</button>
       <textarea name="contents" hidden></textarea>
+      <input type="hidden" name="rows_mode" value="1">
+    </div>
+    <div class="objlist" data-objlist data-add-label="{{ _('Add object') }}">
+      <strong>{{ _("Objects") }}</strong>
+      <textarea name="objects" hidden></textarea>
     </div>
     <div class="actions">
       <button class="primary">{{ _("Add") }}</button>
