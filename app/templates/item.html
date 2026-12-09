@@ -73,6 +73,13 @@
   </div>
   {% endfor %}
 </div>
+{% if marks %}<div class="where-photos">
+  {% for m in marks %}<figure>
+    <a class="pinwrap" href="/photo/{{ m.photo_id }}/marks" title="{{ _('Mark on the photo') }}"><img src="/media/{{ m.file }}" alt="{{ m.photo_of_name }}" loading="lazy">
+      <span class="pin here{{ ' flip' if m.x > 0.6 }}" style="left: {{ m.x * 100 }}%; top: {{ m.y * 100 }}%;"><span class="pin-dot"></span><span class="pin-label">{{ m.marked_name }}</span></span></a>
+    <figcaption class="muted">{% if m.own %}{{ _("On the photo of {name}", name=m.photo_of_name) }}{% else %}{{ _("{box} on the photo of {name}", box=m.marked_name, name=m.photo_of_name) }}{% endif %}</figcaption>
+  </figure>{% endfor %}
+</div>{% endif %}
 <details {{ "open" if stocks|length == 1 and not stocks[0].parent_id }}>
   <summary>{{ _("Change place") }}</summary>
   <form method="post" action="/i/{{ item.id }}/stock/move" class="stack">
@@ -146,6 +153,7 @@
     <figcaption>
       {% if photos|length > 1 %}{% if loop.first %}<span class="pill" title="{{ _('This photo is shown in lists.') }}">{{ _("Main photo") }}</span>{% else %}<form method="post" action="/photo/{{ p.id }}/main" class="inline"><button class="link">{{ _("Make main photo") }}</button></form>{% endif %}{% endif %}
       <form method="post" action="/photo/{{ p.id }}/rotate" class="inline"><button class="icon-btn" name="direction" value="left" title="{{ _('Turn left') }}" aria-label="{{ _('Turn left') }}">↺</button><button class="icon-btn" name="direction" value="right" title="{{ _('Turn right') }}" aria-label="{{ _('Turn right') }}">↻</button></form>
+      <a class="button link" href="/photo/{{ p.id }}/marks">{{ _("Mark contents") }}</a>
       <form method="post" action="/photo/{{ p.id }}/delete" data-confirm="{{ _('Delete this photo?') }}"><button class="link">{{ _("Delete") }}</button></form>
     </figcaption>
   </figure>
@@ -155,6 +163,13 @@
 {% endset %}
 {% if not below %}{{ meta }}{{ assist }}{% endif %}
 {% if below and photos %}<a class="main-photo" href="/media/{{ photos[0].file }}" title="{{ _('Main photo') }}"><img src="/media/{{ photos[0].file }}" alt="{{ item.name }}" loading="lazy"></a>{% endif %}
+{% if item.kind != "thing" %}{% if marks %}<div class="where-photos">
+  {% for m in marks %}<figure>
+    <a class="pinwrap" href="/photo/{{ m.photo_id }}/marks" title="{{ _('Mark on the photo') }}"><img src="/media/{{ m.file }}" alt="{{ m.photo_of_name }}" loading="lazy">
+      <span class="pin here{{ ' flip' if m.x > 0.6 }}" style="left: {{ m.x * 100 }}%; top: {{ m.y * 100 }}%;"><span class="pin-dot"></span><span class="pin-label">{{ m.marked_name }}</span></span></a>
+    <figcaption class="muted">{% if m.own %}{{ _("On the photo of {name}", name=m.photo_of_name) }}{% else %}{{ _("{box} on the photo of {name}", box=m.marked_name, name=m.photo_of_name) }}{% endif %}</figcaption>
+  </figure>{% endfor %}
+</div>{% endif %}{% endif %}
 
 {% if proposal %}
 <div class="banner proposal">

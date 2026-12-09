@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import picker with context %}
+{% block content %}
+<p><a href="/i/{{ owner.id }}">‹ {{ owner.name }}</a></p>
+<h1>{{ _("Mark on the photo") }}</h1>
+<p class="muted">{{ _("Tap the spot where a box or thing is, then pick what it is. Tapping an item again moves its mark.") }}</p>
+<div class="pinwrap marking" data-marking>
+  <img src="/media/{{ photo.file }}" alt="">
+  {% for m in marks %}<span class="pin{{ ' flip' if m.x > 0.6 }}" style="left: {{ m.x * 100 }}%; top: {{ m.y * 100 }}%;"><span class="pin-dot"></span><span class="pin-label">{{ m.name }}</span></span>{% endfor %}
+  <span class="pin pin-new" hidden><span class="pin-dot"></span></span>
+</div>
+<form method="post" action="/photo/{{ photo.id }}/marks" class="stack mark-form" hidden>
+  <input type="hidden" name="x"><input type="hidden" name="y">
+  {% if contents %}<label>{{ _("What is here?") }}
+    <select name="pick" data-autosend><option value="">–</option>
+      {% for k in contents %}<option value="{{ k.id }}">{{ "  " * k.depth }}{{ k.name }}</option>{% endfor %}
+    </select></label>{% endif %}
+  <label>{{ _("Or search for it") }}
+    {{ picker(_, "item_id", "item_text", _("Name or code"), 0) }}
+  </label>
+  <div class="actions"><button class="primary">{{ _("Save") }}</button><button type="button" data-mark-cancel>{{ _("Cancel") }}</button></div>
+</form>
+{% if marks %}
+<h2>{{ _("Marked") }}</h2>
+<div class="list">{% for m in marks %}<div class="row-line"><div class="row-main"><a class="row" href="/i/{{ m.item_id }}"><span class="icon">{{ kind_icon[m.kind] }}</span><span class="grow"><strong>{{ m.name }}</strong></span></a></div>
+  <form method="post" action="/photo/mark/{{ m.id }}/delete" class="inline"><button class="icon-btn del" title="{{ _('Remove the mark') }}" aria-label="{{ _('Remove the mark') }}">×</button></form></div>{% endfor %}</div>
+{% endif %}
+{% endblock %}

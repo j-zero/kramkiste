@@ -80,6 +80,13 @@ CREATE TABLE IF NOT EXISTS photo(
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
   file TEXT NOT NULL,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS photo_mark(
+  id INTEGER PRIMARY KEY,
+  photo_id INTEGER NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  x REAL NOT NULL, y REAL NOT NULL,
+  UNIQUE(photo_id, item_id));
+CREATE INDEX IF NOT EXISTS photo_mark_item ON photo_mark(item_id);
 CREATE TABLE IF NOT EXISTS favorite(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
@@ -984,6 +991,60 @@ def low_stock(con) -> list[dict]:
             d["quantity"] = f"{d['quantity'] or '0'} / {r['min_quantity']}"
             out.append(d)
     return out
+
+
+def set_mark(con, photo_id: int, item_id: int, x: float, y: float) -> None:
+    """Where an item is on a photo (x, y from 0 to 1, from the top left). One mark per item and photo."""
+    x, y = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    con.execute("INSERT INTO photo_mark(photo_id,item_id,x,y) VALUES(?,?,?,?) "
+                "ON CONFLICT(photo_id,item_id) DO UPDATE SET x=excluded.x, y=excluded.y", (photo_id, item_id, x, y))
+
+
+def marks_on(con, photo_id: int) -> list[dict]:
+    return [dict(r) for r in con.execute(
+        "SELECT m.id, m.item_id, m.x, m.y, i.name, i.kind FROM photo_mark m JOIN item i ON i.id=m.item_id "
+        "WHERE m.photo_id=? ORDER BY m.y, m.x", (photo_id,))]
+
+
+def turn_marks(con, photo_id: int, direction: str) -> None:
+    """The photo was turned by a quarter: the marks turn with it."""
+    if direction == "left":
+        con.execute("UPDATE photo_mark SET x=y, y=1-x WHERE photo_id=?", (photo_id,))
+    else:
+        con.execute("UPDATE photo_mark SET x=1-y, y=x WHERE photo_id=?", (photo_id,))
+
+
+def marks_for(con, item_id: int, limit: int = 4) -> list[dict]:
+    """Photos that show where an item is: marks of the item itself, otherwise of the nearest box or place
+    above it that is marked somewhere (for every place the item lies in). [{photo_id, file, x, y, marked_id,
+    marked_name, own, photo_of, photo_of_name}]"""
+    it = item(con, item_id)
+    if not it:
+        return []
+    starts = [item_id]
+    places = [it["parent_id"], *[r[0] for r in con.execute("SELECT parent_id FROM stock WHERE item_id=?", (item_id,))]]
+    found: list[dict] = []
+    seen: set[int] = set()
+
+    def take(marked_id: int) -> bool:
+        rows = con.execute(
+            "SELECT m.id, m.photo_id, m.x, m.y, p.file, p.item_id AS photo_of, i.name AS marked_name, o.name AS photo_of_name "
+            "FROM photo_mark m JOIN photo p ON p.id=m.photo_id JOIN item i ON i.id=m.item_id JOIN item o ON o.id=p.item_id "
+            "WHERE m.item_id=? ORDER BY m.id DESC", (marked_id,)).fetchall()
+        for r in rows:
+            if r["id"] not in seen and len(found) < limit:
+                seen.add(r["id"])
+                found.append({**dict(r), "marked_id": marked_id, "own": marked_id == item_id})
+        return bool(rows)
+
+    for start in starts:
+        if take(start):
+            return found
+    for place in places:
+        for step in reversed(path(con, place)) if place else []:
+            if take(step["id"]):
+                break
+    return found
 
 
 def path(con, item_id: int | None) -> list[sqlite3.Row]:

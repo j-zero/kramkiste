@@ -513,5 +513,15 @@
  "This is the copy. It has no code and no photos yet.": "Das ist die Kopie. Sie hat noch keinen Code und keine Fotos.",
  "A second one like this: same compartments, tags and values, without code and photos": "Ein zweiter wie dieser: gleiche Fächer, Tags und Werte, ohne Code und Fotos",
  "with contents": "mit Inhalt",
- "Copy": "Kopieren"
+ "Copy": "Kopieren",
+ "Mark on the photo": "Auf dem Foto markieren",
+ "Mark contents": "Inhalt markieren",
+ "Tap the spot where a box or thing is, then pick what it is. Tapping an item again moves its mark.": "Tipp auf die Stelle, an der eine Box oder ein Ding ist, und wähl dann aus, was es ist. Wählst du einen Eintrag erneut, wandert seine Markierung.",
+ "What is here?": "Was ist hier?",
+ "Or search for it": "Oder danach suchen",
+ "Name or code": "Name oder Code",
+ "Marked": "Markiert",
+ "Remove the mark": "Markierung entfernen",
+ "On the photo of {name}": "Auf dem Foto von {name}",
+ "{box} on the photo of {name}": "{box} auf dem Foto von {name}"
 }

@@ -667,6 +667,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY main DESC, id", (item_id,)).fetchall(),
+        marks=db.marks_for(c.con, item_id),
         codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
@@ -1440,6 +1441,71 @@ def main_photo(photo_id: int, c: Ctx = Depends(ctx)):
     return c.redirect(f"/i/{p['item_id']}")
 
 
+def _contents_tree(c: Ctx, root: int) -> list[dict]:
+    """Everything inside an item in tree order, for "what is here on the photo": [{id, name, kind, depth}]."""
+    rows = c.con.execute("SELECT id, parent_id, kind, name FROM item WHERE draft=0 ORDER BY pos, id").fetchall()
+    by_parent: dict = {}
+    for r in rows:
+        by_parent.setdefault(r["parent_id"], []).append(r)
+    names = {r["id"]: r for r in rows}
+    for s in c.con.execute("SELECT item_id, parent_id FROM stock"):            # things that also lie here
+        if s["item_id"] in names:
+            by_parent.setdefault(s["parent_id"], []).append(names[s["item_id"]])
+    out: list[dict] = []
+
+    def walk(parent, depth):
+        for r in by_parent.get(parent, []):
+            if len(out) >= 600:
+                return
+            out.append({"id": r["id"], "name": r["name"], "kind": r["kind"], "depth": depth})
+            if depth < 30 and r["kind"] != "thing":
+                walk(r["id"], depth + 1)
+
+    walk(root, 0)
+    return out
+
+
+@app.get("/photo/{photo_id}/marks")
+def photo_marks_page(photo_id: int, c: Ctx = Depends(ctx)):
+    """Mark on a photo where the boxes and things in it are: tap the spot, pick what is there."""
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    return c.render("photo_marks.html", photo=p, owner=db.item(c.con, p["item_id"]),
+                    marks=db.marks_on(c.con, photo_id), contents=_contents_tree(c, p["item_id"]))
+
+
+@app.post("/photo/{photo_id}/marks")
+def photo_mark_add(photo_id: int, c: Ctx = Depends(ctx), pick: str = Form(""), item_id: str = Form(""),
+                   item_text: str = Form(""), x: str = Form(""), y: str = Form("")):
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    back = f"/photo/{photo_id}/marks"
+    target = next((int(v) for v in (pick, item_id) if v.isdigit() and db.item(c.con, int(v))), None)
+    if not target and item_text.strip():
+        code = db.norm_code(item_text)
+        row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone() if db.code_valid(code) else None
+        hits = [h for h in db.search(c.con, item_text, None, True, limit=5)
+                if h["name"].casefold() == item_text.strip().casefold()] if not (row and row["item_id"]) else []
+        target = row["item_id"] if row and row["item_id"] else (hits[0]["id"] if len(hits) == 1 else None)
+    try:
+        fx, fy = float(x), float(y)
+    except ValueError:
+        return c.redirect(back)
+    if not target:
+        return c.redirect(back, "Nothing found.")
+    db.set_mark(c.con, photo_id, target, fx, fy)
+    return c.redirect(back)
+
+
+@app.post("/photo/mark/{mark_id}/delete")
+def photo_mark_delete(mark_id: int, c: Ctx = Depends(ctx)):
+    row = c.con.execute("SELECT photo_id FROM photo_mark WHERE id=?", (mark_id,)).fetchone()
+    c.con.execute("DELETE FROM photo_mark WHERE id=?", (mark_id,))
+    return c.redirect(f"/photo/{row['photo_id']}/marks" if row else "/")
+
+
 @app.post("/photo/{photo_id}/rotate")
 def rotate_photo(photo_id: int, c: Ctx = Depends(ctx), direction: str = Form("right")):
     """Turn a photo by a quarter. The turned picture gets a new file name, so no browser shows the old one."""
@@ -1459,6 +1525,7 @@ def rotate_photo(photo_id: int, c: Ctx = Depends(ctx), direction: str = Form("ri
     except (OSError, ValueError):
         return c.redirect(back, "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     c.con.execute("UPDATE photo SET file=? WHERE id=?", (name, photo_id))
+    db.turn_marks(c.con, photo_id, direction)
     c.con.commit()
     if p["file"] not in db.trash_files(c.con):
         old.unlink(missing_ok=True)

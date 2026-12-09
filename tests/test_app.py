@@ -1361,3 +1361,32 @@ def test_copy_a_container(client):
     assert con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (nut, first)).fetchone()[0] == "40"   # the same thing also lies there
     assert con.execute("SELECT COUNT(*) FROM item WHERE name='Mutter K3'").fetchone()[0] == 1
     assert "Copy" in client.get(f"/i/{box}").text and 'action="/i/%d/copy"' % nut not in client.get(f"/i/{nut}").text
+
+
+def test_marks_on_photos_point_to_boxes_and_things(client):
+    con = db.connect(); shelf = db.create(con, "place", "Regal M"); box = db.create(con, "container", "Kiste M", shelf)
+    comp = db.create(con, "compartment", "Fach M1", box); nut = db.create(con, "thing", "Mutter M", comp); con.commit(); con.close()
+    import io
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGB", (40, 20), (90, 90, 90)).save(buf, "PNG")
+    client.post(f"/i/{shelf}/photo", files=[("photo", ("a.png", buf.getvalue(), "image/png"))])
+    pid = db.connect().execute("SELECT id FROM photo WHERE item_id=?", (shelf,)).fetchone()[0]
+    page = client.get(f"/photo/{pid}/marks").text
+    assert "data-marking" in page and f'<option value="{box}">' in page and "Mutter M" in page
+    client.post(f"/photo/{pid}/marks", data={"pick": str(box), "x": "0.25", "y": "0.75"})
+    client.post(f"/photo/{pid}/marks", data={"pick": str(box), "x": "0.3", "y": "0.7"})          # again: the mark moves
+    con = db.connect(); assert [(m["item_id"], m["x"], m["y"]) for m in db.marks_on(con, pid)] == [(box, 0.3, 0.7)]
+    found = db.marks_for(con, nut)                     # the thing is not marked: the box it lies in is
+    assert found and found[0]["marked_id"] == box and not found[0]["own"] and found[0]["photo_of"] == shelf
+    con.close()
+    page = client.get(f"/i/{nut}").text
+    assert "Kiste M on the photo of Regal M" in page and "left: 30.0%" in page
+    assert "On the photo of Regal M" in client.get(f"/i/{box}").text
+    client.post(f"/photo/{pid}/marks", data={"item_text": "Mutter M", "x": "0.5", "y": "0.5"})     # by name
+    assert db.marks_for(db.connect(), nut)[0]["own"]
+    client.post(f"/photo/{pid}/rotate", data={"direction": "right"})                                 # marks turn with the photo
+    m = {r["item_id"]: (round(r["x"], 3), round(r["y"], 3)) for r in db.marks_on(db.connect(), pid)}
+    assert m[box] == (0.3, 0.3)
+    mid = db.marks_on(db.connect(), pid)[0]["id"]
+    client.post(f"/photo/mark/{mid}/delete")
+    assert len(db.marks_on(db.connect(), pid)) == 1

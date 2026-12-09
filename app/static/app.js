@@ -1271,3 +1271,24 @@ document.querySelectorAll("input[data-code-check]").forEach((input) => {
     if (await check()) { input.dataset.checked = input.value; input.form.requestSubmit(e.submitter || undefined); } else input.reportValidity();
   });
 });
+
+// Marking on a photo: tap the spot, a pin appears and the form asks what is there. Picking from the list sends at once.
+document.querySelectorAll("[data-marking]").forEach((wrap) => {
+  const img = wrap.querySelector("img");
+  const pin = wrap.querySelector(".pin-new");
+  const form = document.querySelector(".mark-form");
+  img.addEventListener("click", (e) => {
+    const box = img.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+    form.elements.x.value = x.toFixed(4);
+    form.elements.y.value = y.toFixed(4);
+    pin.style.left = `${x * 100}%`;
+    pin.style.top = `${y * 100}%`;
+    pin.hidden = false;
+    form.hidden = false;
+    form.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    (form.elements.pick || form.elements.item_text).focus({ preventScroll: true });
+  });
+  form.querySelector("[data-autosend]")?.addEventListener("change", (e) => { if (e.target.value) form.submit(); });
+  form.querySelector("[data-mark-cancel]").addEventListener("click", () => { form.hidden = true; pin.hidden = true; });
+});
