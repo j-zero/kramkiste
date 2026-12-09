@@ -608,6 +608,8 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
                 images.append((f.read_bytes(), sniffed[1]))
     else:
         images = [(d, t) for _n, d, t in stored]
+    if finish and it["draft"] and not text.strip():
+        text = it["description"]                          # words typed at the start are the hint
     if not stored and not images and not text.strip():
         return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     after = f"/i/{item_id}/edit" if (finish and it["draft"]) else f"/i/{item_id}"
@@ -1116,15 +1118,25 @@ def identify_page(c: Ctx = Depends(ctx)):
     return c.render("identify.html")
 
 
+@app.get("/assistant")
+def assistant_start(c: Ctx = Depends(ctx), kind: str = "", code: str = "", parent_id: str = ""):
+    """Start page: photo, gallery or text."""
+    carry = {k: v for k, v in (("kind", kind), ("code", code), ("parent_id", parent_id)) if v.strip()}
+    return c.render("assistant_start.html", carry=carry)
+
+
 @app.post("/assistant")
-def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]),
+def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), text: str = Form(""),
                    kind: str = Form(""), code: str = Form(""), parent_id: str = Form(""), parent_text: str = Form("")):
     """The first photo creates a draft item at once (so it can be finished on another device). The page
     then asks for more photos and a hint; "Finish" lets the AI fill the draft (/i/{id}/recognize)."""
     stored = _store_photos(photo)
-    if not stored:
-        return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    if not stored and not text.strip():
+        return c.redirect("/assistant", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text))
+    if text.strip():
+        c.con.execute("UPDATE item SET description=? WHERE id=?", (text.strip(), new_id))
+        db.refresh_search(c.con, new_id)
     for n, _d, _t in stored:
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, n))
     return c.render("assistant.html", item=db.item(c.con, new_id), photos=[n for n, _d, _t in stored])

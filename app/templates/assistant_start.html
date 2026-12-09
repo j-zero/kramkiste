@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon_ai with context %}
+{% block content %}
+<h1>{{ icon_ai(28, ai) }} {{ _("AI assistant") if ai else _("New by photo or text") }}</h1>
+<p>{{ _("How do you want to start?") }}</p>
+{% macro carry_fields() %}{% for k, v in carry.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endmacro %}
+<div class="assist-choices">
+  <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
+    {{ carry_fields() }}
+    <label class="button big assist-btn">{{ _("Take a photo") }}
+      <input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+  </form>
+  <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
+    {{ carry_fields() }}
+    <label class="button big assist-btn">{{ _("Choose from gallery") }}
+      <input type="file" name="photo" accept="image/*" multiple hidden></label>
+  </form>
+  <form method="post" action="/assistant" class="stack">
+    {{ carry_fields() }}
+    <label>{{ _("Or describe it in a few words") }}
+      <textarea name="text" rows="3" placeholder="{{ _('e.g. 20 potentiometers B10K 16 mm, in the workshop') }}"></textarea></label>
+    <button class="primary">{{ _("Continue") }}</button>
+  </form>
+</div>
+{% endblock %}

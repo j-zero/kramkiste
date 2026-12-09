@@ -36,7 +36,9 @@ document.querySelectorAll("input[type=file][data-shrink]").forEach((input) => {
     if (!input.files.length) return;
     try {
       const transfer = new DataTransfer();
-      transfer.items.add(await shrink(input.files[0]));
+      for (const f of [...input.files].slice(0, 6)) {
+        try { transfer.items.add(await shrink(f)); } catch { transfer.items.add(f); }
+      }
       input.files = transfer.files;
     } catch {
       // Unsupported format or browser: upload the original, the server checks it anyway.
@@ -456,7 +458,9 @@ document.querySelectorAll("form[data-auto-submit]").forEach((form) => {
     }
     try {
       const transfer = new DataTransfer();
-      transfer.items.add(await shrink(input.files[0]));
+      for (const f of [...input.files].slice(0, 6)) {
+        try { transfer.items.add(await shrink(f)); } catch { transfer.items.add(f); }
+      }
       input.files = transfer.files;
     } catch { /* send the original */ }
     form.submit();

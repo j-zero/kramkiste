@@ -485,7 +485,7 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
 def test_pages_know_the_instance_for_qr_in_photos(client):
     from app import db
     page = client.get("/").text
-    assert f'data-instance="{db.instance_id(db.connect())}"' in page and "data-qr-redirect" in page
+    assert f'data-instance="{db.instance_id(db.connect())}"' in page and "data-qr-redirect" in client.get("/assistant").text
     assert "data-qr-code" in client.get("/new?nocode=1").text and "data-qr-code" in client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
 
 
@@ -586,3 +586,15 @@ def test_template_name_and_seed(client):
     client.post("/new", data={"kind": "thing", "name": "", "tplname": "Potentiometer", "tplvalues": "Curve: B\nResistance: 10 kΩ"})
     assert db.connect().execute("SELECT 1 FROM item WHERE name='Potentiometer B 10 kΩ'").fetchone()
     assert "Resistor" in client.get("/templates").text
+
+
+def test_assistant_start_page_and_text_draft(client):
+    import re
+    from app import db
+    page = client.get("/assistant?kind=container").text
+    assert 'capture="environment"' in page and 'name="text"' in page and 'value="container"' in page
+    assert 'capture=' not in client.get("/").text.split("AI assistant")[0][-400:]       # the tile no longer opens the camera
+    r = client.post("/assistant", data={"text": "20 pots B10K, workshop"})
+    item_id = int(re.findall(r'/i/(\d+)/recognize', r.text)[0])
+    row = db.item(db.connect(), item_id)
+    assert row["draft"] == 1 and row["description"] == "20 pots B10K, workshop"

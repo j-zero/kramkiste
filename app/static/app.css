@@ -214,3 +214,6 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .props .prop-add { display: inline-flex; gap: .3rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .3rem; }
 .chips .tag { cursor: pointer; font: inherit; }
+.assist-choices { display: flex; flex-direction: column; gap: .8rem; }
+.assist-choices form { margin: 0; }
+.assist-choices .assist-btn { width: 100%; justify-content: center; }
