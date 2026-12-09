@@ -7,7 +7,7 @@
 <title>{% block title %}{{ app_name }}{% endblock %}</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/app.css?v={{ version }}">
 </head>
 <body data-instance="{{ instance_ids }}" data-l-qty="{{ _('Quantity') }}" data-l-existing="{{ _('Existing thing') }}" data-l-existing-filter="{{ _('Type to filter, e.g. pot 10k') }}" data-l-existing-none="{{ _('No thing with this name. Type it into the field instead to create it.') }}">
 <header>
@@ -48,7 +48,7 @@
 <footer>{{ app_name }} {{ release }} · <span class="code">{{ version }}</span> · {% if ai %}{{ _("AI: {model}", model=ai_model) }}{% else %}{{ _("AI: off") }}{% endif %}</footer>
 {% endif %}
 <datalist id="thing-names"></datalist>
-<script src="/static/app.js" defer></script>
+<script src="/static/app.js?v={{ version }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
