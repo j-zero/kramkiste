@@ -1,6 +1,17 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
 {% block content %}
 <h1>{{ _("Settings") }}</h1>
+<nav class="tiles small-tiles" aria-label="{{ _('Settings') }}">
+  <a class="tile" href="/units"><span class="ti ti-text">Ω</span>{{ _("Units") }}</a>
+  <a class="tile" href="/templates"><span class="ti">{{ icon("copy") }}</span>{{ _("Templates") }}</a>
+  <a class="tile" href="/categories"><span class="ti">{{ icon("grid") }}</span>{{ _("Categories") }}</a>
+  <a class="tile" href="/collections"><span class="ti">{{ icon("folder") }}</span>{{ _("Collections") }}</a>
+  <a class="tile" href="/labels"><span class="ti">{{ icon("tag") }}</span>{{ _("Labels") }}</a>
+  <a class="tile" href="/low"><span class="ti">{{ icon("list") }}</span>{{ _("Shopping list") }}</a>
+  <a class="tile" href="/history"><span class="ti">{{ icon("history") }}</span>{{ _("History") }}</a>
+  <a class="tile" href="/trash"><span class="ti">{{ icon("trash") }}</span>{{ _("Trash") }}</a>
+</nav>
 <h2>{{ user.display_name or user.name }} <small class="muted">({{ _("signs in as") }} {{ user.name }})</small></h2>
 <form method="post" action="/settings/profile" class="stack narrow">
   <label>{{ _("Display name") }}<input name="display_name" value="{{ user.display_name or user.name }}" autocomplete="name"></label>
@@ -65,10 +76,6 @@
 {% endif %}
 <h2>{{ _("Data") }}</h2>
 <div class="actions">
-  <a class="button" href="/history">{{ _("History") }}</a>
-  <a class="button" href="/trash">{{ _("Trash") }}</a>
-  <a class="button" href="/low">{{ _("Shopping list") }}</a>
-  <a class="button" href="/units">{{ _("Units") }}</a>
   <a class="button" href="/export.csv">{{ _("Export as CSV") }}</a>
   <a class="button" href="/export.json">{{ _("Export as JSON") }}</a>
   {% if user.admin %}<a class="button" href="/backup.zip">{{ _("Download a full backup") }}</a>{% endif %}

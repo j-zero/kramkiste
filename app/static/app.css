@@ -648,3 +648,8 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 .bulkbar [data-bulk-count] { flex: 1; font-weight: 600; }
 .bulk-dialog form { padding: 0 1rem 1rem; }
 .bulk-dialog header { padding: .8rem 0; }
+/* Shortcuts at the top of the settings */
+.small-tiles { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); margin-bottom: 1rem; }
+.small-tiles .tile { padding: .7rem .4rem; font-size: .95rem; }
+.small-tiles .ti { font-size: 1.6rem; line-height: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }
+.small-tiles .ti-text { color: var(--accent); font-weight: 600; }
