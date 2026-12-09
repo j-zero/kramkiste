@@ -1410,7 +1410,7 @@ document.querySelectorAll("form.searchbar input[name=q]").forEach((input) => {
       list.append(a);
     });
     const all = Object.assign(document.createElement("a"), { href: `/search?q=${encodeURIComponent(q)}`, className: "sugg sugg-all",
-                                                              textContent: form.dataset.lAll || "→" });
+                                                              textContent: form.dataset.lAll || document.body.dataset.lAll || "→" });
     if (hits.length) list.append(all);
     list.hidden = !hits.length;
     active = -1;
