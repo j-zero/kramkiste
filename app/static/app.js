@@ -296,7 +296,27 @@ document.querySelectorAll(".row-wrap").forEach((wrap) => {
     input.select();
   });
   form.querySelector(".cancel").addEventListener("click", close);
-  form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  let viaEnter = false;
+  form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); viaEnter = e.key === "Enter"; });
+  // Save without reloading, so the page stays where it is. Enter goes on to the next row's name.
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = form.querySelector("input");
+    const before = input.defaultValue;
+    const name = input.value.trim().replace(/\s+/g, " ");
+    const next = viaEnter ? wrap.nextElementSibling : null;
+    viaEnter = false;
+    if (!name) return;
+    try {
+      const response = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Fetch": "1" } });
+      if (!response.ok) throw new Error(response.status);
+    } catch (err) { form.submit(); return; }
+    [...line.querySelectorAll("*")].filter((n) => !n.children.length && n.textContent.trim() === before).forEach((n) => { n.textContent = name; });
+    input.value = input.defaultValue = name;
+    close();
+    const nextEdit = next && next.matches(".row-wrap") && next.querySelector(".icon-btn.edit");
+    if (nextEdit) nextEdit.click(); else edit.focus();
+  });
 });
 
 // Show the quantity field only for things; boxes and places are not counted.

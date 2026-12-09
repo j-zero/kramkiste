@@ -1116,6 +1116,9 @@ def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay:
         db.update(c.con, item_id, it["kind"], name, it["description"], it["quantity"])
         if name.strip() != it["name"]:
             c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
+    if c.request.headers.get("x-fetch") == "1":          # renamed in place: no page to load
+        c.con.commit()
+        return JSONResponse({"ok": True})
     return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] and not stay else f"/i/{item_id}")
 
 

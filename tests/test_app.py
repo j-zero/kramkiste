@@ -993,3 +993,10 @@ def test_empty_value_stands_for_the_unit_alone(client):
     assert "Scale [Ω]: (null) | k | M" in client.get(f"/templates?edit={tpl['id']}").text
     client.post("/new", data={"kind": "thing", "tplid": str(tpl["id"]), "tplname": "Eunit", "tplvalues": "Value: 470\nScale: Ω"})
     assert db.connect().execute("SELECT 1 FROM item WHERE name='Eunit 470 Ω'").fetchone()
+
+
+def test_rename_in_place_answers_without_a_page(client):
+    con = db.connect(); box = db.create(con, "container", "Rbox"); comp = db.create(con, "compartment", "Fach 1", box); con.commit(); con.close()
+    r = client.post(f"/i/{comp}/rename", data={"name": "Oben links"}, headers={"X-Fetch": "1"})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert db.connect().execute("SELECT name FROM item WHERE id=?", (comp,)).fetchone()[0] == "Oben links"
