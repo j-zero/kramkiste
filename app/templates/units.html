@@ -4,6 +4,7 @@
 <p class="crumbs"><a href="/settings">{{ _("Settings") }}</a></p>
 <h1>{{ _("Units") }}</h1>
 <p class="muted">{{ _("Values are kept in these units. A unit with prefixes is shown with k, m, µ … (4.7 kΩ) and found by its number (4700 Ohm). Other spellings are read as the unit, e.g. Ohm for Ω. After a change all values are read again.") }}</p>
+<p class="muted">{{ _("A unit with = is converted: 1 Zoll = 2.54 cm. Its values stay written as they are (1/4 Zoll), show the main unit next to them (≈ 6.35 mm) and are found by it.") }}</p>
 <div class="list units-list">
   {% for u in defs %}
   <form method="post" action="/units" class="unit-row">
@@ -11,6 +12,7 @@
     <input name="name" value="{{ u.name }}" class="unit-name" aria-label="{{ _('Unit') }}" required>
     <label class="unit-si"><input type="checkbox" name="si" value="1" {{ "checked" if u.si }}> {{ _("Prefixes") }}</label>
     <input name="aliases" value="{{ u.aliases }}" class="unit-aliases" placeholder="{{ _('Other spellings') }}" aria-label="{{ _('Other spellings') }}">
+    <span class="unit-conv"><span class="muted">= </span><input name="factor" value="{{ u.factor|num if u.factor else '' }}" inputmode="decimal" placeholder="{{ _('factor') }}" aria-label="{{ _('equals') }}"><input name="of_unit" value="{{ u.of_unit }}" list="known-units" placeholder="{{ _('unit') }}" aria-label="{{ _('Unit') }}">{% if u.offset %}<input name="offset" value="{{ u.offset|num }}" class="unit-offset" title="{{ _('plus') }}">{% endif %}</span>
     <span class="muted unit-used">{{ u.used or "" }}</span>
     <button class="link">{{ _("Save") }}</button>
     <button class="link" formaction="/units/{{ u.id }}/delete" data-confirm="{{ _('Delete this unit? Its values stay as they are written.') }}">✕</button>
@@ -22,7 +24,7 @@
   <input name="name" class="unit-name" placeholder="{{ _('e.g. Stk') }}" aria-label="{{ _('Unit') }}" required>
   <label class="unit-si"><input type="checkbox" name="si" value="1"> {{ _("Prefixes") }}</label>
   <input name="aliases" class="unit-aliases" placeholder="{{ _('Other spellings') }}" aria-label="{{ _('Other spellings') }}">
-  <span></span>
+  <span class="unit-conv"><span class="muted">= </span><input name="factor" inputmode="decimal" placeholder="{{ _('factor') }}" aria-label="{{ _('equals') }}"><input name="of_unit" list="known-units" placeholder="{{ _('unit') }}" aria-label="{{ _('Unit') }}"></span>
   <button class="primary">{{ _("Create") }}</button>
   <span></span>
 </form>

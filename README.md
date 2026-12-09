@@ -69,6 +69,9 @@ pick an existing object or create a new one; nothing is free text.
   become `10 kΩ` and `4.7 kΩ`, and a search for `1000 Ohm` finds `1 kΩ`. Behind the unit a menu chooses
   the prefix (p … G). *Settings → Units* lists the units: add your own, say which take prefixes and
   which other spellings mean them (`Stück` for `Stk`); all values are read again after a change.
+  A unit can be converted (`1 Zoll = 2.54 cm`; Zoll, ft, lb, oz and °F are there from the start):
+  its values stay written as they are (`1/4 Zoll`), show the main unit next to them (`≈ 6.35 mm`) and
+  are found by it within 1 % (`6.3 mm` finds `1/4"`).
 - **Categories.** Every thing has one category, typed or chosen on its page, in the form or given by
   its template (changing it there changes all its things). *Menu → Categories* renames, joins and
   deletes them; the AI proposes one.

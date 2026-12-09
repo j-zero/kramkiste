@@ -108,7 +108,7 @@
 <details class="props-box">
   <summary>{{ _("Values") }}{% if props %} ({{ props|length }}){% endif %}</summary>
 {% if props %}<div class="props">
-  {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value }}</strong>{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
+  {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value }}</strong>{% set ap = p.value|approx %}{% if ap %} <small class="muted approx">{{ ap }}</small>{% endif %}{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
 </div>{% endif %}
 <div class="props-edit">
   {% if vtemplates %}<form method="post" action="/i/{{ item.id }}/props" class="stack prop-tpl">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button class="primary">{{ _("Save") }}</button></form>{% endif %}

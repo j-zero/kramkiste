@@ -22,26 +22,41 @@ BUILTIN = [
     ("%", False, ""), ("°C", False, ""), ("°", False, ""), ("dB", False, ""), ("mm²", False, ""), ("AWG", False, ""),
     ("Stk", False, "pcs, Stück"), ("U/min", False, "rpm"),
 ]
+# Units that are converted: name, other spellings, 1 of it equals factor x unit (+ offset, for °F).
+BUILTIN_CONVERTED = [
+    ("Zoll", '", in, inch, inches, Zoll', 2.54, "cm", 0.0), ("ft", "Fuß, foot, feet, '", 30.48, "cm", 0.0),
+    ("lb", "lbs, pound", 453.59237, "g", 0.0), ("oz", "ounce", 28.349523, "g", 0.0),
+    ("°F", "F°", 5 / 9, "°C", -160 / 9),
+]
 
 UNITS: dict[str, tuple[str, ...]] = {}      # units with prefixes: name -> spellings
 PLAIN_UNITS: tuple[str, ...] = ()           # units without prefixes (numbers of their own: %, °C ...)
 _ALIAS: dict[str, str] = {}                 # spelling -> unit with prefixes
 _PLAIN_ALIAS: dict[str, str] = {}           # spelling -> unit without prefixes
+CONVERTED: dict[str, tuple[float, str, float]] = {}     # converted unit -> (factor to the main unit, main unit, offset)
+_CONV_ALIAS: dict[str, str] = {}            # spelling -> converted unit
 
 
 def split_aliases(text: str) -> list[str]:
     return [a.strip() for a in (text or "").replace(";", ",").split(",") if a.strip()]
 
 
-def configure(defs: list[tuple[str, bool, str]]) -> None:
-    """Take the units of the inventory: (name, takes prefixes, other spellings)."""
+def configure(defs: list[tuple]) -> None:
+    """Take the units of the inventory: (name, takes prefixes, other spellings[, factor, unit, offset]); with a
+    factor and a unit it is converted: 1 Zoll = 2.54 cm."""
     global UNITS, PLAIN_UNITS
     _ALIAS.clear()
     _PLAIN_ALIAS.clear()
+    _CONV_ALIAS.clear()
+    CONVERTED.clear()
     UNITS = {}
     plain = []
-    for name, si, aliases in defs:
+    later = []
+    for name, si, aliases, *conv in defs:
         spellings = (name, *split_aliases(aliases))
+        if conv and conv[0] and (conv[1] or "").strip():
+            later.append((name, spellings, float(conv[0]), conv[1].strip(), float(conv[2] or 0) if len(conv) > 2 else 0.0))
+            continue
         if si:
             UNITS[name] = spellings
         else:
@@ -52,9 +67,41 @@ def configure(defs: list[tuple[str, bool, str]]) -> None:
             if len(a) >= 3:                     # words such as "Ohm" are read in any case
                 target.setdefault(a.casefold(), name)
     PLAIN_UNITS = tuple(plain)
+    for _round in range(3):                     # a converted unit may refer to another converted unit
+        for name, spellings, factor, of, offset in list(later):
+            target = _unit_of(of) if of not in CONVERTED else (CONVERTED[of][0], CONVERTED[of][1])
+            if target is None and of in CONVERTED:
+                target = CONVERTED[of][:2]
+            if not target:
+                continue
+            CONVERTED[name] = (factor * target[0], target[1], offset)
+            for a in spellings:
+                _CONV_ALIAS.setdefault(a, name)
+                if len(a) >= 3:
+                    _CONV_ALIAS.setdefault(a.casefold(), name)
+            later.remove((name, spellings, factor, of, offset))
 
 
-configure(BUILTIN)
+
+
+def _conv(text: str) -> str | None:
+    return _CONV_ALIAS.get(text) or _CONV_ALIAS.get(text.casefold())
+
+
+def converted_with(base: str) -> bool:
+    """Is there a converted unit for this main unit (lengths when Zoll exists)? Then a search allows 1 % play."""
+    return any(b == base for _f, b, _o in CONVERTED.values())
+
+
+def approx(value: float | None, base: str) -> str:
+    """The value in its main unit, shown next to a converted one: "≈ 6.35 mm"."""
+    if value is None or not base:
+        return ""
+    return "≈ " + (fmt(value, base) if base in UNITS else f"{_num(value)} {base}")
+
+
+def _with_unit(number_text: str, name: str) -> str:
+    return f"{number_text}{name}" if name in ('"', "'") else f"{number_text} {name}"
 
 _NUMBER = r"(\d+/\d+|\d+(?:[.,]\d+)?)"
 _PLAIN = re.compile(rf"^{_NUMBER}(.*)$")
@@ -67,6 +114,7 @@ class Amount:
     unit: str           # main unit, "" without one
     shown: str          # the value as it is shown
     prefixed: bool      # written with a prefix or a unit (not just a bare number)
+    converted: bool = False     # written in a converted unit (1/4 Zoll): shown as written, with the main unit next to it
 
 
 def _unit_of(text: str) -> tuple[float, str] | None:
@@ -131,8 +179,16 @@ def parse(text: str, hint: str = "") -> Amount | None:
     raw = " ".join((text or "").split())
     if not raw:
         return None
+    hint_conv = _conv(hint.strip()) if hint.strip() else None
+    mixed = re.match(r"^(\d+) (\d+)/(\d+) ?(.*)$", raw)              # 1 1/4"
+    if mixed:
+        whole, a, b, rest = mixed.groups()
+        number = int(whole) + (int(a) / int(b) if int(b) else 0)
+        return _converted_amount(number, f"{whole} {a}/{b}", rest.strip(), hint, hint_conv)
     compact = raw.replace(" ", "")
-    hinted = _unit_of(hint) if hint.strip() else None
+    hinted = _unit_of(hint) if hint.strip() and not hint_conv else None
+    if hint_conv:
+        hinted = CONVERTED[hint_conv][:2]
     m = _RNOTE.match(compact)
     if m:
         whole, mark, frac, rest = m.groups()
@@ -150,6 +206,8 @@ def parse(text: str, hint: str = "") -> Amount | None:
     number_text, rest = m.groups()
     number = _number(number_text)
     fraction = "/" in number_text
+    if _conv(rest) or (rest == "" and hint_conv):
+        return _converted_amount(number, number_text, rest, hint, hint_conv)
     plain = _plain(rest) if rest else None
     if plain:                                                       # "5 %", "20 Stück" -> "20 Stk"
         if hinted and hinted[1] != plain:
@@ -174,6 +232,25 @@ def parse(text: str, hint: str = "") -> Amount | None:
     return Amount(value, unit[1], f"{number_text} {rest}" if fraction else fmt(value, unit[1]), True)
 
 
+def _converted_amount(number: float, number_text: str, rest: str, hint: str, hint_conv: str | None) -> Amount | None:
+    """A value in a converted unit (1/4", 3 ft, 70 °F): kept as written, its number in the main unit."""
+    name = _conv(rest) if rest else hint_conv
+    if not name:
+        if not rest:
+            hinted = _unit_of(hint) if hint.strip() else None
+            return Amount(number * hinted[0], hinted[1], fmt(number * hinted[0], hinted[1]), False) if hinted else Amount(number, "", number_text, False)
+        unit = _unit_of(rest)
+        if not unit:
+            return None
+        return Amount(number * unit[0], unit[1], fmt(number * unit[0], unit[1]) if unit[1] in UNITS else _with_unit(number_text, unit[1]), True)
+    factor, base, offset = CONVERTED[name]
+    if hint.strip():
+        hinted = CONVERTED[hint_conv][:2] if hint_conv else _unit_of(hint)
+        if not hinted or hinted[1] != base:                       # a length in a field of lengths only
+            return None
+    return Amount(number * factor + offset, base, _with_unit(number_text, name), True, True)
+
+
 def field_option(value: float, field_unit: str) -> str:
     """A value as a suggestion of a template field, in the unit of the field: 4700 in "Ω" -> "4.7k",
     0.016 in "mm" -> "16"."""
@@ -191,3 +268,6 @@ def field_option(value: float, field_unit: str) -> str:
 def unit_list() -> list[str]:
     """Units offered when a field or value gets a unit."""
     return [*UNITS, *PLAIN_UNITS]
+
+
+configure(BUILTIN + [(n, False, a, f, u, o) for n, a, f, u, o in BUILTIN_CONVERTED])

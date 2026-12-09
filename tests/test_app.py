@@ -1538,3 +1538,21 @@ def test_units_can_be_edited(client):
     assert db.props_of(db.connect(), t)[0]["value"] == "20 Stück"
     client.post(f"/units/{db.connect().execute('SELECT id FROM unit_def WHERE name=?', ('Nm',)).fetchone()[0]}/delete")
     assert "Nm" not in units.UNITS and db.props_of(db.connect(), k)[0]["value"] == "2 Nm"
+
+
+def test_converted_units_keep_their_writing_and_are_found_by_the_main_unit(client):
+    from app import units
+    client.post("/new", data={"kind": "thing", "name": "Zzzollschraube", "values": 'Gewinde: 1/4"\nLänge: 1 1/4 inch'})
+    t = db.connect().execute("SELECT id FROM item WHERE name='Zzzollschraube'").fetchone()[0]
+    assert [p["value"] for p in db.props_of(db.connect(), t)] == ["1/4 Zoll", "1 1/4 Zoll"]           # kept as written
+    assert "≈ 6.35 mm" in client.get(f"/i/{t}").text
+    for q in ("6.35 mm", "6.3mm", '1/4"', "0.25 Zoll"):
+        assert any(h["id"] == t for h in db.search(db.connect(), q, None, True)), q
+    client.post("/new", data={"kind": "thing", "name": "Zzmetrisch", "values": "Länge: 25.4 mm"})
+    m = db.connect().execute("SELECT id FROM item WHERE name='Zzmetrisch'").fetchone()[0]
+    assert any(h["id"] == m for h in db.search(db.connect(), "1 Zoll", None, True))
+    # an own conversion; a wrong one is refused
+    client.post("/units", data={"name": "yd", "aliases": "yard", "factor": "3", "of_unit": "ft"})
+    assert abs(units.CONVERTED["yd"][0] - 0.9144) < 1e-9
+    r = client.post("/units", data={"name": "zz", "factor": "2", "of_unit": "nonsense"}, follow_redirects=False)
+    assert "zz" not in units.CONVERTED and "zz" not in {u["name"] for u in db.unit_defs(db.connect())}

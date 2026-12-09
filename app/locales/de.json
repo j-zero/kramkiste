@@ -560,5 +560,11 @@
  "This unit exists already.": "Diese Einheit gibt es schon.",
  "Deleted.": "Gelöscht.",
  "Delete this unit? Its values stay as they are written.": "Einheit löschen? Die Werte bleiben so stehen, wie sie geschrieben sind.",
- "Values are kept in these units. A unit with prefixes is shown with k, m, µ … (4.7 kΩ) and found by its number (4700 Ohm). Other spellings are read as the unit, e.g. Ohm for Ω. After a change all values are read again.": "Werte werden in diesen Einheiten geführt. Eine Einheit mit Vorsätzen wird mit k, m, µ … angezeigt (4.7 kΩ) und über ihre Zahl gefunden (4700 Ohm). Andere Schreibweisen werden als diese Einheit gelesen, z. B. Ohm für Ω. Nach einer Änderung werden alle Werte neu eingelesen."
+ "Values are kept in these units. A unit with prefixes is shown with k, m, µ … (4.7 kΩ) and found by its number (4700 Ohm). Other spellings are read as the unit, e.g. Ohm for Ω. After a change all values are read again.": "Werte werden in diesen Einheiten geführt. Eine Einheit mit Vorsätzen wird mit k, m, µ … angezeigt (4.7 kΩ) und über ihre Zahl gefunden (4700 Ohm). Andere Schreibweisen werden als diese Einheit gelesen, z. B. Ohm für Ω. Nach einer Änderung werden alle Werte neu eingelesen.",
+ "factor": "Faktor",
+ "unit": "Einheit",
+ "equals": "entspricht",
+ "plus": "plus",
+ "For a conversion give a number and a unit, e.g. 2.54 cm.": "Für eine Umrechnung eine Zahl und eine bekannte Einheit angeben, z. B. 2.54 cm.",
+ "A unit with = is converted: 1 Zoll = 2.54 cm. Its values stay written as they are (1/4 Zoll), show the main unit next to them (≈ 6.35 mm) and are found by it.": "Eine Einheit mit „=“ wird umgerechnet: 1 Zoll = 2.54 cm. Ihre Werte bleiben so geschrieben (1/4 Zoll), zeigen daneben die Haupteinheit (≈ 6.35 mm) und werden auch über sie gefunden."
 }

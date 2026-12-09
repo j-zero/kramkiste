@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS unit_def(
   name TEXT NOT NULL UNIQUE,
   si INTEGER NOT NULL DEFAULT 0,
   aliases TEXT NOT NULL DEFAULT '',
+  factor REAL,
+  of_unit TEXT NOT NULL DEFAULT '',
+  offset REAL NOT NULL DEFAULT 0,
   pos INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS category(
   id INTEGER PRIMARY KEY,
@@ -164,6 +167,8 @@ def init() -> None:
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "category_id", "INTEGER"),
+                               ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
+                               ("unit_def", "offset", "REAL NOT NULL DEFAULT 0"),
                                ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
@@ -181,6 +186,13 @@ def init() -> None:
         con.executemany("INSERT OR IGNORE INTO unit_def(name, si, aliases, pos) VALUES(?,?,?,?)",
                         [(n, 1 if si else 0, a, i) for i, (n, si, a) in enumerate(units.BUILTIN)])
         set_setting(con, "units_seeded", "1")
+    if not setting(con, "units_converted_seeded"):
+        start = con.execute("SELECT COALESCE(MAX(pos), 0) + 1 FROM unit_def").fetchone()[0]
+        con.executemany("INSERT OR IGNORE INTO unit_def(name, si, aliases, factor, of_unit, offset, pos) VALUES(?,0,?,?,?,?,?)",
+                        [(n, a, f, u, o, start + i) for i, (n, a, f, u, o) in enumerate(units.BUILTIN_CONVERTED)])
+        set_setting(con, "units_converted_seeded", "1")
+        load_units(con)
+        renormalize(con)
     load_units(con)
     if not setting(con, "units_v1"):
         # Values get their number in the main unit and one way of writing ("10k Ω" -> "10 kΩ").
@@ -496,7 +508,8 @@ def parse_props(text) -> list[tuple[str, str]]:
 
 
 def load_units(con) -> None:
-    units.configure([(r["name"], bool(r["si"]), r["aliases"]) for r in con.execute("SELECT * FROM unit_def ORDER BY pos, id")])
+    units.configure([(r["name"], bool(r["si"]), r["aliases"], r["factor"], r["of_unit"], r["offset"])
+                     for r in con.execute("SELECT * FROM unit_def ORDER BY pos, id")])
 
 
 def unit_defs(con) -> list[dict]:
@@ -1282,9 +1295,11 @@ def _amounts(con, text: str) -> tuple[list[set[int]], str]:
         amount = units.parse(token)
         if amount and amount.prefixed and (amount.unit or not token.isdigit()):
             value = amount.value
+            # lengths, weights ... that can be written in a converted unit match within 1 % (6.3 mm finds 1/4")
+            play = 0.01 if amount.converted or units.converted_with(amount.unit) else 1e-9
             ids = {r[0] for r in con.execute(
                 "SELECT item_id FROM prop WHERE num IS NOT NULL AND abs(num - ?) <= ? AND (?='' OR base=?)",
-                (value, 1e-9 * max(abs(value), 1e-12), amount.unit, amount.unit))}
+                (value, play * max(abs(value), 1e-12), amount.unit, amount.unit))}
             ids |= {r[0] for r in con.execute("SELECT id FROM item WHERE search LIKE ? ESCAPE '\\'", (_like(token.casefold()),))}
             out.append(ids)
         else:

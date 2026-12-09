@@ -109,6 +109,16 @@ def _url_short(value: str) -> str:
 
 
 templates.env.filters["urlshort"] = _url_short
+
+
+def _approx(value: str) -> str:
+    """Next to a value in a converted unit its main unit: "1/4 Zoll" -> "≈ 6.35 mm"."""
+    amount = units.parse(value or "")
+    return units.approx(amount.value, amount.unit) if amount and amount.converted else ""
+
+
+templates.env.filters["approx"] = _approx
+templates.env.filters["num"] = lambda x: f"{float(x):.10g}" if x not in (None, "") else ""     # exact enough to save again
 templates.env.tests["url"] = lambda value: bool(db.URL.match(str(value or "")))
 
 
@@ -1481,11 +1491,23 @@ def units_page(c: Ctx = Depends(ctx)):
 
 
 @app.post("/units")
-def units_save(c: Ctx = Depends(ctx), uid: str = Form(""), name: str = Form(""), si: str = Form(""), aliases: str = Form("")):
-    """Add or change a unit; values are read again, so "20 Stück" becomes "20 Stk" once Stück is a spelling of Stk."""
+def units_save(c: Ctx = Depends(ctx), uid: str = Form(""), name: str = Form(""), si: str = Form(""), aliases: str = Form(""),
+               factor: str = Form(""), of_unit: str = Form(""), offset: str = Form("")):
+    """Add or change a unit; values are read again, so "20 Stück" becomes "20 Stk" once Stück is a spelling of Stk.
+    With "equals" (factor and unit) it is converted: 1 Zoll = 2.54 cm."""
     name = name.strip()[:20]
     if not name:
         return c.redirect("/units", "A name is required.")
+    def number(text: str) -> float | None:
+        amount = units.parse(text.strip()) if text.strip() else None
+        try:
+            return float(text.replace(",", ".")) if text.strip() else None
+        except ValueError:
+            return amount.value if amount and not amount.unit else None
+    factor_num, of_unit = number(factor), of_unit.strip()[:20]
+    if (factor.strip() or of_unit) and (not factor_num or not of_unit or of_unit == name):
+        return c.redirect("/units", "For a conversion give a number and a unit, e.g. 2.54 cm.")
+    conv = (factor_num, of_unit, number(offset) or 0.0) if factor_num else (None, "", 0.0)
     aliases = ", ".join(dict.fromkeys(a for a in units.split_aliases(aliases) if a != name))
     other = c.con.execute("SELECT id FROM unit_def WHERE name=?", (name,)).fetchone()
     if uid.isdigit():
@@ -1496,13 +1518,19 @@ def units_save(c: Ctx = Depends(ctx), uid: str = Form(""), name: str = Form(""),
             return c.redirect("/units", "This unit exists already.")
         if old["name"] != name:                   # the old name stays readable, so its values follow
             aliases = ", ".join(dict.fromkeys([*units.split_aliases(aliases), old["name"]]))
-        c.con.execute("UPDATE unit_def SET name=?, si=?, aliases=? WHERE id=?", (name, 1 if si else 0, aliases, old["id"]))
+        c.con.execute("UPDATE unit_def SET name=?, si=?, aliases=?, factor=?, of_unit=?, offset=? WHERE id=?",
+                      (name, 1 if si and not conv[0] else 0, aliases, *conv, old["id"]))
     elif other:
         return c.redirect("/units", "This unit exists already.")
     else:
         pos = c.con.execute("SELECT COALESCE(MAX(pos), 0) + 1 FROM unit_def").fetchone()[0]
-        c.con.execute("INSERT INTO unit_def(name, si, aliases, pos) VALUES(?,?,?,?)", (name, 1 if si else 0, aliases, pos))
+        c.con.execute("INSERT INTO unit_def(name, si, aliases, factor, of_unit, offset, pos) VALUES(?,?,?,?,?,?,?)",
+                      (name, 1 if si and not conv[0] else 0, aliases, *conv, pos))
     db.load_units(c.con)
+    if conv[0] and name not in units.CONVERTED:
+        c.con.rollback()
+        db.load_units(c.con)
+        return c.redirect("/units", "For a conversion give a number and a unit, e.g. 2.54 cm.")
     db.renormalize(c.con)
     return c.redirect("/units", "Saved.")
 
