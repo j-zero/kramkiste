@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS photo(
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
   file TEXT NOT NULL,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS category(
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS photo_mark(
   id INTEGER PRIMARY KEY,
   photo_id INTEGER NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
@@ -154,6 +157,7 @@ def init() -> None:
                                ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
+                               ("item", "category_id", "INTEGER"),
                                ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
@@ -404,8 +408,46 @@ def parse_tags(text: str) -> list[str]:
 
 
 def _extra_text(con, item_id: int) -> str:
-    """Tags and values as search text."""
-    return " ".join(tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
+    """Category, tags and values as search text."""
+    return " ".join([category_of(con, item_id)] + tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
+
+
+# -------------------------------------------------------------------- categories
+
+def categories(con) -> list[dict]:
+    """Every category with the number of things in it."""
+    return [dict(r) for r in con.execute(
+        "SELECT c.id, c.name, (SELECT COUNT(*) FROM item i WHERE i.category_id=c.id AND i.kind='thing') AS n "
+        "FROM category c ORDER BY c.name COLLATE NOCASE")]
+
+
+def category_id(con, name: str) -> int | None:
+    """The category of this name; a name not known yet makes a new one. Empty: none."""
+    name = " ".join((name or "").split())[:60]
+    if not name:
+        return None
+    row = con.execute("SELECT id FROM category WHERE name=?", (name,)).fetchone()
+    return row["id"] if row else con.execute("INSERT INTO category(name) VALUES(?)", (name,)).lastrowid
+
+
+def category_of(con, item_id: int) -> str:
+    row = con.execute("SELECT c.name FROM item i JOIN category c ON c.id=i.category_id WHERE i.id=?", (item_id,)).fetchone()
+    return row["name"] if row else ""
+
+
+def set_category(con, item_id: int, name: str, only_if_empty: bool = False) -> None:
+    if only_if_empty and con.execute("SELECT category_id FROM item WHERE id=?", (item_id,)).fetchone()["category_id"]:
+        return
+    con.execute("UPDATE item SET category_id=? WHERE id=?", (category_id(con, name), item_id))
+    refresh_search(con, item_id)
+
+
+def template_category(con, template_id: int) -> str:
+    row = con.execute("SELECT data FROM vtemplate WHERE id=?", (template_id,)).fetchone()
+    try:
+        return (json.loads(row["data"] or "{}") if row else {}).get("category", "") or ""
+    except (ValueError, AttributeError):
+        return ""
 
 
 def refresh_search(con, item_id: int) -> None:
@@ -509,6 +551,7 @@ def templates(con) -> list[dict]:
         except ValueError:
             data = {}
         data = {"kind": data.get("kind") or "thing", "description": data.get("description", ""), "tags": data.get("tags", ""),
+                "category": data.get("category", ""),
                 "compartments": data.get("compartments") or "", "contents": data.get("contents", "")}
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
                     "used": con.execute("SELECT COUNT(*) FROM item WHERE vtemplate_id=?", (r["id"],)).fetchone()[0]})
@@ -611,6 +654,8 @@ def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
     """The item follows a value template: its fields are shown for it and, with autoname, its name follows the pattern."""
     con.execute("UPDATE item SET vtemplate_id=?, autoname=? WHERE id=?", (template_id, 1 if autoname else 0, item_id))
     add_tags(con, item_id, template_tags(con, template_id))
+    if template_category(con, template_id):                   # the template's category, unless one was chosen
+        set_category(con, item_id, template_category(con, template_id), only_if_empty=True)
 
 
 def template_tags(con, template_id: int) -> list[str]:
@@ -639,10 +684,13 @@ def apply_pattern(con, item_id: int) -> None:
 def apply_template_everywhere(con, template_id: int) -> int:
     ids = [r[0] for r in con.execute("SELECT id FROM item WHERE vtemplate_id=?", (template_id,))]
     tags = template_tags(con, template_id)
+    category = template_category(con, template_id)
     for i in ids:
         apply_pattern(con, i)
         if tags:
             add_tags(con, i, tags)
+        if category:
+            set_category(con, i, category, only_if_empty=True)
     return len(ids)
 
 
@@ -1345,6 +1393,7 @@ def _hit(con, r) -> dict:
     d["path"] = path_text(con, r["id"])
     d["tags"] = tags_of(con, r["id"])
     d["ident"] = ident(con, r["id"]) if r["kind"] == "thing" else ""
+    d["category"] = category_of(con, r["id"]) if r["kind"] == "thing" else ""
     extra = con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (r["id"],)).fetchall()
     if extra:
         d["also"] = [path_text(con, e["parent_id"], True) for e in extra]

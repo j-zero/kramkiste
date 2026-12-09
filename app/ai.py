@@ -54,6 +54,7 @@ class Recognition(BaseModel):
     tags: list[str]
     values: list[str]
     template: str = ""
+    category: str = ""
     parts: list[Part] = []
     columns: int = 0
     rows: int = 0
@@ -137,7 +138,7 @@ MAX_PHOTOS = 6
 
 
 def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", value_names: list[str] | None = None,
-              templates: list[dict] | None = None) -> Recognition:
+              templates: list[dict] | None = None, categories: list[str] | None = None) -> Recognition:
     """Look at one or more photos of the same object, storage item, place or label."""
     system = (
         "You help catalogue a home inventory (electronic parts, hardware, tools, household "
@@ -173,6 +174,9 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
         "count only for pieces you can actually count.\n"
         "- template: if the object itself fits one of the templates listed below, its name exactly as listed, otherwise "
         "empty. Then name its values exactly like the template does and use a listed option when one fits.\n"
+        "- category: only for a thing: its category, a short general group such as 'Resistors', 'Screws' or 'Glue'. "
+        "Use one of the existing categories listed below when one fits, exactly as written; otherwise a new short one. "
+        "Empty for containers and places.\n"
         "- parts: only for a container or place: one entry for every thing in contents that fits a template: name "
         "(exactly as written in contents, without the count), template and its values as 'Name: value' strings; "
         "empty list if no template fits\n\n"
@@ -180,6 +184,7 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
         + (("Templates of this inventory:\n" + "\n".join(
             "- " + t["name"] + ": " + "; ".join(f["name"] + (" [unit " + f["unit"] + "]" if f.get("unit") else "") + (" (" + " | ".join(f["options"][:12]) + ")" if f["options"] else "")
                                                for f in t["fields"][:15]) for t in templates[:40]) + "\n\n") if templates else "")
+        + (("Categories of this inventory: " + "; ".join(categories[:80]) + "\n\n") if categories else "")
         + (("Names for values that already exist in this inventory (use exactly such a name when a value fits it, "
             "instead of inventing a synonym): " + "; ".join(value_names[:60]) + "\n\n") if value_names else "") +
         f"Write name, description, contents and search_terms in {language}. Say only what the photos "

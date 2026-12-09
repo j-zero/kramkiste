@@ -1358,3 +1358,10 @@ document.querySelectorAll("[data-zoombox]").forEach((frame) => {
     set(zoom * (e.deltaY < 0 ? 1.25 : 0.8), (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
   }, { passive: false });
 });
+
+// Forms that save when their field changes (the category of a thing): choosing from the list or leaving the field.
+document.querySelectorAll("form[data-autosubmit]").forEach((form) => {
+  const input = form.querySelector("input");
+  const start = input.value;
+  input.addEventListener("change", () => { if (input.value.trim() !== start) form.requestSubmit(); });
+});

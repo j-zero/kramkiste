@@ -50,6 +50,8 @@
     <textarea name="values" hidden>{{ form.get('values', '') }}</textarea>
   </div>
   </div>
+  <label data-kinds="thing">{{ _("Category") }}<input name="category" value="{{ form.category }}" list="category-names" autocomplete="off" placeholder="{{ _('e.g. Resistors') }}"></label>
+  <datalist id="category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
   <div class="field">{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" autocomplete="off" data-taginput data-new="{{ _('new tag') }}" data-remove="{{ _('Remove') }}"></div>
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>

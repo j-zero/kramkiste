@@ -30,6 +30,12 @@
   <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
 </div>
+<form method="post" action="/i/{{ item.id }}/category" class="category-line" data-autosubmit>
+  <label class="muted" for="cat-{{ item.id }}">{{ _("Category") }}</label>
+  <input id="cat-{{ item.id }}" name="category" value="{{ category }}" list="category-names" autocomplete="off" placeholder="{{ _('none yet – type or choose') }}">
+  <datalist id="category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
+  <button class="link" hidden>{{ _("Save") }}</button>
+</form>
 {% endif %}
 {% if item.draft %}
 <div class="banner draftbar"><span class="grow"><strong>{{ _("Draft") }}</strong> · {{ _("check name, place and quantity, then finish it") }}</span>

@@ -169,6 +169,7 @@ class Ctx:
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
             "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
+            "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
             "vtemplates": db.templates(self.con),
@@ -541,7 +542,7 @@ def _template_bar(c: Ctx, hits: list[dict], tpl: str = "", scoped: bool = False)
 
 
 @app.get("/search")
-def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = ""):
+def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = "", cat: str = ""):
     code = db.norm_code(q)
     if db.code_valid(code) and " " not in q.strip():
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
@@ -562,11 +563,25 @@ def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: s
             hits = [db._hit(c.con, r) for r in c.con.execute(
                 "SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY name COLLATE NOCASE", (int(tpl),))
                 if r["collection_id"] not in hidden]
+    cat_name = ""
+    if cat.isdigit():
+        # one category (0: things without one); without words all its things
+        cid = int(cat) or None
+        row = c.con.execute("SELECT name FROM category WHERE id=?", (cid,)).fetchone() if cid else None
+        cat_name = row["name"] if row else c.t("Without category")
+        if q.strip():
+            ids = {r[0] for r in c.con.execute("SELECT id FROM item WHERE category_id IS ?", (cid,))}
+            hits = [h for h in hits if h["id"] in ids]
+        else:
+            hidden = set() if everything else {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+            hits = [db._hit(c.con, r) for r in c.con.execute(
+                "SELECT * FROM item WHERE kind='thing' AND draft=0 AND category_id IS ? ORDER BY name COLLATE NOCASE", (cid,))
+                if r["collection_id"] not in hidden]
     bar = _template_bar(c, hits, tpl, False)
     if q.strip():                                   # with words: only templates that have a match
         bar["tpls"] = [t for t in _template_bar(c, all_hits, "", True)["tpls"]] + [t for t in bar["tpls"] if bar["tpl"] and t["id"] == bar["tpl"]["id"]
                                                                                    and not any(h["vtemplate_id"] == t["id"] for h in all_hits)]
-    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, **bar)
+    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, cat=cat, cat_name=cat_name, **bar)
 
 
 @app.get("/api/code-free")
@@ -655,10 +670,11 @@ def _get_item(c: Ctx, item_id: int):
 def item_page(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)
     stocks = db.stocks(c.con, item_id) if it["kind"] == "thing" else []
+    category = db.category_of(c.con, item_id) if it["kind"] == "thing" else ""
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
@@ -715,7 +731,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[]), category: str = Form("")):
     kind = kind if kind in db.KINDS else "thing"
     parent = _resolve_target(c, parent_id, parent_text)
     # A scanned label as the place: a code in use is that item; a free one becomes a new container with this
@@ -735,7 +751,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if parent:
         new_place_code = ""
     typed = {"name": name, "description": description, "quantity": quantity, "contents": contents, "compartments": compartments, "grid": grid,
-             "tags": tags, "collection_id": collection_id, "objects": objects, "tplid": int(tplid) if tplid.isdigit() else 0,
+             "tags": tags, "category": category, "collection_id": collection_id, "objects": objects, "tplid": int(tplid) if tplid.isdigit() else 0,
              "values": values, "tplcurrent": dict(db.parse_props(tplvalues))}
 
     def fail(message: str) -> Response:
@@ -790,6 +806,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if draft:
         c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
     db.add_tags(c.con, new_id, db.parse_tags(tags))
+    if kind == "thing" and category.strip():
+        db.set_category(c.con, new_id, category)
     db.set_props(c.con, new_id, db.parse_props(values) + db.parse_props(tplvalues))
     if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
         db.link_template(c.con, new_id, int(tplid), auto_named)
@@ -915,7 +933,7 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         if images:
             hint = text.strip() or (f"This is the photo of the contents of the item '{it['name']}'."
                                     if not it["draft"] else "")
-            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c), templates=db.templates(c.con))
+            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c), templates=db.templates(c.con), categories=[x["name"] for x in db.categories(c.con)])
         else:
             found = ai.structure(text[:6000], language)
     except ai.AIError as e:
@@ -941,6 +959,8 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     if getattr(found, "values", None):
         existing = {p["name"] for p in db.props_of(c.con, item_id)}
         db.set_props(c.con, item_id, [(n, v) for n, v in db.parse_props(found.values) if n not in existing])
+    if kind == "thing" and getattr(found, "category", ""):
+        db.set_category(c.con, item_id, found.category, only_if_empty=True)
     if kind == "thing" and getattr(found, "template", "") and not it["vtemplate_id"]:
         if _use_template(c, item_id, found.template, [], is_generic):
             parts.append(c.t("Template: {name}", name=found.template))
@@ -1091,13 +1111,13 @@ def templates_page(c: Ctx = Depends(ctx), edit: int = 0, new: int = 0):
 @app.post("/templates")
 def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(""), fields: str = Form(""), pattern: str = Form(""),
                    kind: str = Form("thing"), description: str = Form(""), tags: str = Form(""), compartments: str = Form(""),
-                   contents: str = Form("")):
+                   contents: str = Form(""), category: str = Form("")):
     """One template: value fields with suggestions, a name pattern and what a new item starts with."""
     name = name.strip()
     if not name:
         return c.redirect("/templates", "A name is required.")
     data = json.dumps({"kind": kind if kind in db.KINDS else "thing", "description": description.strip(),
-                       "tags": ", ".join(db.parse_tags(tags)),
+                       "tags": ", ".join(db.parse_tags(tags)), "category": " ".join(category.split())[:60],
                        "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "",
                        "contents": contents.strip()}, ensure_ascii=False)
     other = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (name,)).fetchone()
@@ -1124,6 +1144,7 @@ def save_item_template(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")
     name = name.strip() or it["name"]
     contents, count = db.outline_of(c.con, item_id)
     data = json.dumps({"kind": it["kind"], "description": it["description"], "tags": ", ".join(db.tags_of(c.con, item_id)),
+                       "category": db.category_of(c.con, item_id),
                        "compartments": count or "", "contents": contents}, ensure_ascii=False)
     base = next((t for t in db.templates(c.con) if t["id"] == it["vtemplate_id"]), None)
     known = {f["name"].casefold() for f in base["fields"]} if base else set()
@@ -1413,6 +1434,50 @@ def toggle_favorite(item_id: int, c: Ctx = Depends(ctx)):
     return c.redirect(f"/i/{item_id}")
 
 
+@app.post("/i/{item_id}/category")
+def set_item_category(item_id: int, c: Ctx = Depends(ctx), category: str = Form("")):
+    """The category of a thing: one of the list or a new name (it is created)."""
+    _get_item(c, item_id)
+    db.set_category(c.con, item_id, category)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.get("/categories")
+def categories_page(c: Ctx = Depends(ctx)):
+    without = c.con.execute("SELECT COUNT(*) FROM item WHERE kind='thing' AND draft=0 AND category_id IS NULL").fetchone()[0]
+    return c.render("categories.html", cats=db.categories(c.con), without=without)
+
+
+@app.post("/categories")
+def categories_create(c: Ctx = Depends(ctx), name: str = Form("")):
+    db.category_id(c.con, name)
+    return c.redirect("/categories")
+
+
+@app.post("/categories/{cid}/rename")
+def categories_rename(cid: int, c: Ctx = Depends(ctx), name: str = Form("")):
+    name = " ".join(name.split())[:60]
+    other = c.con.execute("SELECT id FROM category WHERE name=? AND id!=?", (name, cid)).fetchone()
+    if name and other:                     # the name exists: both become one category
+        c.con.execute("UPDATE item SET category_id=? WHERE category_id=?", (other["id"], cid))
+        c.con.execute("DELETE FROM category WHERE id=?", (cid,))
+    elif name:
+        c.con.execute("UPDATE category SET name=? WHERE id=?", (name, cid))
+    for r in c.con.execute("SELECT id FROM item WHERE category_id IN (?, ?)", (cid, other["id"] if other else cid)).fetchall():
+        db.refresh_search(c.con, r["id"])
+    return c.redirect("/categories")
+
+
+@app.post("/categories/{cid}/delete")
+def categories_delete(cid: int, c: Ctx = Depends(ctx)):
+    ids = [r[0] for r in c.con.execute("SELECT id FROM item WHERE category_id=?", (cid,))]
+    c.con.execute("UPDATE item SET category_id=NULL WHERE category_id=?", (cid,))
+    c.con.execute("DELETE FROM category WHERE id=?", (cid,))
+    for i in ids:
+        db.refresh_search(c.con, i)
+    return c.redirect("/categories")
+
+
 @app.post("/i/{item_id}/collection")
 def set_item_collection(item_id: int, c: Ctx = Depends(ctx), collection_id: str = Form("")):
     it = _get_item(c, item_id)
@@ -1607,7 +1672,7 @@ def scan_analyze(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
     language = i18n.ai_language(c.locale)
     verdict = None
     try:
-        found = ai.recognize([(data, media)], language, value_names=_value_names(c), templates=db.templates(c.con))
+        found = ai.recognize([(data, media)], language, value_names=_value_names(c), templates=db.templates(c.con), categories=[x["name"] for x in db.categories(c.con)])
         text = found.visible_text.strip()
         hits = db.search(c.con, text, c.user["id"], True, limit=5) if text else []
         seen = {h["id"] for h in hits}
@@ -1865,7 +1930,7 @@ def api_structure(c: Ctx = Depends(ctx), text: str = Form(""), photo: list[Uploa
         return JSONResponse({"error": c.t("A name or description is required.")}, status_code=400)
     try:
         if stored:
-            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text, value_names=_value_names(c), templates=db.templates(c.con))
+            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text, value_names=_value_names(c), templates=db.templates(c.con), categories=[x["name"] for x in db.categories(c.con)])
             result = found.model_dump(exclude={"search_terms"})
             if found.visible_text and found.visible_text.lower() not in found.description.lower():
                 result["description"] = (found.description + "\n" + found.visible_text).strip()
@@ -2152,7 +2217,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
         try:
             language = i18n.ai_language(c.locale)
             if images:
-                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note, value_names=_value_names(c), templates=db.templates(c.con))
+                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note, value_names=_value_names(c), templates=db.templates(c.con), categories=[x["name"] for x in db.categories(c.con)])
                 if not kind or kind == "thing":
                     new_kind = found.kind
                 fill("name", found.name)
@@ -2167,6 +2232,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                     form["grid"] = form["grid"] or _ai_grid(found)
                 form["visible_text"] = found.visible_text
                 fill("tags", ", ".join(found.tags))
+                fill("category", getattr(found, "category", ""))
                 tpl = db.template_by_name(c.con, getattr(found, "template", "")) if new_kind == "thing" else None
                 if tpl and not tplid.isdigit():
                     fields = {f["name"].casefold() for f in tpl["fields"]}

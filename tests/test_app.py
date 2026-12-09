@@ -1426,3 +1426,35 @@ def test_shopping_list_per_collection_with_forecast(client):
     con.close()
     page = client.get("/low").text
     assert "Shopping list" in page and "Werkstatt S" in page and "7 missing" in page and "empty in about 28 days" in page and "Schraube S" not in page
+
+
+def test_values_are_kept_in_the_main_unit_and_found_by_number(client):
+    from app import units
+    assert units.parse("4k7", "Ω").shown == "4.7 kΩ" and units.parse("1000 Ohm").value == 1000
+    assert units.parse("100n", "F").shown == "100 nF" and units.parse("1/4 W").shown == "1/4 W"
+    assert units.parse("M3") is None and units.parse("10 mm", "Ω") is None
+    client.post("/new", data={"kind": "thing", "name": "Zzkohm", "values": "Resistance: 1k Ohm"})
+    t = db.connect().execute("SELECT id FROM item WHERE name='Zzkohm'").fetchone()[0]
+    assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "1 kΩ"}]
+    for q in ("1000 Ohm", "1k", "1000Ω", "1 kΩ"):
+        assert any(h["id"] == t for h in db.search(db.connect(), q, None, True)), q
+    assert not any(h["id"] == t for h in db.search(db.connect(), "10k", None, True))
+
+
+def test_things_have_free_categories(client):
+    client.post("/templates", data={"name": "Cres", "kind": "thing", "fields": "Value [Ω]: 1k", "category": "Widerstände"})
+    tid = db.template_by_name(db.connect(), "Cres")["id"]
+    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Cres", "tplvalues": "Value: 1k"})
+    con = db.connect()
+    t = con.execute("SELECT id FROM item WHERE vtemplate_id=?", (tid,)).fetchone()[0]
+    assert db.category_of(con, t) == "Widerstände"                          # from the template
+    client.post(f"/i/{t}/category", data={"category": "Bauteile"})            # a new name makes a new category
+    assert db.category_of(db.connect(), t) == "Bauteile"
+    assert {c["name"] for c in db.categories(db.connect())} >= {"Widerstände", "Bauteile"}
+    page = client.get("/search?cat=%d" % db.connect().execute("SELECT id FROM category WHERE name='Bauteile'").fetchone()[0]).text
+    assert f"/i/{t}\"" in page and "Category: Bauteile" in page, page[page.find("<main"):][:1500]
+    assert any(h["id"] == t for h in db.search(db.connect(), "bauteile", None, True))
+    cid = db.connect().execute("SELECT id FROM category WHERE name='Bauteile'").fetchone()[0]
+    client.post(f"/categories/{cid}/rename", data={"name": "Widerstände"})   # same name: both join
+    assert db.category_of(db.connect(), t) == "Widerstände" and "Bauteile" not in {c["name"] for c in db.categories(db.connect())}
+    assert "Widerstände" in client.get("/categories").text

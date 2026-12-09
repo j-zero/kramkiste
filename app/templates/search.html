@@ -2,7 +2,8 @@
 {% from "_macros.html" import row with context %}
 {% from "_macros.html" import searchbar, tagfilter, tplfilter with context %}
 {% block content %}
-{{ searchbar(_, q, kind) }}
+{{ searchbar(_, q, kind, cat) }}
+{% if cat_name %}<p class="chips"><a class="tag on" href="/search?q={{ q|urlencode }}" title="{{ _('Remove') }}">{{ _("Category: %s")|format(cat_name) }} ✕</a></p>{% endif %}
 {{ tplfilter(_, tpls, tpl, tpl_fields, q) }}
 {% if hits %}
 {% set groups = [("thing", _("Things"), ["thing"]), ("container", _("Containers"), ["container", "compartment"]), ("place", _("Places"), ["place"])] %}
@@ -11,7 +12,7 @@
 </div>
 {{ tagfilter(_, "") }}
 <div class="list" id="thing-list">{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
-{% elif q or tpl %}
+{% elif q or tpl or cat %}
 <p>{{ _("Nothing found.") }}</p>
 {% endif %}
 {% if hidden_hits > 0 %}
