@@ -1474,3 +1474,19 @@ def test_collection_can_be_set_below_the_top(client):
     new = db.create(con, "thing", "Zzbohnen", freezer)                 # put in later: takes it over
     assert con.execute("SELECT collection_id FROM item WHERE id=?", (new,)).fetchone()[0] == cid
     con.rollback()
+
+
+def test_changing_the_template_category_changes_its_things(client):
+    client.post("/templates", data={"name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Teile"})
+    tid = db.template_by_name(db.connect(), "Kres")["id"]
+    for v in ("1k", "2k"):
+        client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Kres", "tplvalues": f"Value: {v}"})
+    ids = [r[0] for r in db.connect().execute("SELECT id FROM item WHERE vtemplate_id=?", (tid,))]
+    client.post(f"/i/{ids[1]}/category", data={"category": "Sonderfall"})
+    client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
+    con = db.connect()
+    assert [db.category_of(con, i) for i in ids] == ["Widerstände", "Widerstände"]
+    client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
+    client.post(f"/i/{ids[1]}/category", data={"category": "Sonderfall"})     # saving unchanged keeps own choices
+    client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
+    assert db.category_of(db.connect(), ids[1]) == "Sonderfall"

@@ -1121,6 +1121,8 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
                        "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "",
                        "contents": contents.strip()}, ensure_ascii=False)
     other = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+    before = int(tid) if tid.isdigit() else (other["id"] if other else 0)
+    old_category = db.template_category(c.con, before) if before else ""
     if tid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tid),)).fetchone():
         if other and other["id"] != int(tid):
             return c.redirect(f"/templates?edit={tid}", "A template with this name exists already.")
@@ -1132,6 +1134,12 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
     else:
         template_id = c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,?,?)",
                                     (name, fields.strip(), pattern.strip(), data)).lastrowid
+    new_category = db.template_category(c.con, template_id)
+    if new_category.casefold() != old_category.casefold():
+        # a new category in the template: all its things get it (cleared: those that still had the old one lose it)
+        for r in c.con.execute("SELECT id FROM item WHERE vtemplate_id=? AND kind='thing'", (template_id,)).fetchall():
+            if new_category or db.category_of(c.con, r["id"]).casefold() == old_category.casefold():
+                db.set_category(c.con, r["id"], new_category)
     n = db.apply_template_everywhere(c.con, template_id)
     return c.redirect("/templates", c.t("Saved, {n} items renamed.", n=n) if n else "Saved.")
 
