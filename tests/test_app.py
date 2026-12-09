@@ -318,7 +318,7 @@ def test_instance_info_is_public(client):
 
 def test_landing_page_tiles(client):
     page = client.get("/").text
-    for href in ("/scan", "/identify", "/new", "/new?kind=place", "/places", "/inventory", "/labels", "/collections", "/settings"):
+    for href in ("/scan", "/assistant", "/new", "/new?kind=place", "/places", "/inventory", "/labels", "/collections", "/settings"):
         assert f'class="tile' in page and f'href="{href}"' in page, href
 
 
