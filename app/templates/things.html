@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row with context %}
+{% block content %}
+<h1>{{ _("Inventory") }} <small class="muted">{{ items|length }}</small></h1>
+<div class="seg">
+  <a class="{{ 'on' if false }}" href="/inventory">{{ _("By place") }}</a>
+  <a class="{{ 'on' if sort_by == 'thing' }}" href="/inventory?by=thing">{{ _("By thing") }}</a>
+</div>
+
+<input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">
+<div class="list" id="thing-list">
+  {% for i in items %}<div class="thing-item" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}">{{ row(i, true) }}</div>
+  {% else %}<p class="muted">{{ _("No things yet.") }}</p>{% endfor %}
+</div>
+{% endblock %}

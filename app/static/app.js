@@ -504,3 +504,9 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
   form.querySelector(".cancel").addEventListener("click", close);
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 });
+
+// Filter on the list of things.
+document.getElementById("thing-filter")?.addEventListener("input", (e) => {
+  const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll(".thing-item").forEach((el) => { el.hidden = !words.every((w) => el.dataset.text.includes(w)); });
+});

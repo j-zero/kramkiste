@@ -12,6 +12,11 @@
 {% endmacro %}
 {% block content %}
 <h1>{{ _("Places") if places_only else _("Inventory") }}</h1>
+{% if not places_only %}<div class="seg">
+  <a class="{{ 'on' if true }}" href="/inventory">{{ _("By place") }}</a>
+  <a class="{{ 'on' if false }}" href="/inventory?by=thing">{{ _("By thing") }}</a>
+</div>
+{% endif %}
 <form action="/search" class="searchbar">
   <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}">
   <button class="primary">{{ _("Search") }}</button>

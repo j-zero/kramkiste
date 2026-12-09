@@ -484,3 +484,11 @@ def test_rename_from_item_page(client):
     r = client.post(f"/i/{t}/rename", data={"name": "Poti 10k", "stay": "1"}, follow_redirects=False)
     assert r.headers["location"].split("?")[0] == f"/i/{t}"
     assert db.item(db.connect(), t)["name"] == "Poti 10k"
+
+
+def test_things_list(client):
+    from app import db
+    con = db.connect(); b = db.create(con, "container", "Kiste", None, "", ""); db.create(con, "thing", "Zzpoti", b, "", "5"); con.commit()
+    page = client.get("/inventory?by=thing").text
+    assert "By thing" in page and "/inventory?by=thing" in client.get("/things", follow_redirects=False).headers["location"]
+    assert "Zzpoti" in page and "Kiste" in page and "Kiste</strong>" not in page

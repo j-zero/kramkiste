@@ -316,9 +316,31 @@ def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
 
 
 @app.get("/inventory")
-def inventory(c: Ctx = Depends(ctx), everything: int = 0):
-    """The whole tree of places, boxes and things, collapsible."""
+def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = ""):
+    """The whole tree of places, boxes and things (by place), or a flat list of things (by thing)."""
+    if by == "thing":
+        return things(c, everything)
     return c.render("inventory.html", **_tree(c, everything, False))
+
+
+def things(c: Ctx = Depends(ctx), everything: int = 0):
+    """Flat list of every thing with its place, filtered on the page."""
+    rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
+    if not everything:
+        hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+        rows = [r for r in rows if r["collection_id"] not in hidden]
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["path"] = db.path_text(c.con, r["id"])
+        d["image"] = None
+        items.append(d)
+    return c.render("things.html", items=items)
+
+
+@app.get("/things")
+def things_redirect(c: Ctx = Depends(ctx)):
+    return c.redirect("/inventory?by=thing")
 
 
 @app.get("/places")
