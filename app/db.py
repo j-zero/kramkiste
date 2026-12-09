@@ -9,6 +9,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+from . import units
+
 DATA_DIR = Path(os.environ.get("DATA_DIR", "./data")).resolve()
 PHOTO_DIR = DATA_DIR / "photos"
 DB_PATH = DATA_DIR / "kramkiste.db"
@@ -152,6 +154,7 @@ def init() -> None:
                                ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
+                               ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
@@ -164,6 +167,13 @@ def init() -> None:
             FORMATS,
         )
     purge_trash(con)
+    if not setting(con, "units_v1"):
+        # Values get their number in the main unit and one way of writing ("10k Ω" -> "10 kΩ"); names made from
+        # a template pattern follow.
+        for r in con.execute("SELECT DISTINCT item_id FROM prop").fetchall():
+            set_props(con, r[0], [(p["name"], p["value"]) for p in props_of(con, r[0])])
+            apply_pattern(con, r[0])
+        set_setting(con, "units_v1", "1")
     # Item templates of older versions become ordinary templates: there is only one kind of template.
     for r in con.execute("SELECT name, data FROM itemtpl").fetchall():
         try:
@@ -435,10 +445,29 @@ def parse_props(text) -> list[tuple[str, str]]:
     return out
 
 
-def set_props(con, item_id: int, pairs: list[tuple[str, str]]) -> None:
+def field_units(con, item_id: int) -> dict[str, str]:
+    """Units of the value fields of an item's template: {field name (casefolded): unit}."""
+    row = con.execute("SELECT vtemplate_id FROM item WHERE id=?", (item_id,)).fetchone()
+    tpl = next((t for t in templates(con) if row and t["id"] == row["vtemplate_id"]), None)
+    return {f["name"].casefold(): f["unit"] for f in tpl["fields"] if f["unit"]} if tpl else {}
+
+
+def norm_pairs(pairs: list[tuple[str, str]], hints: dict[str, str]) -> list[tuple[str, str, float | None, str]]:
+    """(name, value) -> (name, value as shown, number in the main unit or None, main unit)."""
+    out = []
     for name, value in pairs:
-        con.execute("INSERT INTO prop(item_id,name,value) VALUES(?,?,?) "
-                    "ON CONFLICT(item_id,name) DO UPDATE SET value=excluded.value", (item_id, name, value))
+        amount = units.parse(value, hints.get(name.casefold(), "")) if value and not URL.match(value.strip()) else None
+        out.append((name, amount.shown if amount else value, amount.value if amount else None, amount.unit if amount else ""))
+    return out
+
+
+def set_props(con, item_id: int, pairs: list[tuple[str, str]], hints: dict[str, str] | None = None) -> None:
+    """Store values; a value with a unit is written one way ("10 kΩ") and gets its number in the main unit."""
+    hints = field_units(con, item_id) if hints is None else hints
+    for name, value, num, base in norm_pairs(pairs, hints):
+        con.execute("INSERT INTO prop(item_id,name,value,num,base) VALUES(?,?,?,?,?) "
+                    "ON CONFLICT(item_id,name) DO UPDATE SET value=excluded.value, num=excluded.num, base=excluded.base",
+                    (item_id, name, value, num, base))
     refresh_search(con, item_id)
 
 
@@ -470,7 +499,11 @@ def templates(con) -> list[dict]:
             free = any(o in FREE_MARKS for o in options)
             options = [o for o in options if o not in FREE_MARKS]
             if name.strip():
-                fields.append({"name": name.strip(), "unit": unit, "options": options, "free": free or not options})
+                shown = []
+                for o in options:
+                    amount = units.parse(o, unit) if o != EMPTY_MARK else None
+                    shown.append(amount.shown if amount else (unit if o == EMPTY_MARK and unit else (f"{o} {unit}" if unit and re.search(r"\d", o) else f"{o}{unit}")))
+                fields.append({"name": name.strip(), "unit": unit, "options": options, "shown": shown, "free": free or not options})
         try:
             data = json.loads(r["data"] or "{}")
         except ValueError:
@@ -493,7 +526,13 @@ def learn_options(con, template_id: int, pairs: list[tuple[str, str]]) -> None:
         value = given.get(f["name"].casefold())
         if not value or not f["free"]:
             continue
-        if f["unit"] and value.endswith(f["unit"]):
+        amount = units.parse(value, f["unit"])
+        if amount and amount.unit:
+            numbers = [a.value for a in (units.parse(o, f["unit"]) for o in f["options"]) if a]
+            if any(abs(n - amount.value) <= 1e-9 * max(abs(n), abs(amount.value)) for n in numbers):
+                continue
+            value = units.field_option(amount.value, f["unit"]) if f["unit"] else amount.shown
+        elif f["unit"] and value.endswith(f["unit"]):
             value = value[:-len(f["unit"])].strip()
         known = {o.casefold() for o in f["options"]} | {f"{o} {f['unit']}".casefold() for o in f["options"]}
         if value and "|" not in value and value.casefold() not in known and value not in {o + f["unit"] for o in f["options"]}:
@@ -522,6 +561,8 @@ def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], par
     tpl = next((t for t in templates(con) if t["id"] == template_id), None)
     if not tpl:
         return None
+    hints = {f["name"].casefold(): f["unit"] for f in tpl["fields"] if f["unit"]}
+    pairs = [(n, v) for n, v, _num, _base in norm_pairs(pairs, hints)]
     name = pattern_name(tpl["pattern"], dict(pairs)) if tpl["pattern"].strip() else ""
     name = name or " ".join([tpl["name"], *[v for _n, v in pairs]]).strip()
     given = {n.casefold(): v.strip().casefold() for n, v in pairs if v.strip()}
@@ -542,7 +583,7 @@ def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], par
         extra = [v.strip() for n, v in pairs if v.strip() and n.casefold() in fields and given[n.casefold()] != have.get(n.casefold(), "")]
         name, auto = " ".join([name, *extra]), False
     new = create(con, "thing", name, parent_id, "", quantity)
-    set_props(con, new, pairs)
+    set_props(con, new, pairs, hints)
     link_template(con, new, template_id, auto)
     learn_options(con, template_id, pairs)
     if tpl["data"]["tags"]:
@@ -1150,6 +1191,33 @@ def visible(user_id: int) -> tuple[str, tuple]:
             "(SELECT collection_id FROM hidden WHERE user_id=?))", (user_id,))
 
 
+def _amounts(con, text: str) -> tuple[list[set[int]], str]:
+    """Values with a unit or prefix in a search ("1000 Ohm", "10k", "4k7", "100 nF"): for each the items whose
+    value has this number (in the main unit), and the text that is left for the word search."""
+    tokens = text.split()
+    out: list[set[int]] = []
+    rest: list[str] = []
+    i = 0
+    while i < len(tokens):
+        token, used = tokens[i], 1
+        if i + 1 < len(tokens) and re.fullmatch(r"[\d.,/]+", token):              # "1000 Ohm": number and unit apart
+            pair = units.parse(token + tokens[i + 1])
+            if pair and pair.unit:
+                token, used = token + tokens[i + 1], 2
+        amount = units.parse(token)
+        if amount and amount.prefixed and (amount.unit or not token.isdigit()):
+            value = amount.value
+            ids = {r[0] for r in con.execute(
+                "SELECT item_id FROM prop WHERE num IS NOT NULL AND abs(num - ?) <= ? AND (?='' OR base=?)",
+                (value, 1e-9 * max(abs(value), 1e-12), amount.unit, amount.unit))}
+            ids |= {r[0] for r in con.execute("SELECT id FROM item WHERE search LIKE ? ESCAPE '\\'", (_like(token.casefold()),))}
+            out.append(ids)
+        else:
+            rest.extend(tokens[i:i + used])
+        i += used
+    return out, " ".join(rest)
+
+
 def _words(text: str) -> list[str]:
     raw = text.casefold().replace(",", " ").replace(";", " ").split()
     return list(dict.fromkeys(raw))[:12]
@@ -1164,10 +1232,13 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
     """Every word must occur in the item itself (name, description, quantity, tags, values) or in one of the
     places above it, and at least one in the item itself: "shelf 4 screws" finds the screws on shelf 4,
     "shelf 4" the shelf. Codes match too."""
+    amounts, text = _amounts(con, text)
     words = _words(text)
-    if not words:
+    if not words and not amounts:
         return []
     ids: set[int] | None = None
+    for found in amounts:
+        ids = found if ids is None else ids & found
     for w in words:
         found = {r[0] for r in con.execute(
             "WITH RECURSIVE d(id) AS (SELECT id FROM item WHERE search LIKE ? ESCAPE '\\' "
@@ -1179,7 +1250,7 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
     if ids:
         # A place above may supply some of the words ("shelf 4 screws"), but at least one word has to be in
         # the item itself: otherwise a box whose description mentions "20k" would list everything inside it.
-        own = set()
+        own = set().union(*amounts) if amounts else set()
         for w in words:
             own |= {r[0] for r in con.execute("SELECT id FROM item WHERE search LIKE ? ESCAPE '\\'", (_like(w),))}
         ids &= own
@@ -1201,9 +1272,13 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
         sql += " " + v
         args += a2
     # Items that contain all words themselves first, then the ones that only sit in a matching place.
-    own = " + ".join("(instr(i.search, ?) > 0)" for _ in words)
-    sql += f" ORDER BY -({own}), (instr(i.search, ?) = 0), length(i.name), i.name LIMIT ?"
-    args += [*words, words[0], limit]
+    if words:
+        own = " + ".join("(instr(i.search, ?) > 0)" for _ in words)
+        sql += f" ORDER BY -({own}), (instr(i.search, ?) = 0), length(i.name), i.name LIMIT ?"
+        args += [*words, words[0], limit]
+    else:                                           # only values such as "10k": things first, shortest names first
+        sql += " ORDER BY (i.kind != 'thing'), length(i.name), i.name LIMIT ?"
+        args += [limit]
     out = []
     for r in con.execute(sql, args):
         h = _hit(con, r)

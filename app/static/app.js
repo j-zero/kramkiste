@@ -760,7 +760,7 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       input.setAttribute("list", `tpl-${n}-${i}`);
       const list = document.createElement("datalist");
       list.id = `tpl-${n}-${i}`;
-      f.options.map((o) => unitValue(o, (f.unit || "").trim())).filter(Boolean).forEach((o) => { const opt = document.createElement("option"); opt.value = o; list.append(opt); });
+      (f.shown || f.options.map((o) => unitValue(o, (f.unit || "").trim()))).filter(Boolean).forEach((o) => { const opt = document.createElement("option"); opt.value = o; list.append(opt); });
       input.addEventListener("input", serialize);
       const chips = document.createElement("div");
       chips.className = "chips";
@@ -770,7 +770,7 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       input.placeholder = (box.dataset.own || "") + (unit ? ` (${unit})` : "");
       if (f.free === false && f.options.length) input.hidden = true;        // only the suggestions can be chosen
       if (unit) input.addEventListener("change", () => { input.value = withUnit(input.value.trim()); serialize(); });
-      f.options.map(withUnit).filter(Boolean).forEach((o) => {
+      (f.shown || f.options.map(withUnit)).filter(Boolean).forEach((o) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "tag";
@@ -884,6 +884,8 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
         return `${name}${unit ? ` [${unit}]` : ""}${options.length ? `: ${options.join(" | ")}${free ? " | …" : ""}` : ""}`;
       }
       const value = r.querySelector(".vvalue").value.trim();
+      const prefix = r.querySelector(".vprefix:not([hidden])")?.value || "";
+      if (value && prefix && SI_UNITS.includes(unit) && /^[\d.,/]+$/.test(value)) return `${name}: ${value} ${prefix}${unit}`;
       return value ? `${name}: ${value}${unit && !value.endsWith(unit) ? ` ${unit}` : ""}` : "";
     }).filter(Boolean).join("\n");
   };
@@ -914,7 +916,19 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
       valueInput.value = values[0] || "";
       middle.append(valueInput);
     }
+    let prefixValue = "";
+    if (!fields) {                     // "10 kΩ" becomes 10 | k | Ω, so the prefix can be chosen from the menu
+      const m = (values[0] || "").match(SPLIT_VALUE);
+      if (m && !unit) { valueInput.value = m[1]; prefixValue = m[2]; unit = m[3]; }
+    }
     const unitInput = el("input", "vunit", { placeholder: box.dataset.lUnit, value: unit, autocomplete: "off" });
+    unitInput.setAttribute("list", "known-units");
+    const prefixSelect = el("select", "vprefix", { title: box.dataset.lPrefix || "" });
+    SI_PREFIXES.forEach((p) => prefixSelect.append(new Option(p ? `${p}…` : "–", p)));
+    prefixSelect.value = prefixValue;
+    const syncPrefix = () => { prefixSelect.hidden = fields || !SI_UNITS.includes(unitInput.value.trim()); };
+    unitInput.addEventListener("input", syncPrefix);
+    syncPrefix();
     const remove = el("button", "icon-btn del", { type: "button", textContent: "×", title: box.dataset.lRemove });
     remove.addEventListener("click", () => { row.remove(); serialize(); });
     if (fields) {
@@ -922,7 +936,7 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
       label.append(el("input", "", { type: "checkbox", checked: free }), ` ${box.dataset.lFree || ""}`);
       row.append(nameInput, middle, unitInput, label, remove);
       row.classList.add("with-free");
-    } else row.append(nameInput, middle, unitInput, remove);
+    } else { row.append(nameInput, middle, unitInput, prefixSelect, remove); row.classList.add("with-prefix"); }
     row.addEventListener("input", serialize);
     row.addEventListener("change", serialize);
     // Reorder: drag the handle (mouse or finger) or use the arrow keys on it.
@@ -992,6 +1006,16 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
   box.closest("form").addEventListener("submit", () => { if (!code) commitRows(); });
   box.setValues = (text) => { rows.replaceChildren(); text.split("\n").forEach((line) => { const [h, ...r] = line.split(":"); if (h.trim()) addRow(h.trim(), [r.join(":").trim()]); }); serialize(); };
 });
+
+// Units that take an SI prefix (app/units.py) and the prefixes offered behind the unit.
+const SI_UNITS = ["Ω", "F", "H", "V", "A", "W", "Hz", "m", "g", "s", "l", "Ah", "Wh", "VA", "B", "Pa", "N", "J"];
+const SI_PREFIXES = ["p", "n", "µ", "m", "", "k", "M", "G"];
+const SPLIT_VALUE = new RegExp(`^([\\d.,/]+)\\s*([pnµmkMGT]?)(${SI_UNITS.join("|")})$`);
+(() => {                               // the units as suggestions for every unit field
+  const list = Object.assign(document.createElement("datalist"), { id: "known-units" });
+  [...SI_UNITS, "mm", "kΩ", "µF", "nF", "pF", "mA", "mAh", "%", "°C"].forEach((u) => list.append(new Option(u, u)));
+  document.body.append(list);
+})();
 
 // A value with its unit: "10" + "Ω" → "10 Ω"; a prefix without digits joins directly ("k" → "kΩ");
 // the empty value "∅" is the unit alone.
@@ -1303,4 +1327,34 @@ document.querySelectorAll(".kindpick").forEach((group) => {
   };
   group.addEventListener("change", sync);
   sync();
+});
+
+// Zoom on the marking page: + / − (or Ctrl + wheel) make the photo larger inside a scrolling frame; the pins
+// sit in percent, and a tap is measured on the shown picture, so marking works at every size.
+document.querySelectorAll("[data-zoombox]").forEach((frame) => {
+  const wrap = frame.querySelector(".pinwrap");
+  const bar = document.querySelector("[data-zoombar]");
+  const level = bar.querySelector("[data-zoom-level]");
+  let zoom = 1;
+  const set = (z, cx = 0.5, cy = 0.5) => {
+    const before = { x: frame.scrollLeft + frame.clientWidth * cx, y: frame.scrollTop + frame.clientHeight * cy, w: wrap.offsetWidth, h: wrap.offsetHeight };
+    zoom = Math.min(8, Math.max(1, z));
+    frame.classList.toggle("zoomed", zoom > 1);
+    wrap.style.width = zoom > 1 ? `${zoom * 100}%` : "";
+    level.textContent = `${Math.round(zoom * 100)} %`;
+    // keep the spot under the centre (or the mouse) where it was
+    const fx = before.w ? before.x / before.w : 0.5, fy = before.h ? before.y / before.h : 0.5;
+    frame.scrollLeft = fx * wrap.offsetWidth - frame.clientWidth * cx;
+    frame.scrollTop = fy * wrap.offsetHeight - frame.clientHeight * cy;
+  };
+  bar.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => {
+    const step = Number(b.dataset.zoom);
+    set(step === 0 ? 1 : zoom * (step > 0 ? 1.5 : 1 / 1.5));
+  }));
+  frame.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const box = frame.getBoundingClientRect();
+    set(zoom * (e.deltaY < 0 ? 1.25 : 0.8), (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+  }, { passive: false });
 });

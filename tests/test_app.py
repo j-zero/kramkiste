@@ -601,24 +601,24 @@ def test_values_on_things_are_searchable(client, monkeypatch):
     from app import db
     client.post("/new", data={"kind": "thing", "name": "Zzwiderstand", "values": "Resistance: 10 kOhm\nPower: 0.25 W"})
     t = db.connect().execute("SELECT id FROM item WHERE name='Zzwiderstand'").fetchone()[0]
-    assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kOhm"}, {"name": "Power", "value": "0.25 W"}]
-    assert any(h["id"] == t for h in db.search(db.connect(), "kohm", None, True))
+    assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kΩ"}, {"name": "Power", "value": "250 mW"}]     # one way of writing
+    assert any(h["id"] == t for h in db.search(db.connect(), "10000 Ohm", None, True))
     client.post(f"/i/{t}/props", data={"name": "Tolerance", "value": "5 %"})
     client.post(f"/i/{t}/props/remove", data={"name": "Power"})
     page = client.get(f"/i/{t}").text
-    assert "Tolerance" in page and "Resistance" in page and "0.25 W" not in page
+    assert "Tolerance" in page and "Resistance" in page and "250 mW" not in page
 
 
 def test_value_templates(client):
     from app import db
     client.post("/templates", data={"name": "Zzresistor", "fields": "Resistance: 1 kOhm | 10 kOhm\nPower"})
     tpl = [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"][0]
-    assert tpl["fields"][0] == {"name": "Resistance", "unit": "", "options": ["1 kOhm", "10 kOhm"], "free": False} and tpl["fields"][1]["options"] == []
+    assert tpl["fields"][0] == {"name": "Resistance", "unit": "", "options": ["1 kOhm", "10 kOhm"], "shown": ["1 kΩ", "10 kΩ"], "free": False} and tpl["fields"][1]["options"] == []
     page = client.get("/new?nocode=1").text
     assert "data-tplbox" in page and "Zzresistor" in page
     client.post("/new", data={"kind": "thing", "name": "Zzr1", "tplvalues": "Resistance: 10 kOhm"})
     t = db.connect().execute("SELECT id FROM item WHERE name='Zzr1'").fetchone()[0]
-    assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kOhm"}]
+    assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kΩ"}]
     assert "props-box" in client.get(f"/i/{t}").text and "Zzresistor" in client.get("/templates").text
     client.post(f"/templates/{tpl['id']}/delete")
     assert not [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"]
@@ -668,12 +668,12 @@ def test_template_pattern_names_things_and_follows_changes(client):
     tid = [t for t in db.templates(db.connect()) if t["name"] == "Zzpoti"][0]["id"]
     client.post("/new", data={"kind": "thing", "name": "", "tplid": str(tid), "tplname": "Zzpoti", "tplvalues": "Resistance: 10 kOhm\nCurve: log"})
     t = db.connect().execute("SELECT id, name, autoname, vtemplate_id FROM item WHERE vtemplate_id=?", (tid,)).fetchone()
-    assert t["name"] == "Zzpoti 10 kOhm log" and t["autoname"] == 1
+    assert t["name"] == "Zzpoti 10 kΩ log" and t["autoname"] == 1
     client.post(f"/i/{t['id']}/props", data={"name": "", "value": "", "tplid": str(tid), "tplvalues": "Diameter: 16 mm"})
-    assert db.item(db.connect(), t["id"])["name"] == "Zzpoti 10 kOhm log 16 mm"
+    assert db.item(db.connect(), t["id"])["name"] == "Zzpoti 10 kΩ log 16 mm"
     # the template changes: every item of it is renamed
     r = client.post("/templates", data={"name": "Zzpoti", "fields": "Resistance\nCurve\nDiameter", "pattern": "Poti {Diameter} {Resistance}"}, follow_redirects=False)
-    assert db.item(db.connect(), t["id"])["name"] == "Poti 16 mm 10 kOhm"
+    assert db.item(db.connect(), t["id"])["name"] == "Poti 16 mm 10 kΩ"
     # a name typed by hand stops the automatic name
     client.post(f"/i/{t['id']}/rename", data={"name": "My poti"})
     client.post(f"/i/{t['id']}/props", data={"name": "", "value": "", "tplid": str(tid), "tplvalues": "Diameter: 9 mm"})
@@ -962,8 +962,8 @@ def test_template_values_have_name_suggestions_and_unit(client):
     client.post("/templates", data={"name": "Ucap", "kind": "thing", "fields": "Capacity [µF]: 10 | 100\nVoltage [V]\nType: Elko | Folie",
                                     "pattern": "Ucap {Capacity} {Voltage}"})
     tpl = db.template_by_name(db.connect(), "Ucap")
-    assert tpl["fields"][0] == {"name": "Capacity", "unit": "µF", "options": ["10", "100"], "free": False}
-    assert tpl["fields"][1] == {"name": "Voltage", "unit": "V", "options": [], "free": True} and tpl["fields"][2]["unit"] == ""
+    assert tpl["fields"][0] == {"name": "Capacity", "unit": "µF", "options": ["10", "100"], "shown": ["10 µF", "100 µF"], "free": False}
+    assert tpl["fields"][1] == {"name": "Voltage", "unit": "V", "options": [], "shown": [], "free": True} and tpl["fields"][2]["unit"] == ""
     page = client.get(f"/templates?edit={tpl['id']}").text
     assert 'data-valrows="fields"' in page and "Capacity [µF]: 10 | 100" in page
     assert 'data-valrows="values"' in client.get("/new?kind=thing").text
@@ -979,10 +979,12 @@ def test_own_value_becomes_a_suggestion(client):
     assert 'data-own="own value"' in client.get("/new?kind=thing").text
     client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Ores", "tplvalues": "Value: 4k7 Ω"})     # an odd value typed by hand
     con = db.connect()
-    assert con.execute("SELECT 1 FROM item WHERE name='Ores 4k7 Ω'").fetchone()
-    assert db.template_by_name(con, "Ores")["fields"][0]["options"] == ["100", "1k", "4k7"]
+    assert con.execute("SELECT 1 FROM item WHERE name='Ores 4.7 kΩ'").fetchone()                     # written one way
+    assert db.template_by_name(con, "Ores")["fields"][0]["options"] == ["100", "1k", "4.7k"]
     client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Ores", "tplvalues": "Value: 1k Ω"})      # a known one is not added twice
-    assert db.template_by_name(db.connect(), "Ores")["fields"][0]["options"] == ["100", "1k", "4k7"]
+    assert db.template_by_name(db.connect(), "Ores")["fields"][0]["options"] == ["100", "1k", "4.7k"]
+    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Ores", "tplvalues": "Value: 1000 Ohm"})  # the same number
+    assert db.template_by_name(db.connect(), "Ores")["fields"][0]["options"] == ["100", "1k", "4.7k"]
 
 
 def test_listed_values_are_fixed_unless_own_values_are_allowed(client):
@@ -993,14 +995,14 @@ def test_listed_values_are_fixed_unless_own_values_are_allowed(client):
     assert tpl["fields"][1]["options"] == ["10k"] and "data-l-free=" in client.get(f"/templates?edit={tpl['id']}").text
     client.post("/new", data={"kind": "thing", "tplid": str(tpl["id"]), "tplname": "Fpot", "tplvalues": "Curve: W\nResistance: 4k7 Ω"})
     fields = db.template_by_name(db.connect(), "Fpot")["fields"]
-    assert fields[0]["options"] == ["A (log)", "B (lin)"] and fields[1]["options"] == ["10k", "4k7"] and fields[1]["free"] is True
-    assert "Resistance [Ω]: 10k | 4k7 | …" in db.template_by_name(db.connect(), "Fpot")["text"]
+    assert fields[0]["options"] == ["A (log)", "B (lin)"] and fields[1]["options"] == ["10k", "4.7k"] and fields[1]["free"] is True
+    assert "Resistance [Ω]: 10k | 4.7k | …" in db.template_by_name(db.connect(), "Fpot")["text"]
 
 
 def test_empty_value_stands_for_the_unit_alone(client):
     client.post("/templates", data={"name": "Eunit", "kind": "thing", "fields": "Scale [Ω]: (null) | k | M\nValue", "pattern": "Eunit {Value} {Scale}"})
     tpl = db.template_by_name(db.connect(), "Eunit")
-    assert tpl["fields"][0] == {"name": "Scale", "unit": "Ω", "options": ["∅", "k", "M"], "free": False}
+    assert tpl["fields"][0] == {"name": "Scale", "unit": "Ω", "options": ["∅", "k", "M"], "shown": ["Ω", "kΩ", "MΩ"], "free": False}
     assert "Scale [Ω]: (null) | k | M" in client.get(f"/templates?edit={tpl['id']}").text
     client.post("/new", data={"kind": "thing", "tplid": str(tpl["id"]), "tplname": "Eunit", "tplvalues": "Value: 470\nScale: Ω"})
     assert db.connect().execute("SELECT 1 FROM item WHERE name='Eunit 470 Ω'").fetchone()

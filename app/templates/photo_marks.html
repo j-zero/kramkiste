@@ -4,10 +4,18 @@
 <p><a href="/i/{{ owner.id }}">‹ {{ owner.name }}</a></p>
 <h1>{{ _("Mark on the photo") }}</h1>
 <p class="muted">{{ _("Tap the spot where a box or thing is, then pick what it is. Tapping an item again moves its mark.") }}</p>
+<div class="zoombar" data-zoombar>
+  <button type="button" data-zoom="-1" aria-label="{{ _('Zoom out') }}" title="{{ _('Zoom out') }}">−</button>
+  <span class="muted" data-zoom-level>100 %</span>
+  <button type="button" data-zoom="1" aria-label="{{ _('Zoom in') }}" title="{{ _('Zoom in') }}">+</button>
+  <button type="button" data-zoom="0">{{ _("Fit") }}</button>
+</div>
+<div class="zoombox" data-zoombox>
 <div class="pinwrap marking" data-marking>
   <img src="/media/{{ photo.file }}" alt="">
   {% for m in marks %}<span class="pin{{ ' flip' if m.x > 0.6 }}" style="left: {{ m.x * 100 }}%; top: {{ m.y * 100 }}%;"><span class="pin-dot"></span><span class="pin-label">{{ m.name }}</span></span>{% endfor %}
   <span class="pin pin-new" hidden><span class="pin-dot"></span></span>
+</div>
 </div>
 <form method="post" action="/photo/{{ photo.id }}/marks" class="stack mark-form" hidden>
   <input type="hidden" name="x"><input type="hidden" name="y">
