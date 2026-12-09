@@ -38,7 +38,7 @@ from urllib.parse import urlencode
 
 KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
 LOG_LABEL = {"created": "created", "edited": "changed", "quantity": "quantity", "moved": "moved", "deleted": "deleted",
-             "restored": "restored"}
+             "restored": "restored", "shopping": "put on the shopping list"}
 def _svg(body: str) -> Markup:
     return Markup('<svg class="ico kico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" '
                   'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + "</svg>")
@@ -896,7 +896,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, files=db.attachments_of(c.con, item_id), col_groups=col_groups, tables_filled=any(f["value"] for g in col_groups for r in g["rows"] for f in r),
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], on_list=db.shop_open(c.con) if it["kind"] == "thing" else {}, children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, files=db.attachments_of(c.con, item_id), col_groups=col_groups, tables_filled=any(f["value"] for g in col_groups for r in g["rows"] for f in r),
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
@@ -2675,7 +2675,67 @@ def low_page(c: Ctx = Depends(ctx), tag: list[str] = Query(default=[]), tpl: lis
                  for t, n in sorted(tag_count.items(), key=lambda x: (-x[1], x[0].casefold()))]
     tpl_chips = [{"label": names[i], "n": n, "on": i in tpl, "href": toggle("tpl", i, tpl)}
                  for i, n in sorted(tpl_count.items(), key=lambda x: (-x[1], names[x[0]].casefold()))]
-    return c.render("low.html", groups=shown, tag_chips=tag_chips, tpl_chips=tpl_chips, filtered=bool(tag or tpl))
+    return c.render("low.html", groups=shown, tag_chips=tag_chips, tpl_chips=tpl_chips, filtered=bool(tag or tpl),
+                    on_list=db.shop_open(c.con), back=str(c.request.url.path) + (f"?{c.request.url.query}" if c.request.url.query else ""))
+
+
+def _back(url: str, fallback: str) -> str:
+    """Only addresses of this app."""
+    return url if url.startswith("/") and not url.startswith("//") else fallback
+
+
+@app.get("/shopping")
+def shopping_page(c: Ctx = Depends(ctx), c_: int = Query(-1, alias="c")):
+    """One shopping list per collection; the chosen one is shown (first with something open)."""
+    lists = db.shop_lists(c.con, user_id=c.user["id"])
+    current = next((l for l in lists if l["id"] == c_), None) or next((l for l in lists if l["open"]), None) \
+        or next((l for l in lists if l["entries"]), None) or (lists[0] if lists else None)
+    return c.render("shopping.html", lists=lists, current=current)
+
+
+@app.post("/shopping/add")
+def shopping_add(c: Ctx = Depends(ctx), name: str = Form(""), collection: int = Form(0), quantity: str = Form(""),
+                 item_id: int = Form(0), back: str = Form("")):
+    entry = db.shop_add(c.con, name, collection or None, quantity, item_id or None)
+    if not entry:
+        return c.redirect(_back(back, "/shopping"))
+    row = c.con.execute("SELECT collection_id, name FROM shop WHERE id=?", (entry,)).fetchone()
+    if item_id:
+        db.log(c.con, item_id, "shopping", quantity, row["name"])
+    if back:
+        return c.redirect(_back(back, "/shopping"), "Put on the shopping list.")
+    return c.redirect(f"/shopping?c={row['collection_id'] or 0}")
+
+
+@app.post("/shopping/{entry_id}/done")
+def shopping_done(entry_id: int, c: Ctx = Depends(ctx), done: str = Form("")):
+    c.con.execute("UPDATE shop SET done=? WHERE id=?", (1 if done else 0, entry_id))
+    c.con.commit()
+    return {"ok": True}
+
+
+@app.post("/shopping/{entry_id}/quantity")
+def shopping_quantity(entry_id: int, c: Ctx = Depends(ctx), quantity: str = Form("")):
+    c.con.execute("UPDATE shop SET quantity=? WHERE id=?", (quantity.strip()[:40], entry_id))
+    c.con.commit()
+    return {"ok": True}
+
+
+@app.post("/shopping/{entry_id}/delete")
+def shopping_delete(entry_id: int, c: Ctx = Depends(ctx)):
+    row = c.con.execute("SELECT collection_id FROM shop WHERE id=?", (entry_id,)).fetchone()
+    c.con.execute("DELETE FROM shop WHERE id=?", (entry_id,))
+    return c.redirect(f"/shopping?c={(row['collection_id'] or 0) if row else 0}")
+
+
+@app.post("/shopping/clear")
+def shopping_clear(c: Ctx = Depends(ctx), collection: int = Form(0)):
+    """Take the bought entries off a list."""
+    if collection:
+        c.con.execute("DELETE FROM shop WHERE done=1 AND collection_id=?", (collection,))
+    else:
+        c.con.execute("DELETE FROM shop WHERE done=1 AND collection_id IS NULL")
+    return c.redirect(f"/shopping?c={collection}")
 
 
 @app.get("/history")

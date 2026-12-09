@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Shopping list") }}</h1>
+{% if lists %}
+<div class="chips shop-tabs">
+  {% for l in lists %}<a class="tag{{ ' on' if current and l.id == current.id }}" href="/shopping?c={{ l.id }}"{% if current and l.id == current.id %} aria-current="page"{% endif %}>{{ l.name or _("Without collection") }}{% if l.open %} <small>{{ l.open }}</small>{% endif %}</a>{% endfor %}
+</div>
+{% endif %}
+{% if current %}
+<form method="post" action="/shopping/add" class="searchbar shop-add">
+  <input type="hidden" name="collection" value="{{ current.id }}">
+  <input name="name" placeholder="{{ _('Put on the list: name or anything') }}" autocomplete="off" required>
+  <input name="quantity" placeholder="{{ _('Qty') }}" autocomplete="off" class="shop-qty">
+  <button class="primary" aria-label="{{ _('Add') }}">+</button>
+</form>
+<div class="list shop-list" data-shoplist data-text-title="{{ current.name or _('Without collection') }}">
+  {% for e in current.entries %}
+  <div class="shop-row{{ ' ticked' if e.done }}" data-entry="{{ e.id }}">
+    <input type="checkbox" class="shop-check" aria-label="{{ _('Bought') }}"{% if e.done %} checked{% endif %}>
+    <span class="grow shop-name">{% if e.item_id %}<a href="/i/{{ e.item_id }}"><strong>{{ e.name }}</strong></a>
+      <small class="muted">{{ _("{have} in stock", have=e.have or "0") }}{% if e.path %} · {{ e.path }}{% endif %}</small>
+      {% else %}<strong>{{ e.name }}</strong>{% endif %}</span>
+    <input class="shop-qty" value="{{ e.quantity }}" placeholder="{{ _('Qty') }}" aria-label="{{ _('Quantity') }}" autocomplete="off">
+    <form method="post" action="/shopping/{{ e.id }}/delete" class="inline"><button class="icon-btn" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
+  </div>
+  {% else %}
+  <p class="muted">{{ _("Nothing on this list. Put things on it from Running low, from the page of a thing or with the field above.") }}</p>
+  {% endfor %}
+</div>
+{% if current.entries %}
+<div class="actions">
+  <button type="button" data-shop-copy data-done="{{ _('Copied.') }}">{{ _("Copy as text") }}</button>
+  <form method="post" action="/shopping/clear" class="inline"><input type="hidden" name="collection" value="{{ current.id }}"><button>{{ _("Remove bought ones") }}</button></form>
+</div>
+{% endif %}
+{% else %}
+<p class="muted">{{ _("Create a collection first; every collection has its own shopping list.") }}</p>
+{% endif %}
+<p><a class="button" href="/low">{{ _("Running low") }}</a></p>
+{% endblock %}

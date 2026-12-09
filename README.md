@@ -137,12 +137,13 @@ pick an existing object or create a new one; nothing is free text.
   (10 kΩ, B (lin) …), alone or together with the words.
 - **Place hints.** A thing without a place shows where similar things (same template, similar name)
   lie; one tap puts it there.
-- **Quantities and shopping list.** +/- on the thing and directly in the contents list of a box. A
-  minimum stock per thing feeds the shopping list: per collection the things below their minimum
-  (with how many are missing) and those that will get there within 30 days if they are taken out as
-  fast as in the last 90 days (from the − buttons).
-  It narrows to templates and tags (only the resistors), lines are ticked off while shopping (kept on the
-  device) and the rest copies as text.
+- **Quantities, running low and shopping lists.** +/- on the thing and directly in the contents list of a box.
+  A minimum stock per thing feeds *Running low*: per collection the things below their minimum (with how
+  many are missing) and those that will get there within 30 days if they are taken out as fast as in the
+  last 90 days (from the − buttons); it narrows to templates and tags (only the resistors).
+  Every collection has its own *shopping list*. Nothing lands there by itself: the cart button on Running
+  low (with the missing quantity) or on a thing's page puts it there, free text goes in with the field on
+  top. Entries are ticked off when bought, bought ones are cleared, the open ones copy as text.
 - **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory.
 - **History and trash.** Every change is logged with user and time. Deleted items stay in the
   trash for 30 days, with everything that was inside them.

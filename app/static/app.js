@@ -1777,42 +1777,27 @@ document.querySelectorAll("[data-catalog]").forEach((form) => {
   });
 });
 
-// Shopping list: tick off what is in the basket (kept on this device), copy the rest as text
-document.querySelectorAll("[data-shop]").forEach((shop) => {
-  const KEY = "kramkiste-shop-ticks";
-  const rows = [...shop.querySelectorAll("[data-shop-row]")];
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
-  const store = (ticks) => localStorage.setItem(KEY, JSON.stringify(ticks));
-  // a tick belongs to one line text: when the missing amount changes, the line comes back.
-  // Ticks of lines hidden by a filter stay; those of things no longer on the list go on an unfiltered page.
-  let ticks = load();
-  if (!location.search) {
-    const present = new Set(rows.map((r) => r.dataset.id));
-    Object.keys(ticks).forEach((id) => { if (!present.has(id)) delete ticks[id]; });
-    store(ticks);
-  }
-  const paint = (r) => r.classList.toggle("ticked", r.querySelector(".shop-check").checked);
-  rows.forEach((r) => {
-    const box = r.querySelector(".shop-check");
-    box.checked = ticks[r.dataset.id] === r.dataset.text;
-    paint(r);
+// Shopping list: tick = bought, quantity saved on change; copy the open entries as text
+document.querySelectorAll("[data-shoplist]").forEach((list) => {
+  const post = (url, data) => fetch(url, { method: "POST", body: new URLSearchParams(data) });
+  list.querySelectorAll("[data-entry]").forEach((row) => {
+    const id = row.dataset.entry;
+    const box = row.querySelector(".shop-check");
     box.addEventListener("change", () => {
-      if (box.checked) ticks[r.dataset.id] = r.dataset.text; else delete ticks[r.dataset.id];
-      store(ticks); paint(r);
+      row.classList.toggle("ticked", box.checked);
+      post(`/shopping/${id}/done`, box.checked ? { done: "1" } : {});
     });
-  });
-  document.querySelector("[data-shop-clear]")?.addEventListener("click", () => {
-    rows.forEach((r) => { delete ticks[r.dataset.id]; r.querySelector(".shop-check").checked = false; paint(r); });
-    store(ticks);
+    const qty = row.querySelector("input.shop-qty");
+    qty.addEventListener("change", () => post(`/shopping/${id}/quantity`, { quantity: qty.value }));
+    qty.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); qty.blur(); } });
   });
   const copy = document.querySelector("[data-shop-copy]");
   copy?.addEventListener("click", async () => {
-    const lines = [];
-    shop.querySelectorAll("[data-shop-group]").forEach((g) => {
-      const open = [...g.querySelectorAll("[data-shop-row]")].filter((r) => !r.querySelector(".shop-check").checked);
-      if (open.length) lines.push(`${g.dataset.shopGroup}:`, ...open.map((r) => `- ${r.dataset.text}`), "");
-    });
-    const text = lines.join("\n").trim();
+    const open = [...list.querySelectorAll("[data-entry]")].filter((r) => !r.querySelector(".shop-check").checked);
+    const text = [`${list.dataset.textTitle}:`, ...open.map((r) => {
+      const q = r.querySelector("input.shop-qty").value.trim();
+      return `- ${q ? q + " × " : ""}${r.querySelector(".shop-name strong").textContent.trim()}`;
+    })].join("\n");
     try { await navigator.clipboard.writeText(text); }
     catch {
       const area = Object.assign(document.createElement("textarea"), { value: text });

@@ -25,11 +25,12 @@
     {{ tab("/new", _("New"), "plus", ["/new"], "on-wide" if here.startswith("/assistant") or here.startswith("/drafts") else "") }}
     <button type="button" class="burger" aria-label="{{ _('Menu') }}" aria-expanded="false" data-burger><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <div class="more">
+      {{ tab("/shopping", _("Shopping list"), "cart", ["/shopping", "/low"]) }}
       {{ tab("/templates", _("Templates"), "copy", ["/templates"]) }}
       {{ tab("/labels", _("Labels"), "tag", ["/labels"]) }}
       {{ tab("/collections", _("Collections"), "folder", ["/collections"]) }}
       {{ tab("/categories", _("Categories"), "grid", ["/categories"]) }}
-      {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/low", "/units"]) }}
+      {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units"]) }}
     </div>
   </nav>
   {% endif %}

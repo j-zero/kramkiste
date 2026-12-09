@@ -741,3 +741,18 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .shop-row.ticked .row { opacity: .45; }
 .shop-row.ticked strong { text-decoration: line-through; }
 .shop-filter a.tag { white-space: nowrap; }
+.shop-tabs { margin-bottom: .8rem; }
+.shop-tabs a.tag { text-decoration: none; white-space: nowrap; }
+.shop-add .shop-qty, .shop-row input.shop-qty { width: 4.5rem; flex: none; text-align: center; }
+.shop-list .shop-row { padding: .45rem .6rem; border-bottom: 1px solid var(--line); }
+.shop-list .shop-row:last-child { border-bottom: 0; }
+.shop-name { display: grid; min-width: 0; }
+.shop-name a { text-decoration: none; color: inherit; }
+.shop-row.ticked .shop-name, .shop-row.ticked input.shop-qty { opacity: .45; }
+.shop-row.ticked .shop-name strong { text-decoration: line-through; }
+.shop-row .icon-btn, .shop-btn button, a.shop-btn { white-space: nowrap; }
+.on-list { color: var(--accent); }
+.thing-top .shop-btn { margin: 0; }
+.shop-group .icon-btn, a.icon-btn.on-list { width: auto; padding: 0 .5rem; display: inline-flex; align-items: center; gap: .1rem; }
+.shop-tabs a.tag, .shop-filter a.tag { display: inline-flex; align-items: baseline; gap: .35rem; }
+.shop-tabs a.tag small, .shop-filter a.tag small { display: inline; font-size: .8em; opacity: .75; }

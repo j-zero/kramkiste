@@ -1929,4 +1929,38 @@ def test_shopping_list_filters_by_tag_and_template(client):
     page = client.get("/low", params={"tag": "zzlöten"}).text
     assert "Zz Schrumpfschlauch" in page and "Zz 220 Ohm" not in page
     assert "Nothing to buy with this filter" in client.get("/low", params={"tag": "zzlöten", "tpl": tid}).text
-    assert 'data-text="Zz 220 Ohm – 8 missing"' in client.get("/low").text
+
+
+def test_shopping_list_per_collection_is_kept_by_hand(client):
+    con = db.connect()
+    col = con.execute("INSERT INTO collection(name) VALUES('Zzelektronik')").lastrowid
+    box = db.create(con, "container", "Zzkasten", None, "", "", col)
+    poti = db.create(con, "thing", "Zzpoti", box, "", "1")
+    con.execute("UPDATE item SET min_quantity='5' WHERE id=?", (poti,))
+    con.commit(); con.close()
+    # below the minimum, but not on the list by itself
+    page = client.get(f"/shopping?c={col}").text
+    assert "Zzelektronik" in page and "Zzpoti" not in page
+    assert "Put on the shopping list" in client.get("/low").text
+    # from Running low: with the missing quantity, back to where it came from; twice is still one entry
+    r = client.post("/shopping/add", data={"item_id": poti, "quantity": "4", "back": "/low"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/low")
+    client.post("/shopping/add", data={"item_id": poti, "back": f"/i/{poti}"})
+    rows = db.connect().execute("SELECT id, collection_id, quantity, done FROM shop WHERE item_id=?", (poti,)).fetchall()
+    assert [(r[1], r[2], r[3]) for r in rows] == [(col, "4", 0)]
+    assert "On the shopping list" in client.get(f"/i/{poti}").text
+    # free text on the list of a collection, ticking and clearing
+    client.post("/shopping/add", data={"name": "Zz Lötzinn", "collection": col, "quantity": "1"})
+    page = client.get(f"/shopping?c={col}").text
+    assert "Zzpoti" in page and "Zz Lötzinn" in page and "Zzkasten" in page
+    entry = rows[0][0]
+    client.post(f"/shopping/{entry}/quantity", data={"quantity": "10"})
+    client.post(f"/shopping/{entry}/done", data={"done": "1"})
+    assert "Put on the shopping list" in client.get(f"/i/{poti}").text       # bought: it can go on again
+    client.post("/shopping/clear", data={"collection": col})
+    names = [r[0] for r in db.connect().execute("SELECT name FROM shop WHERE collection_id=?", (col,))]
+    assert names == ["Zz Lötzinn"]
+    # a thing that goes keeps its line as text
+    client.post("/shopping/add", data={"item_id": poti})
+    con = db.connect(); con.execute("DELETE FROM item WHERE id=?", (poti,)); con.commit()
+    assert "Zzpoti" in client.get(f"/shopping?c={col}").text

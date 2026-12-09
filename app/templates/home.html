@@ -23,7 +23,7 @@
 <div class="list">{% for i in drafts %}{{ row(i, true) }}{% endfor %}</div>
 {% endif %}
 {% if low %}
-<h2>{{ _("Running low") }} <a class="muted" href="/low">{{ low|length }}</a> <a class="button small-btn" href="/low">{{ _("Shopping list") }}</a></h2>
+<h2>{{ _("Running low") }} <a class="muted" href="/low">{{ low|length }}</a> <a class="button small-btn" href="/shopping">{{ _("Shopping list") }}</a></h2>
 <div class="list">{% for i in low %}{{ row(i, true) }}{% endfor %}</div>
 {% endif %}
 {% if favorites %}

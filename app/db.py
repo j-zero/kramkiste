@@ -36,6 +36,14 @@ CREATE TABLE IF NOT EXISTS hidden(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   collection_id INTEGER NOT NULL REFERENCES collection(id) ON DELETE CASCADE,
   PRIMARY KEY(user_id, collection_id));
+CREATE TABLE IF NOT EXISTS shop(
+  id INTEGER PRIMARY KEY,
+  collection_id INTEGER REFERENCES collection(id) ON DELETE SET NULL,
+  item_id INTEGER,
+  name TEXT NOT NULL,
+  quantity TEXT NOT NULL DEFAULT '',
+  done INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS item(
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK(kind IN ('place','container','compartment','thing')),
@@ -1292,6 +1300,58 @@ def consumption(con, days: int = 90) -> dict[int, dict]:
             entry["taken"] += old - new
             entry["events"] += 1
     return out
+
+
+# ------------------------------------------------- shopping lists, one per collection
+# An entry is a thing (item_id; its name is kept should the thing go) or free text. Nothing lands on a list
+# by itself: "Running low" and the page of a thing put it there.
+def shop_add(con, name: str, collection_id: int | None = None, quantity: str = "", item_id: int | None = None) -> int:
+    """Put something on the list of its collection; a thing that is already open there gets the new quantity."""
+    if item_id:
+        it = con.execute("SELECT name, collection_id FROM item WHERE id=?", (item_id,)).fetchone()
+        if not it:
+            return 0
+        name, collection_id = it["name"], it["collection_id"]
+        old = con.execute("SELECT id FROM shop WHERE item_id=? AND done=0", (item_id,)).fetchone()
+        if old:
+            if quantity:
+                con.execute("UPDATE shop SET quantity=? WHERE id=?", (quantity, old["id"]))
+            return old["id"]
+    name = " ".join((name or "").split())[:200]
+    if not name:
+        return 0
+    return con.execute("INSERT INTO shop(collection_id,item_id,name,quantity) VALUES(?,?,?,?)",
+                       (collection_id, item_id, name, (quantity or "").strip()[:40])).lastrowid
+
+
+def shop_open(con) -> dict[int, int]:
+    """{item_id: entry id} of the things that are on a list and not bought yet."""
+    return {r[0]: r[1] for r in con.execute("SELECT item_id, id FROM shop WHERE done=0 AND item_id IS NOT NULL")}
+
+
+def shop_lists(con, user_id: int | None = None) -> list[dict]:
+    """Every collection (but those the user hides) with its entries, open ones first; "without collection" last.
+    [{id (0: without), name, entries, open}]"""
+    hidden = {r[0] for r in con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (user_id,))} if user_id else set()
+    lists = [{"id": r["id"], "name": r["name"], "entries": [], "open": 0}
+             for r in con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE") if r["id"] not in hidden]
+    by_id = {l["id"]: l for l in lists}
+    without = {"id": 0, "name": "", "entries": [], "open": 0}
+    alive = {r[0] for r in con.execute("SELECT id FROM item WHERE kind='thing'")}
+    for r in con.execute("SELECT * FROM shop ORDER BY done, name COLLATE NOCASE, id"):
+        target = by_id.get(r["collection_id"]) if r["collection_id"] else without
+        if target is None:
+            continue
+        e = dict(r)
+        if e["item_id"] and e["item_id"] in alive:
+            e["path"] = path_text(con, e["item_id"])
+            e["have"] = total_quantity([q[0] for q in con.execute(
+                "SELECT quantity FROM item WHERE id=? UNION ALL SELECT quantity FROM stock WHERE item_id=?", (e["item_id"], e["item_id"]))])
+        else:
+            e["item_id"] = None
+        target["entries"].append(e)
+        target["open"] += 0 if e["done"] else 1
+    return lists + ([without] if without["entries"] else [])
 
 
 def shopping_list(con, horizon: int = 30, user_id: int | None = None) -> list[dict]:

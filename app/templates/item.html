@@ -33,6 +33,9 @@
   <button type="button" class="in" data-step="1" title="{{ _('Added') }}" aria-label="+1">+</button>
   <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
+{% if item.id in on_list %}<a class="button shop-btn on-list" href="/shopping?c={{ item.collection_id or 0 }}">{{ icon("cart", 20) }} {{ _("On the shopping list") }}</a>
+{% else %}<form method="post" action="/shopping/add" class="inline shop-btn"><input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="back" value="/i/{{ item.id }}">
+  <button title="{{ _('Put on the shopping list') }}">{{ icon("cart", 20) }} {{ _("Put on the shopping list") }}</button></form>{% endif %}
 </div>
 <form method="post" action="/i/{{ item.id }}/category" class="category-line" data-autosubmit>
   <label class="muted" for="cat-{{ item.id }}">{{ _("Category") }}</label>
