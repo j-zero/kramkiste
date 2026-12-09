@@ -374,3 +374,13 @@ dialog.lightbox::backdrop { background: rgba(0, 0, 0, .88); }
 dialog.lightbox img { max-width: 96vw; max-height: 94vh; object-fit: contain; border-radius: 6px; }
 dialog.lightbox .lightbox-close { position: fixed; top: .6rem; right: .6rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; font-size: 1.4rem;
   background: var(--card); color: var(--text); border: 1px solid var(--line); padding: 0; }
+/* Grid cells: the box is the cell, with a small pencil to rename in place */
+.compgrid .cell { position: relative; display: flex; min-height: 3.4rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.compgrid .cell:hover { border-color: var(--accent); }
+.compgrid .cell.empty { border-style: dashed; }
+.compgrid .cell.empty a { color: var(--muted); }
+.compgrid .cell a { position: static; flex: 1; min-height: 0; background: none; border: 0; padding: .9rem .35rem .3rem; }
+.compgrid .cell-edit { position: absolute; top: 0; left: 0; z-index: 1; width: 1.5rem; height: 1.5rem; padding: 0; background: none; border: 0;
+  color: var(--muted); font-size: .8rem; line-height: 1; cursor: pointer; }
+.compgrid .cell-edit:hover { color: var(--accent); }
+.compgrid .cell input { flex: 1; min-width: 0; width: 100%; margin: .2rem; font-size: .82rem; text-align: center; }

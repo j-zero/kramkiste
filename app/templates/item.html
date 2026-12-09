@@ -142,7 +142,7 @@
 <h2>{{ _("Compartments") }} <small class="muted">{{ grid[0] }} × {{ grid[1] }} · {{ _("pieces / different things") }}</small></h2>
 <div class="compgrid-wrap"><div class="compgrid" style="grid-template-columns: repeat({{ grid[0] }}, minmax(4.2rem, 1fr));">
   {% for k in children if k.kind == "compartment" %}{% set inside = grandkids.get(k.id, []) %}
-  <a href="/i/{{ k.id }}" class="{{ 'empty' if not inside }}" title="{{ k.name }}{% if inside %}: {{ inside|map(attribute='name')|join(', ') }}{% endif %}"><span>{{ k.name }}</span>{% if inside %}<small title="{{ _('pieces / different things') }}">{{ pieces[k.id] }}/{{ inside|length }}</small>{% endif %}</a>
+  <div class="cell{{ ' empty' if not inside }}" data-cell-rename="/i/{{ k.id }}/rename"><button type="button" class="cell-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button><a href="/i/{{ k.id }}" title="{{ k.name }}{% if inside %}: {{ inside|map(attribute='name')|join(', ') }}{% endif %}"><span>{{ k.name }}</span>{% if inside %}<small title="{{ _('pieces / different things') }}">{{ pieces[k.id] }}/{{ inside|length }}</small>{% endif %}</a></div>
   {% endfor %}
 </div></div>
 {% endif %}

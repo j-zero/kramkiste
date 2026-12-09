@@ -914,3 +914,51 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
     dialog.showModal();
   });
 })();
+
+// Grid view: the pencil in a cell renames the compartment in place. Enter saves and goes on to the next cell.
+document.querySelectorAll("[data-cell-rename]").forEach((cell) => {
+  const link = cell.querySelector("a");
+  const label = link.querySelector("span");
+  const edit = cell.querySelector(".cell-edit");
+  edit.addEventListener("click", () => {
+    if (cell.querySelector("input")) return;
+    const before = label.textContent;
+    const input = Object.assign(document.createElement("input"), { value: before });
+    let done = false;
+    const finish = async (save, onward) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim().replace(/\s+/g, " ");
+      if (save && name && name !== before) {
+        const body = new FormData();
+        body.append("name", name);
+        try {
+          const response = await fetch(cell.dataset.cellRename, { method: "POST", body, headers: { "X-Fetch": "1" } });
+          if (!response.ok) throw new Error(response.status);
+          label.textContent = name;
+          link.title = name + link.title.slice(before.length);
+          // the same compartment in the list below
+          const form = document.querySelector(`form.rename[action="${cell.dataset.cellRename}"]`);
+          if (form) {
+            const row = form.closest(".row-wrap").querySelector(".row-line");
+            [...row.querySelectorAll("*")].filter((n) => !n.children.length && n.textContent.trim() === before).forEach((n) => { n.textContent = name; });
+            form.querySelector("input").value = form.querySelector("input").defaultValue = name;
+          }
+        } catch (err) { /* the old name stays */ }
+      }
+      input.remove();
+      link.hidden = edit.hidden = false;
+      const next = onward && cell.nextElementSibling;
+      if (next && next.matches("[data-cell-rename]")) next.querySelector(".cell-edit").click();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); finish(true, true); }
+      if (e.key === "Escape") finish(false, false);
+    });
+    input.addEventListener("blur", () => finish(true, false));
+    link.hidden = edit.hidden = true;
+    cell.append(input);
+    input.focus();
+    input.select();
+  });
+});

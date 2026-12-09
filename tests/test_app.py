@@ -1023,7 +1023,7 @@ def test_container_shows_its_compartments_as_a_grid(client):
     con = db.connect(); box = con.execute("SELECT id, grid FROM item WHERE name='Gridbox'").fetchone(); con.close()
     assert box["grid"] == "4x2"
     page = client.get(f"/i/{box['id']}").text
-    assert "grid-template-columns: repeat(4," in page and page.count('class="empty"') == 8
+    assert "grid-template-columns: repeat(4," in page and page.count('class="cell empty"') == 8 and page.count("data-cell-rename=") == 8
     client.post(f"/i/{box['id']}/grid", data={"grid": "2x4"})
     assert "grid-template-columns: repeat(2," in client.get(f"/i/{box['id']}").text
     client.post(f"/i/{box['id']}/grid", data={"grid": ""})
