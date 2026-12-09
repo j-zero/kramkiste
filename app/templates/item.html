@@ -145,6 +145,22 @@
 </div>
 </details>
 {% endif %}
+<details class="files-box"{{ " open" if files }}>
+  <summary>{{ _("Files") }}{% if files %} ({{ files|length }}){% endif %}</summary>
+  {% if files %}<div class="list files">{% for f in files %}
+    <div class="row file-row">
+      <a class="grow" href="/file/{{ f.id }}/{{ f.name|urlencode }}"{% if f.type == "application/pdf" or f.type.startswith("image/") %} target="_blank" rel="noopener"{% endif %}>
+        <span class="file-ext">{{ f.name.rsplit(".", 1)[-1][:4]|upper if "." in f.name else "?" }}</span> {{ f.name }}
+        <small class="muted">{{ f.size|filesize }}</small></a>
+      <form method="post" action="/file/{{ f.id }}/delete" data-confirm="{{ _('Delete this file?') }}"><button class="link" title="{{ _('Delete') }}">×</button></form>
+    </div>{% endfor %}
+  </div>{% endif %}
+  <form method="post" action="/i/{{ item.id }}/files" enctype="multipart/form-data" class="file-add" data-autosubmit-files>
+    <label class="button">{{ _("Attach files") }}<input type="file" name="file" multiple hidden
+      accept=".pdf,image/*,.zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.xz,.zst,application/pdf,application/zip"></label>
+    <small class="muted">{{ _("PDF, pictures, archives – up to 100 MB each") }}</small>
+  </form>
+</details>
 <div class="tagbar taginput">
   {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="tag"><input type="hidden" name="tag" value="{{ t }}"><a href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="tag-x" title="{{ _('Remove tag') }}" aria-label="{{ _('Remove tag') }} {{ t }}">×</button></form>{% endfor %}
   <form method="post" action="/i/{{ item.id }}/tags" class="tag-new">

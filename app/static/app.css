@@ -673,3 +673,9 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 .group-row .gparts { grid-column: 1; }
 .group-row > button { grid-column: 2; grid-row: 1 / span 2; }
 .group-row { padding-bottom: .5rem; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }
+/* Attached files */
+.files-box .files { margin: .5rem 0; }
+.file-row { display: flex; align-items: center; gap: .5rem; }
+.file-row a.grow { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow-wrap: anywhere; text-decoration: none; color: inherit; }
+.file-ext { flex: none; font-size: .7rem; font-weight: 700; padding: .15rem .35rem; border-radius: 4px; background: var(--accent); color: var(--bg); }
+.file-add { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; }

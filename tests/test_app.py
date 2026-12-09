@@ -1739,3 +1739,34 @@ def test_repeatable_collection_fields(client):
     assert 'href="https://firma2.example/54321"' in page
     rows = db.collection_rows(db.connect(), t)[0]["rows"]
     assert [[f["value"] for f in r] for r in rows] == [["Firma1", "12345", "https://firma1.example/12345"], ["Firma2", "54321", "https://firma2.example/54321"]]
+
+
+def test_files_attached_to_things(client):
+    import io as _io
+    con = db.connect()
+    t = db.create(con, "thing", "Zzdatenblatt-ding"); con.commit()
+    pdf = b"%PDF-1.4\n" + b"x" * 2000
+    zipped = b"PK\x03\x04" + b"\0" * 600
+    r = client.post(f"/i/{t}/files", files=[("file", ("Datenblatt.pdf", _io.BytesIO(pdf), "application/pdf")),
+                                            ("file", ("Gerber.zip", _io.BytesIO(zipped), "application/zip")),
+                                            ("file", ("boese.html", _io.BytesIO(b"<script>alert(1)</script>"), "text/html"))], follow_redirects=False)
+    assert "boese.html" in r.headers["location"] or "boese" in r.headers["location"]
+    files = db.attachments_of(db.connect(), t)
+    assert [f["name"] for f in files] == ["Datenblatt.pdf", "Gerber.zip"]
+    page = client.get(f"/i/{t}").text
+    assert "Datenblatt.pdf" in page and "/files" in page
+    pdf_id, zip_id = files[0]["id"], files[1]["id"]
+    got = client.get(f"/file/{pdf_id}/Datenblatt.pdf")
+    assert got.content == pdf and got.headers["content-type"] == "application/pdf" and got.headers["content-disposition"].startswith("inline")
+    assert client.get(f"/file/{zip_id}/Gerber.zip").headers["content-disposition"].startswith("attachment")
+    # trash and back: the files come along
+    stored = files[0]["stored"]
+    client.post(f"/i/{t}/delete")
+    con = db.connect()
+    assert (db.FILE_DIR / stored).is_file()
+    trash_id = con.execute("SELECT id FROM trash ORDER BY id DESC LIMIT 1").fetchone()[0]
+    new = db.restore(con, trash_id); con.commit()
+    assert [f["name"] for f in db.attachments_of(db.connect(), new)] == ["Datenblatt.pdf", "Gerber.zip"]
+    nid = db.attachments_of(db.connect(), new)[0]["id"]
+    client.post(f"/file/{nid}/delete")
+    assert not (db.FILE_DIR / stored).exists()

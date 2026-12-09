@@ -88,6 +88,9 @@ pick an existing object or create a new one; nothing is free text.
   battery …, same notation as template fields); a thing's page shows them to fill in under its category.
   *New field* adds one with several values that can be filled in more than once, e.g. *Source: supplier,
   order number, URL* with one row per supplier; a URL gets a link.
+- **Files.** Datasheets, manuals, drawings and archives (PDF, pictures, ZIP/7z/RAR/tar…, up to 100 MB each)
+  attach to any item; PDFs and pictures open in the browser. They go to the trash with the item and are part
+  of the full backup.
 - **Booking in plain words.** On *Ask*, "took two 10k lin pots" or "5 more AA batteries" makes the AI
   propose the booking (thing, place, quantity before and after); one tap on *Book* carries it out.
 - **Mass editing.** In the inventory lists and the search, *Select* puts a box in front of every entry

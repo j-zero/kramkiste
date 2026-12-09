@@ -600,5 +600,12 @@
  "Name, e.g. Source": "Name, z. B. Bezugsquelle",
  "Values, e.g. supplier, order number, URL": "Werte, z. B. Händler, Bestellnummer, URL",
  "Fields with several values that can be filled in more than once, e.g. a source: supplier, order number, URL – one row per supplier.": "Felder mit mehreren Werten, die sich mehrfach ausfüllen lassen, z. B. Bezugsquelle: Händler, Bestellnummer, URL – eine Zeile je Händler.",
- "New field": "Neues Feld"
+ "New field": "Neues Feld",
+ "Files": "Dateien",
+ "Attach files": "Dateien anhängen",
+ "PDF, pictures, archives – up to 100 MB each": "PDF, Bilder, Archive – je bis 100 MB",
+ "Delete this file?": "Diese Datei löschen?",
+ "Not found.": "Nicht gefunden.",
+ "Not attached (only PDF, pictures and archives up to 100 MB): {names}": "Nicht angehängt (nur PDF, Bilder und Archive bis 100 MB): {names}",
+ "Files attached: {n}": "Dateien angehängt: {n}"
 }

@@ -1599,3 +1599,8 @@ document.querySelectorAll("[data-groups]").forEach((box) => {
   area.value.split("\n").filter((l) => l.includes("=")).forEach((l) => { const k = l.indexOf("="); row(l.slice(0, k).trim(), l.slice(k + 1).trim()); });
   add.addEventListener("click", () => row("", "").querySelector("input").focus());
 });
+
+// Attaching files: choosing them sends them at once
+document.querySelectorAll("[data-autosubmit-files] input[type=file]").forEach((input) => {
+  input.addEventListener("change", () => { if (input.files.length) input.form.requestSubmit(); });
+});

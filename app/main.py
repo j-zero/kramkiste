@@ -118,6 +118,7 @@ def _approx(value: str) -> str:
 
 
 templates.env.filters["approx"] = _approx
+templates.env.filters["filesize"] = lambda n: (f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB").replace(".", ",")
 templates.env.tests["match_url"] = lambda v: bool(db.URL.match(str(v or "").strip()))
 
 # Colour themes, chosen per user (Settings): name shown, background for the browser bar. The colours are in app.css.
@@ -400,6 +401,90 @@ def _remove_stale_photos() -> None:
     for f in db.PHOTO_DIR.iterdir():
         if f.name not in known and time.time() - f.stat().st_mtime > 86400:
             f.unlink(missing_ok=True)
+
+
+# Attachments: PDF, pictures and archives, recognised by their first bytes (not by the name).
+MAX_FILE = 100 * 1024 * 1024
+FILE_KINDS = (  # (magic test, extension, media type, shown in the browser)
+    (lambda b: b[:5] == b"%PDF-", "pdf", "application/pdf", True),
+    (lambda b: b[:3] == b"\xff\xd8\xff", "jpg", "image/jpeg", True),
+    (lambda b: b[:8] == b"\x89PNG\r\n\x1a\n", "png", "image/png", True),
+    (lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP", "webp", "image/webp", True),
+    (lambda b: b[:6] in (b"GIF87a", b"GIF89a"), "gif", "image/gif", True),
+    (lambda b: b[:4] == b"PK\x03\x04" or b[:4] == b"PK\x05\x06", "zip", "application/zip", False),
+    (lambda b: b[:6] == b"7z\xbc\xaf\x27\x1c", "7z", "application/x-7z-compressed", False),
+    (lambda b: b[:7] == b"Rar!\x1a\x07", "rar", "application/vnd.rar", False),
+    (lambda b: b[:2] == b"\x1f\x8b", "gz", "application/gzip", False),
+    (lambda b: b[:3] == b"BZh", "bz2", "application/x-bzip2", False),
+    (lambda b: b[:6] == b"\xfd7zXZ\x00", "xz", "application/x-xz", False),
+    (lambda b: b[:4] == b"\x28\xb5\x2f\xfd", "zst", "application/zstd", False),
+    (lambda b: b[257:262] == b"ustar", "tar", "application/x-tar", False),
+)
+FILE_NAME = re.compile(r"^[0-9a-f]{32}\.[a-z0-9]{1,4}$")
+
+
+def _file_kind(head: bytes):
+    return next((k for k in FILE_KINDS if k[0](head)), None)
+
+
+@app.post("/i/{item_id}/files")
+def files_add(item_id: int, c: Ctx = Depends(ctx), file: list[UploadFile] = File(default=[])):
+    """Attach files to an item: datasheets, manuals, drawings, archives."""
+    _get_item(c, item_id)
+    added, refused = 0, []
+    for up in file[:20]:
+        if not up or not up.filename:
+            continue
+        head = up.file.read(512)
+        kind = _file_kind(head)
+        if not kind:
+            refused.append(up.filename)
+            continue
+        stored = f"{uuid.uuid4().hex}.{kind[1]}"
+        target = db.FILE_DIR / stored
+        size = len(head)
+        with open(target, "wb") as out:              # written in pieces: archives can be large
+            out.write(head)
+            while chunk := up.file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_FILE:
+                    break
+                out.write(chunk)
+        if size > MAX_FILE:
+            target.unlink(missing_ok=True)
+            refused.append(up.filename)
+            continue
+        name = Path(up.filename).name.strip()[:200] or stored
+        c.con.execute("INSERT INTO attachment(item_id,name,stored,size,type) VALUES(?,?,?,?,?)", (item_id, name, stored, size, kind[2]))
+        db.log(c.con, item_id, "file", name)
+        added += 1
+    if refused:
+        return c.redirect(f"/i/{item_id}", c.t("Not attached (only PDF, pictures and archives up to 100 MB): {names}", names=", ".join(refused)))
+    return c.redirect(f"/i/{item_id}", c.t("Files attached: {n}", n=added) if added else "Nothing selected.")
+
+
+@app.get("/file/{file_id}/{name}")
+def file_get(file_id: int, name: str, c: Ctx = Depends(ctx)):
+    r = c.con.execute("SELECT * FROM attachment WHERE id=?", (file_id,)).fetchone()
+    if not r or not FILE_NAME.match(r["stored"]) or not (db.FILE_DIR / r["stored"]).is_file():
+        return Response(status_code=404)
+    inline = any(k[2] == r["type"] and k[3] for k in FILE_KINDS)
+    return FileResponse(db.FILE_DIR / r["stored"], media_type=r["type"], filename=r["name"],
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox",
+                                 "Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/file/{file_id}/delete")
+def file_delete(file_id: int, c: Ctx = Depends(ctx)):
+    r = c.con.execute("SELECT * FROM attachment WHERE id=?", (file_id,)).fetchone()
+    if not r:
+        return c.redirect("/", "Not found.")
+    c.con.execute("DELETE FROM attachment WHERE id=?", (file_id,))
+    db.log(c.con, r["item_id"], "file removed", r["name"])
+    if FILE_NAME.match(r["stored"]):
+        (db.FILE_DIR / r["stored"]).unlink(missing_ok=True)
+    return c.redirect(f"/i/{r['item_id']}")
 
 
 @app.get("/media/{name}")
@@ -789,7 +874,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, col_groups=col_groups,
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, files=db.attachments_of(c.con, item_id), col_groups=col_groups,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
@@ -2353,7 +2438,7 @@ def export_csv(c: Ctx = Depends(ctx)):
 
 @app.get("/backup.zip")
 def backup_zip(c: Ctx = Depends(admin_ctx)):
-    """Everything in one file: a consistent copy of the database and all photos."""
+    """Everything in one file: a consistent copy of the database, all photos and attached files."""
     c.con.commit()
     snapshot = db.backup_database(force=True)
     handle = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
@@ -2363,6 +2448,9 @@ def backup_zip(c: Ctx = Depends(admin_ctx)):
         for f in sorted(db.PHOTO_DIR.iterdir()):
             if f.is_file():
                 z.write(f, f"photos/{f.name}")
+        for f in sorted(db.FILE_DIR.iterdir()):
+            if f.is_file():
+                z.write(f, f"files/{f.name}")
     return FileResponse(handle.name, media_type="application/zip", filename=f"kramkiste-backup-{time.strftime('%Y%m%d-%H%M')}.zip",
                         background=BackgroundTask(os.unlink, handle.name))
 

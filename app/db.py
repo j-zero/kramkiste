@@ -13,6 +13,7 @@ from . import units
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "./data")).resolve()
 PHOTO_DIR = DATA_DIR / "photos"
+FILE_DIR = DATA_DIR / "files"        # attachments: datasheets, manuals, archives
 DB_PATH = DATA_DIR / "kramkiste.db"
 
 # Everything is an item in one tree; the kind only changes how it is shown.
@@ -94,6 +95,12 @@ CREATE TABLE IF NOT EXISTS unit_def(
 CREATE TABLE IF NOT EXISTS category(
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS attachment(
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, stored TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS attachment_item ON attachment(item_id);
 CREATE TABLE IF NOT EXISTS photo_mark(
   id INTEGER PRIMARY KEY,
   photo_id INTEGER NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
@@ -155,6 +162,7 @@ def connect() -> sqlite3.Connection:
 
 def init() -> None:
     PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+    FILE_DIR.mkdir(parents=True, exist_ok=True)
     con = connect()
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
@@ -499,6 +507,10 @@ def refresh_search(con, item_id: int) -> None:
 
 
 # ----------------------------------------------------------------------- values
+
+def attachments_of(con, item_id: int) -> list[dict]:
+    return [dict(r) for r in con.execute("SELECT * FROM attachment WHERE item_id=? ORDER BY name COLLATE NOCASE", (item_id,))]
+
 
 def props_of(con, item_id: int) -> list[dict]:
     return [dict(r) for r in con.execute("SELECT name, value FROM prop WHERE item_id=? ORDER BY rowid", (item_id,))]
@@ -1133,6 +1145,7 @@ def delete(con, item_id: int) -> None:
         "props": rows("SELECT * FROM prop WHERE item_id IN ({m})"),
         "tags": rows("SELECT * FROM tag WHERE item_id IN ({m})"),
         "photos": rows("SELECT item_id, file FROM photo WHERE item_id IN ({m})"),
+        "files": rows("SELECT item_id, name, stored, size, type, created FROM attachment WHERE item_id IN ({m})"),
         "codes": rows("SELECT code, item_id FROM code WHERE item_id IN ({m})"),
         "stock": rows("SELECT * FROM stock WHERE item_id IN ({m}) OR parent_id IN ({m})", ids + ids),
     }
@@ -1182,6 +1195,10 @@ def restore(con, trash_id: int) -> int | None:
     for p in data["photos"]:
         if p["item_id"] in new and (PHOTO_DIR / p["file"]).is_file():
             con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new[p["item_id"]], p["file"]))
+    for f in data.get("files", []):
+        if f["item_id"] in new and (FILE_DIR / f["stored"]).is_file():
+            con.execute("INSERT INTO attachment(item_id,name,stored,size,type,created) VALUES(?,?,?,?,?,?)",
+                        (new[f["item_id"]], f["name"], f["stored"], f["size"], f["type"], f["created"]))
     for c in data["codes"]:
         if c["item_id"] in new:
             con.execute("INSERT OR IGNORE INTO code(code) VALUES(?)", (c["code"],))
@@ -1209,10 +1226,16 @@ def purge_trash(con, trash_id: int | None = None) -> None:
     for r in rows:
         con.execute("DELETE FROM trash WHERE id=?", (r["id"],))
     keep = trash_files(con) | {r[0] for r in con.execute("SELECT file FROM photo")}
+    keep_files = {f["stored"] for t in con.execute("SELECT data FROM trash") for f in json.loads(t["data"]).get("files", [])} \
+        | {r[0] for r in con.execute("SELECT stored FROM attachment")}
     for r in rows:
-        for p in json.loads(r["data"])["photos"]:
+        data = json.loads(r["data"])
+        for p in data["photos"]:
             if p["file"] not in keep:
                 (PHOTO_DIR / p["file"]).unlink(missing_ok=True)
+        for f in data.get("files", []):
+            if f["stored"] not in keep_files:
+                (FILE_DIR / f["stored"]).unlink(missing_ok=True)
 
 
 def number(text: str) -> float | None:
