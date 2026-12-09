@@ -399,3 +399,4 @@ details.meta-more > .meta-body { padding: .6rem 0 0 .8rem; border-left: 2px soli
 .compgrid .cell a { padding-top: 1.2rem; }
 .compgrid .cell a small { font-size: .8rem; }
 .compgrid .cell-edit { font-size: .95rem; }
+h1 .title-code { color: var(--muted); font-size: .7em; font-weight: 400; margin-left: .35rem; white-space: nowrap; }

@@ -1118,3 +1118,8 @@ def test_variable_grid_merge_split_swap(client):
     assert lay()[ids[3]] == "1,3,2,1" and db.item(db.connect(), box)["grid"] == "2x3"
     client.post(f"/i/{box}/grid", data={"grid": "5x1"})
     assert set(lay().values()) == {""} and "grid-template-columns: repeat(5," in client.get(f"/i/{box}").text
+
+
+def test_code_is_shown_next_to_the_name(client):
+    con = db.connect(); box = db.create(con, "container", "Tcbox"); db.assign_code(con, "TC42", box); con.commit(); con.close()
+    assert 'Tcbox <span class="code title-code">TC42</span>' in client.get(f"/i/{box}").text
