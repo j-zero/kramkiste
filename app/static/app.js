@@ -543,7 +543,7 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
   const hidden = box.querySelector("input[type=hidden]");
   const inputs = [];
   const serialize = () => { box.querySelector("input[name=tplname]").value = select.selectedOptions[0]?.textContent || ""; hidden.value = inputs.filter(([, i]) => i.value.trim()).map(([name, i]) => `${name}: ${i.value.trim()}`).join("\n"); };
-  select.addEventListener("change", () => {
+  const rebuild = () => {
     wrap.replaceChildren();
     inputs.length = 0;
     hidden.value = "";
@@ -577,7 +577,9 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
       if (current) { input.value = current; input.dispatchEvent(new Event("input")); }
     });
     serialize();
-  });
+  };
+  select.addEventListener("change", rebuild);
+  if (select.value) rebuild();
 });
 
 // Item template: fills kind, description, tags, values, compartments and contents of the new-item form.

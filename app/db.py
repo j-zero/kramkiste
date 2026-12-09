@@ -120,6 +120,10 @@ def init() -> None:
     con = connect()
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    for table, column, ddl in (("item", "vtemplate_id", "INTEGER"), ("item", "autoname", "INTEGER NOT NULL DEFAULT 0"),
+                               ("vtemplate", "pattern", "TEXT NOT NULL DEFAULT ''")):
+        if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
     if not any(r[1] == "draft" for r in con.execute("PRAGMA table_info(item)")):
         con.execute("ALTER TABLE item ADD COLUMN draft INTEGER NOT NULL DEFAULT 0")
     if not con.execute("SELECT 1 FROM label_format").fetchone():
@@ -279,14 +283,42 @@ def set_props(con, item_id: int, pairs: list[tuple[str, str]]) -> None:
 def templates(con) -> list[dict]:
     """Value templates: a name and fields; a field line is "Name" or "Name: option | option" (suggestions)."""
     out = []
-    for r in con.execute("SELECT id, name, fields FROM vtemplate ORDER BY name COLLATE NOCASE"):
+    for r in con.execute("SELECT id, name, fields, pattern FROM vtemplate ORDER BY name COLLATE NOCASE"):
         fields = []
         for line in r["fields"].splitlines():
             name, _sep, opts = line.partition(":")
             if name.strip():
                 fields.append({"name": name.strip(), "options": [o.strip() for o in opts.split("|") if o.strip()]})
-        out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"]})
+        out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"]})
     return out
+
+
+def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
+    """The item follows a value template: its fields are shown for it and, with autoname, its name follows the pattern."""
+    con.execute("UPDATE item SET vtemplate_id=?, autoname=? WHERE id=?", (template_id, 1 if autoname else 0, item_id))
+
+
+def apply_pattern(con, item_id: int) -> None:
+    """Name from the template pattern, "Potentiometer {Resistance} {Curve}" -> "Potentiometer 10 kOhm log"."""
+    it = con.execute("SELECT vtemplate_id, autoname FROM item WHERE id=?", (item_id,)).fetchone()
+    if not it or not it["vtemplate_id"] or not it["autoname"]:
+        return
+    tpl = con.execute("SELECT pattern FROM vtemplate WHERE id=?", (it["vtemplate_id"],)).fetchone()
+    if not tpl or not tpl["pattern"].strip():
+        return
+    values = {p["name"].casefold(): p["value"] for p in props_of(con, item_id)}
+    name = re.sub(r"\{([^}]*)\}", lambda m: values.get(m.group(1).strip().casefold(), ""), tpl["pattern"])
+    name = " ".join(name.replace(" ,", ",").split()).strip(" ,")
+    if name:
+        con.execute("UPDATE item SET name=?, updated=CURRENT_TIMESTAMP WHERE id=?", (name, item_id))
+        refresh_search(con, item_id)
+
+
+def apply_template_everywhere(con, template_id: int) -> int:
+    ids = [r[0] for r in con.execute("SELECT id FROM item WHERE vtemplate_id=?", (template_id,))]
+    for i in ids:
+        apply_pattern(con, i)
+    return len(ids)
 
 
 def itemtpls(con) -> list[dict]:

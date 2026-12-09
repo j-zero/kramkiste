@@ -490,11 +490,12 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
     kind = kind if kind in db.KINDS else "thing"
+    auto_named = not name.strip()
     if not name.strip() and tplvalues.strip() and not description.strip():
         # Template chosen, no name: "Potentiometer B 10k 16mm" from the template and its values.
         name = " ".join([tplname.strip(), *[v for _n, v in db.parse_props(tplvalues)]]).strip()
@@ -530,6 +531,9 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
     db.add_tags(c.con, new_id, db.parse_tags(tags))
     db.set_props(c.con, new_id, db.parse_props(values) + db.parse_props(tplvalues))
+    if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
+        db.link_template(c.con, new_id, int(tplid), auto_named)
+        db.apply_pattern(c.con, new_id)
     for stored in _store_photos(photo):
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
@@ -566,8 +570,10 @@ def edit_page(item_id: int, c: Ctx = Depends(ctx)):
 @app.post("/i/{item_id}/edit")
 def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(""),
               description: str = Form(""), quantity: str = Form("")):
-    _get_item(c, item_id)
+    old = _get_item(c, item_id)
     db.update(c.con, item_id, kind, name, description, quantity)
+    if name.strip() != old["name"]:
+        c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
     c.con.execute("UPDATE item SET draft=0 WHERE id=?", (item_id,))      # saving the form finishes a draft
     return c.redirect(f"/i/{item_id}")
 
@@ -720,24 +726,28 @@ def templates_page(c: Ctx = Depends(ctx), edit: int = 0):
         db.set_setting(c.con, "templates_seeded", "1")
         if not db.templates(c.con):
             t = c.t
-            for name, lines in (
-                (t("Potentiometer"), [t("Resistance") + ": 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Curve") + ": A | B | C | W",
+            for name, pattern, lines in (
+                (t("Potentiometer"), "{p} {r} {c} {d} {m}".format(p=t("Potentiometer"), r="{" + t("Resistance") + "}", c="{" + t("Curve") + "}",
+                                                                 d="{" + t("Diameter") + "}", m="{" + t("Mounting") + "}"), [t("Resistance") + ": 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Curve") + ": A | B | C | W",
                                       t("Diameter") + ": 9 mm | 16 mm | 24 mm", t("Shaft") + ": " + t("straight") + " | " + t("knurled"),
                                       t("Mounting") + ": " + t("PCB") + " | " + t("Solder lug"), t("Channels") + ": Mono | Stereo"]),
-                (t("Resistor"), [t("Value") + ": 100 Ω | 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
+                (t("Resistor"), "{p} {v} {m} {w}".format(p=t("Resistor"), v="{" + t("Value") + "}", m="{" + t("Material") + "}", w="{" + t("Power") + "}"), [t("Value") + ": 100 Ω | 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
                                  t("Power") + ": 1/8 W | 1/4 W | 1/2 W | 1 W", t("Tolerance") + ": 1 % | 5 %"]),
             ):
-                c.con.execute("INSERT INTO vtemplate(name,fields) VALUES(?,?)", (name, "\n".join(lines)))
+                c.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?)", (name, "\n".join(lines), pattern))
     return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None))
 
 
 @app.post("/templates")
-def templates_save(c: Ctx = Depends(ctx), name: str = Form(""), fields: str = Form("")):
+def templates_save(c: Ctx = Depends(ctx), name: str = Form(""), fields: str = Form(""), pattern: str = Form("")):
     if not name.strip():
         return c.redirect("/templates", "A name is required.")
-    c.con.execute("INSERT INTO vtemplate(name,fields) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET fields=excluded.fields",
-                  (name.strip(), fields.strip()))
-    return c.redirect("/templates", "Saved.")
+    c.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?) "
+                  "ON CONFLICT(name) DO UPDATE SET fields=excluded.fields, pattern=excluded.pattern",
+                  (name.strip(), fields.strip(), pattern.strip()))
+    tid = c.con.execute("SELECT id FROM vtemplate WHERE name=?", (name.strip(),)).fetchone()["id"]
+    n = db.apply_template_everywhere(c.con, tid)
+    return c.redirect("/templates", c.t("Saved, {n} items renamed.", n=n) if n else "Saved.")
 
 
 @app.post("/itemtpl/{tid}/delete")
@@ -768,10 +778,13 @@ def templates_delete(tid: int, c: Ctx = Depends(ctx)):
 
 @app.post("/i/{item_id}/props")
 def props_add(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), value: str = Form(""), values: str = Form(""),
-              tplvalues: str = Form("")):
-    _get_item(c, item_id)
+              tplvalues: str = Form(""), tplid: str = Form("")):
+    it = _get_item(c, item_id)
+    if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
+        db.link_template(c.con, item_id, int(tplid), True if it["vtemplate_id"] != int(tplid) else bool(it["autoname"]))
     pairs = db.parse_props(values) + db.parse_props(tplvalues) + ([(" ".join(name.split()), value.strip())] if name.strip() and value.strip() else [])
     db.set_props(c.con, item_id, pairs)
+    db.apply_pattern(c.con, item_id)
     return c.redirect(f"/i/{item_id}")
 
 
@@ -801,6 +814,8 @@ def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay:
     it = _get_item(c, item_id)
     if name.strip():
         db.update(c.con, item_id, it["kind"], name, it["description"], it["quantity"])
+        if name.strip() != it["name"]:
+            c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
     return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] and not stay else f"/i/{item_id}")
 
 

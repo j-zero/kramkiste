@@ -613,3 +613,21 @@ def test_item_templates(client):
     assert "data-itemtpl" in client.get("/new?nocode=1").text and "Zzkasten" in client.get("/templates").text
     client.post(f"/itemtpl/{tpl['id']}/delete")
     assert db.itemtpls(db.connect()) == []
+
+
+def test_template_pattern_names_things_and_follows_changes(client):
+    from app import db
+    client.post("/templates", data={"name": "Zzpoti", "fields": "Resistance: 10 kOhm\nCurve: lin | log\nDiameter", "pattern": "Zzpoti {Resistance} {Curve} {Diameter}"})
+    tid = [t for t in db.templates(db.connect()) if t["name"] == "Zzpoti"][0]["id"]
+    client.post("/new", data={"kind": "thing", "name": "", "tplid": str(tid), "tplname": "Zzpoti", "tplvalues": "Resistance: 10 kOhm\nCurve: log"})
+    t = db.connect().execute("SELECT id, name, autoname, vtemplate_id FROM item WHERE vtemplate_id=?", (tid,)).fetchone()
+    assert t["name"] == "Zzpoti 10 kOhm log" and t["autoname"] == 1
+    client.post(f"/i/{t['id']}/props", data={"name": "", "value": "", "tplid": str(tid), "tplvalues": "Diameter: 16 mm"})
+    assert db.item(db.connect(), t["id"])["name"] == "Zzpoti 10 kOhm log 16 mm"
+    # the template changes: every item of it is renamed
+    r = client.post("/templates", data={"name": "Zzpoti", "fields": "Resistance\nCurve\nDiameter", "pattern": "Poti {Diameter} {Resistance}"}, follow_redirects=False)
+    assert db.item(db.connect(), t["id"])["name"] == "Poti 16 mm 10 kOhm"
+    # a name typed by hand stops the automatic name
+    client.post(f"/i/{t['id']}/rename", data={"name": "My poti"})
+    client.post(f"/i/{t['id']}/props", data={"name": "", "value": "", "tplid": str(tid), "tplvalues": "Diameter: 9 mm"})
+    assert db.item(db.connect(), t["id"])["name"] == "My poti"

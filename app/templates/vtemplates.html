@@ -5,7 +5,7 @@
 <p class="muted">{{ _("A template lists the values a kind of thing has. Suggestions after a colon, separated by |.") }}</p>
 <div class="list">
   {% for t in vtemplates %}
-  <div class="stock-row"><a class="grow" href="/templates?edit={{ t.id }}"><strong>{{ t.name }}</strong> <small class="muted">{{ t.fields|map(attribute="name")|join(", ") }}</small></a>
+  <div class="stock-row"><a class="grow" href="/templates?edit={{ t.id }}"><strong>{{ t.name }}</strong> <small class="muted">{{ t.pattern or (t.fields|map(attribute="name")|join(", ")) }}</small></a>
     <form method="post" action="/templates/{{ t.id }}/delete" data-confirm="{{ _('Delete this template?') }}" class="inline"><button class="icon-btn del" title="{{ _('Delete') }}">×</button></form></div>
   {% else %}<p class="muted">{{ _("No templates yet.") }}</p>{% endfor %}
 </div>
@@ -20,6 +20,8 @@
 <h2>{{ _("Edit template") if edit else _("New template") }}</h2>
 <form method="post" action="/templates" class="stack">
   <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}"></label>
+  <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}"></label>
+  <p class="muted">{{ _("Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.") }}</p>
   <label>{{ _("Values, one per line") }}<textarea name="fields" rows="6" placeholder="{{ _('Resistance') }}: 1 kΩ | 10 kΩ&#10;{{ _('Curve') }}: A | B | C&#10;{{ _('Diameter') }}">{{ edit.text if edit }}</textarea></label>
   <button class="primary">{{ _("Save") }}</button>
 </form>

@@ -64,8 +64,8 @@
     <button title="{{ _('Add value') }}">+</button>
     <datalist id="known-props">{% for n in known_props %}<option value="{{ n }}">{% endfor %}</datalist>
   </form>
-  {% if vtemplates %}<details class="prop-tpl" {{ "open" if not props }}><summary>{{ _("From a template") }}</summary>
-    <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_, propdict) }}<button>{{ _("Save") }}</button></form>
+  {% if vtemplates %}<details class="prop-tpl" {{ "open" if (not props or item.vtemplate_id) }}><summary>{{ _("From a template") }}</summary>
+    <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button>{{ _("Save") }}</button></form>
   </details>{% endif %}
 </div>
 {% endif %}
