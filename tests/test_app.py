@@ -1729,9 +1729,9 @@ def test_repeatable_collection_fields(client):
     elec = con.execute("INSERT INTO collection(name) VALUES('Zzwiederhol')").lastrowid
     t = db.create(con, "thing", "Zzpoti wiederholt"); db.set_collection(con, t, elec)
     con.commit()
-    client.post(f"/collections/{elec}/fields", data={"fields": "", "repeat_fields": "Bezugsquelle = Händler, Bestellnummer, URL"})
+    client.post(f"/collections/{elec}/fields", data={"fields": "", "repeat_fields": "Bezugsquelle + = Händler, Bestellnummer, URL\nLieferung = Lieferant, Bestellnummer2"})
     page = client.get(f"/i/{t}").text
-    assert 'data-field="Händler"' in page and "+ Bezugsquelle" in page
+    assert 'data-field="Händler"' in page and 'data-field="Lieferant"' in page and page.count("col-row-add") == 1
     client.post(f"/i/{t}/props", data={"values": "Händler: Firma1\nBestellnummer: 12345\nURL: https://firma1.example/12345\n"
                                                  "Händler 2: Firma2\nBestellnummer 2: 54321\nURL 2: https://firma2.example/54321"})
     page = client.get(f"/i/{t}").text

@@ -1560,8 +1560,8 @@ document.querySelectorAll("[data-colvalues]").forEach((form) => {
   window.addEventListener("pagehide", save);
   form.querySelectorAll("input[data-field]").forEach(wire);
   form.querySelectorAll("[data-colrows]").forEach((rows) => {
-  rows.querySelector(".col-row-add").addEventListener("click", () => {
-    const all = rows.querySelectorAll(".col-row");
+  rows.querySelector(".col-row-add")?.addEventListener("click", () => {
+    const all = rows.querySelectorAll(".col-row:not(.col-head)");
     const last = all[all.length - 1];
     const row = last.cloneNode(true);
     row.querySelectorAll(".col-link").forEach((a) => a.remove());
@@ -1570,34 +1570,65 @@ document.querySelectorAll("[data-colvalues]").forEach((form) => {
     last.after(row);
     row.querySelector("input").focus();
   });
-  rows.querySelectorAll(".col-row").forEach((row) => row.querySelector(".col-row-off").addEventListener("click", () => {
+  rows.querySelectorAll(".col-row:not(.col-head)").forEach((row) => row.querySelector(".col-row-off")?.addEventListener("click", () => {
     row.querySelectorAll("input[data-field]").forEach((i) => { i.value = ""; });
     save();
   }));
   });
 });
 
-// Collections: repeatable fields as "Name = value, value, value"; one line per field with its values
+// Collections: tables, one line each: "Name + = column, column" (with "+": several rows allowed)
 document.querySelectorAll("[data-groups]").forEach((box) => {
   const area = box.querySelector("textarea");
   const add = box.querySelector(".group-add");
+  const d = box.dataset;
   const write = () => {
-    area.value = [...box.querySelectorAll(".group-row")].map((r) => [r.querySelector(".gname").value.trim(), r.querySelector(".gparts").value.trim()])
-      .filter(([n, p]) => n && p).map(([n, p]) => `${n} = ${p}`).join("\n");
+    area.value = [...box.querySelectorAll(".group-card")].map((card) => {
+      const name = card.querySelector(".gname").value.replace(/[=+]/g, " ").trim();
+      const cols = [...card.querySelectorAll(".gcol")].map((i) => i.value.replace(/[,=]/g, " ").trim()).filter(Boolean);
+      return name && cols.length ? `${name}${card.querySelector(".gmulti").checked ? " +" : ""} = ${cols.join(", ")}` : "";
+    }).filter(Boolean).join("\n");
   };
-  const row = (name, parts) => {
-    const r = Object.assign(document.createElement("div"), { className: "group-row" });
-    const n = Object.assign(document.createElement("input"), { className: "gname", value: name, placeholder: box.dataset.lName, autocomplete: "off" });
-    const p = Object.assign(document.createElement("input"), { className: "gparts", value: parts, placeholder: box.dataset.lParts, autocomplete: "off" });
-    const x = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "×", title: box.dataset.lRemove });
-    x.addEventListener("click", () => { r.remove(); write(); });
-    [n, p].forEach((i) => i.addEventListener("input", write));
-    r.append(n, p, x);
-    add.before(r);
-    return r;
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const card = (name, cols, multiple) => {
+    const c = el("div", { className: "group-card" });
+    const head = el("div", { className: "group-head" });
+    const n = el("input", { className: "gname", value: name, placeholder: d.lName, autocomplete: "off" });
+    const multi = el("label", { className: "check" });
+    const box2 = el("input", { type: "checkbox", className: "gmulti", checked: multiple });
+    multi.append(box2, " " + d.lMultiple);
+    const x = el("button", { type: "button", className: "link", textContent: "×", title: d.lRemove });
+    x.addEventListener("click", () => { c.remove(); write(); });
+    head.append(n, multi, x);
+    const row = el("div", { className: "group-cols" });
+    const plus = el("button", { type: "button", className: "link", textContent: "+ " + d.lAddColumn });
+    const col = (value) => {
+      const w = el("span", { className: "gcolwrap" });
+      const i = el("input", { className: "gcol", value, placeholder: d.lColumn, autocomplete: "off" });
+      const rm = el("button", { type: "button", className: "link", textContent: "×", title: d.lRemove });
+      rm.addEventListener("click", () => { w.remove(); write(); });
+      i.addEventListener("input", write);
+      w.append(i, rm);
+      plus.before(w);
+      return i;
+    };
+    row.append(plus);
+    plus.addEventListener("click", () => col("").focus());
+    (cols.length ? cols : ["", ""]).forEach(col);
+    n.addEventListener("input", write);
+    box2.addEventListener("change", write);
+    c.append(head, row);
+    add.before(c);
+    return c;
   };
-  area.value.split("\n").filter((l) => l.includes("=")).forEach((l) => { const k = l.indexOf("="); row(l.slice(0, k).trim(), l.slice(k + 1).trim()); });
-  add.addEventListener("click", () => row("", "").querySelector("input").focus());
+  area.value.split("\n").filter((l) => l.includes("=")).forEach((l) => {
+    const k = l.indexOf("=");
+    let name = l.slice(0, k).trim();
+    const multiple = name.endsWith("+");
+    name = name.replace(/\+$/, "").trim();
+    card(name, l.slice(k + 1).split(",").map((x) => x.trim()).filter(Boolean), multiple);
+  });
+  add.addEventListener("click", () => card("", [], true).querySelector(".gname").focus());
 });
 
 // Attaching files: choosing them sends them at once

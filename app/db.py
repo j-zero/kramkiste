@@ -573,14 +573,17 @@ def collection_fields(con, item_id: int) -> tuple[str, list[dict]]:
 
 
 def parse_groups(text: str) -> list[dict]:
-    """Repeatable fields of a collection, one per line: "Source = supplier, order number, URL".
-    Each part may carry a unit and suggestions like a template field ("Price [€]")."""
+    """Tables of a collection, one per line: "Source + = supplier, order number, URL" (the "+": as many rows as
+    needed) or "Delivery = supplier, order number" (one row). A column may carry a unit like a template field."""
     groups = []
     for line in (text or "").splitlines():
         name, _sep, parts = line.partition("=")
+        name = name.strip()
+        multiple = name.endswith("+")
+        name = name.rstrip("+").strip()
         fields = parse_fields("\n".join(p.strip() for p in parts.split(",") if p.strip()))
-        if name.strip() and fields:
-            groups.append({"name": name.strip(), "fields": fields})
+        if name and fields:
+            groups.append({"name": name, "fields": fields, "multiple": multiple})
     return groups
 
 
@@ -598,6 +601,7 @@ def collection_rows(con, item_id: int) -> list[dict]:
                 m = re.fullmatch(re.escape(f["name"]) + r" (\d+)", name)
                 if m:
                     count = max(count, int(m.group(1)))
+        count = count if g["multiple"] else 1
         g["rows"] = [[{**f, "key": f["name"] if n == 1 else f"{f['name']} {n}",
                        "value": values.get(f["name"] if n == 1 else f"{f['name']} {n}", "")} for f in g["fields"]]
                      for n in range(1, count + 1)]

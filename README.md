@@ -86,8 +86,9 @@ pick an existing object or create a new one; nothing is free text.
   as a whole (`9-11`). Containers need no code: a name such as *Bag of chicken* is enough.
 - **Fields per collection.** A collection can name fields every thing in it has (order number, plug,
   battery …, same notation as template fields); a thing's page shows them to fill in under its category.
-  *New field* adds one with several values that can be filled in more than once, e.g. *Source: supplier,
-  order number, URL* with one row per supplier; a URL gets a link.
+  A collection can also have *tables*: named columns such as *supplier | order number | URL* for electronics
+  or *supplier | order number* for food; with *several rows allowed* a thing gets one row per supplier.
+  A URL gets a link.
 - **Files.** Datasheets, manuals, drawings and archives (PDF, pictures, ZIP/7z/RAR/tar…, up to 100 MB each)
   attach to any item; PDFs and pictures open in the browser. They go to the trash with the item and are part
   of the full backup.

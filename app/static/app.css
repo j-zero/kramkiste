@@ -679,3 +679,15 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 .file-row a.grow { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow-wrap: anywhere; text-decoration: none; color: inherit; }
 .file-ext { flex: none; font-size: .7rem; font-weight: 700; padding: .15rem .35rem; border-radius: 4px; background: var(--accent); color: var(--bg); }
 .file-add { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; }
+/* Tables of a collection */
+.col-rows .col-row { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)) 1.6rem; gap: .35rem; align-items: center; }
+.col-rows .col-row .col-cell { min-width: 0; flex: none; }
+.col-rows .col-head span { font-size: .8rem; color: var(--muted, #999); padding-left: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groups .group-card { border: 1px solid var(--line, rgba(127,127,127,.3)); border-radius: 10px; padding: .6rem; margin-bottom: .6rem; display: grid; gap: .5rem; }
+.groups .group-head { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.groups .group-head .gname { flex: 1 1 12rem; }
+.groups .group-head .check { margin: 0; white-space: nowrap; }
+.groups .group-cols { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.groups .gcolwrap { display: inline-flex; align-items: center; gap: .1rem; flex: 1 1 9rem; }
+.groups .gcolwrap input { width: 100%; }
+.groups h4, .col-fields h4 { margin: .8rem 0 .2rem; }

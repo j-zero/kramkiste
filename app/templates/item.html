@@ -45,14 +45,15 @@
     <input data-field="{{ f.name }}" data-unit="{{ f.unit }}" value="{{ current }}" autocomplete="off"{% if f.shown %} list="colopt-{{ loop.index }}"{% endif %} placeholder="{{ f.unit }}">
     {% if f.shown %}<datalist id="colopt-{{ loop.index }}">{% for o in f.shown %}<option value="{{ o }}">{% endfor %}</datalist>{% endif %}
   </label>{% endfor %}
-  {% for g in col_groups %}{% set gi = loop.index %}<div class="col-rows" data-colrows>
+  {% for g in col_groups %}{% set gi = loop.index %}<div class="col-rows" data-colrows style="--cols: {{ g.fields|length }}">
     <small class="muted">{{ g.name }}</small>
+    <div class="col-row col-head">{% for f in g.fields %}<span>{{ f.name }}{% if f.unit %} [{{ f.unit }}]{% endif %}</span>{% endfor %}<span></span></div>
     {% for r in g.rows %}<div class="col-row">
-      {% for f in r %}<span class="col-cell"><input data-field="{{ f.key }}" data-base="{{ f.name }}" data-unit="{{ f.unit }}" value="{{ f.value }}" placeholder="{{ f.name }}" autocomplete="off"{% if f.shown %} list="colrep-{{ gi }}-{{ loop.index }}"{% endif %}>{% if f.value is match_url %}<a class="col-link" href="{{ f.value }}" target="_blank" rel="noopener" title="{{ _('Open') }}">↗</a>{% endif %}</span>{% endfor %}
-      <button type="button" class="link col-row-off" title="{{ _('Remove') }}">×</button>
+      {% for f in r %}<span class="col-cell"><input data-field="{{ f.key }}" data-base="{{ f.name }}" data-unit="{{ f.unit }}" value="{{ f.value }}" aria-label="{{ f.name }}" autocomplete="off"{% if f.shown %} list="colrep-{{ gi }}-{{ loop.index }}"{% endif %}>{% if f.value is match_url %}<a class="col-link" href="{{ f.value }}" target="_blank" rel="noopener" title="{{ _('Open') }}">↗</a>{% endif %}</span>{% endfor %}
+      {% if g.multiple %}<button type="button" class="link col-row-off" title="{{ _('Remove') }}">×</button>{% else %}<span></span>{% endif %}
     </div>{% endfor %}
     {% for f in g.fields %}{% if f.shown %}<datalist id="colrep-{{ gi }}-{{ loop.index }}">{% for o in f.shown %}<option value="{{ o }}">{% endfor %}</datalist>{% endif %}{% endfor %}
-    <button type="button" class="link col-row-add">+ {{ g.name }}</button>
+    {% if g.multiple %}<button type="button" class="link col-row-add">+ {{ _("Row") }}</button>{% endif %}
   </div>{% endfor %}
   <input type="hidden" name="values"><input type="hidden" name="clear">
   <button class="primary" hidden>{{ _("Save") }}</button>
