@@ -685,9 +685,9 @@ def test_search_filter_by_kind(client):
     con = db.connect(); db.create(con, "place", "Zzmagnet shelf", None, "", ""); db.create(con, "container", "Zzmagnet box", None, "", ""); db.create(con, "thing", "Zzmagnet round", None, "", ""); con.commit()
     both = client.get("/search?q=zzmagnet").text
     assert "Zzmagnet shelf" in both and "Zzmagnet box" in both and "Zzmagnet round" in both
+    assert both.count('class="tag check"') == 3 and 'data-kind="thing"' in both and 'data-kindfilter' in both      # check buttons, the page filters
     things = client.get("/search?q=zzmagnet&kind=thing").text
-    assert "Zzmagnet round" in things and "Zzmagnet box" not in things and "Zzmagnet shelf" not in things
-    assert "Zzmagnet shelf" in client.get("/search?q=zzmagnet&kind=place").text and "Zzmagnet box" in client.get("/search?q=zzmagnet&kind=container").text
+    assert 'class="tag check on" data-kind="thing"' in things and "Zzmagnet box" in things                          # kind only preselects
     page = client.get("/inventory").text
     assert 'class="searchbar"' in page and 'name="kind"' not in page and "search-go" in page        # no dropdown: the tabs do that
 

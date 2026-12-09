@@ -506,5 +506,6 @@
  "Tap a box, then the slot where it belongs. Two boxes change places.": "Tipp eine Box an und dann den Platz, an den sie gehört. Zwei Boxen tauschen die Plätze.",
  "Shows the boxes and places in here as a shelf with slots that can be rearranged. A new size places everything in order again; empty removes the view.": "Zeigt die Boxen und Orte hier drin als Regal mit Plätzen, die sich umstellen lassen. Eine neue Größe ordnet alles wieder der Reihe nach an; leer entfernt die Ansicht.",
  "Set up the shelf view": "Regalansicht einrichten",
- "Similar things lie here:": "Ähnliche Dinge liegen hier:"
+ "Similar things lie here:": "Ähnliche Dinge liegen hier:",
+ "Filter by kind": "Nach Art filtern"
 }

@@ -514,3 +514,10 @@ body > footer { width: 100%; box-sizing: border-box; margin: 1rem auto .8rem; }
 .place-hints .grow { flex: 1 0 100%; }
 .place-hints button { text-align: left; white-space: normal; }
 .place-hints button small { opacity: .75; font-weight: 400; }
+/* Check buttons above the tags of a search: things, containers, places */
+.chips.kindfilter { margin: .5rem 0 .2rem; }
+.chips.kindfilter[hidden] { display: none; }
+.tag.check { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.tag.check::before { content: ""; width: .95rem; height: .95rem; border: 1.5px solid currentColor; border-radius: 3px; box-sizing: border-box; flex: none; }
+.tag.check.on::before { content: "✓"; display: flex; align-items: center; justify-content: center; font-size: .75rem; line-height: 1; font-weight: 700; }
+.tag.check small { font-size: .8em; opacity: .75; }

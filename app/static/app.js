@@ -648,15 +648,22 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
   const items = [...document.querySelectorAll(".thing-item")];
   const field = document.getElementById("thing-filter");
   const bar = document.querySelector("[data-tagfilter]");
-  if (!items.length || (!field && !bar)) return;
+  const kindBar = document.querySelector("[data-kindfilter]");
+  if (!items.length || (!field && !bar && !kindBar)) return;
   const picked = new Set(bar && bar.dataset.selected ? [bar.dataset.selected] : []);
+  // check buttons for things, containers, places: none ticked shows everything
+  const kindButtons = kindBar ? [...kindBar.querySelectorAll("[data-kind]")] : [];
+  if (kindBar) kindBar.hidden = kindButtons.length < 2;
+  const kinds = () => new Set(kindButtons.filter((b) => b.classList.contains("on")).map((b) => b.dataset.kind));
   const tagsOf = (el) => (el.dataset.tags ? el.dataset.tags.split("|") : []);
   const apply = () => {
     const words = (field ? field.value : "").toLowerCase().split(/\s+/).filter(Boolean);
     const counts = new Map();
+    const wanted = kinds();
     items.forEach((el) => {
       const tags = tagsOf(el);
-      el.hidden = !(words.every((w) => el.dataset.text.includes(w)) && [...picked].every((t) => tags.includes(t)));
+      el.hidden = !(words.every((w) => el.dataset.text.includes(w)) && [...picked].every((t) => tags.includes(t))
+        && (!wanted.size || wanted.has(el.dataset.kind)));
       if (!el.hidden) tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
     });
     if (!bar) return;
@@ -671,6 +678,10 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
     bar.hidden = !shown.length;
   };
   field?.addEventListener("input", apply);
+  kindButtons.forEach((b) => b.addEventListener("click", () => {
+    b.setAttribute("aria-pressed", String(b.classList.toggle("on")));
+    apply();
+  }));
   apply();
 })();
 
