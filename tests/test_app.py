@@ -1964,3 +1964,11 @@ def test_shopping_list_per_collection_is_kept_by_hand(client):
     client.post("/shopping/add", data={"item_id": poti})
     con = db.connect(); con.execute("DELETE FROM item WHERE id=?", (poti,)); con.commit()
     assert "Zzpoti" in client.get(f"/shopping?c={col}").text
+
+
+def test_description_is_edited_on_the_item_page(client):
+    con = db.connect(); t = db.create(con, "thing", "Zzbeschrieben", None, "alt", "1"); con.commit(); con.close()
+    assert 'name="description"' in client.get(f"/i/{t}").text
+    assert client.post(f"/i/{t}/description", data={"description": "Drei Potis\nmit Mutter"}, headers={"x-fetch": "1"}).json() == {"ok": True}
+    assert db.item(db.connect(), t)["description"] == "Drei Potis\nmit Mutter"
+    assert any(h["id"] == t for h in db.search(db.connect(), "Mutter", None, True))

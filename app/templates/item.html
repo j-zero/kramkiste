@@ -184,7 +184,10 @@
     <datalist id="known-tags">{% for t in known_tags %}<option value="{{ t }}">{% endfor %}</datalist>
   </form>
 </div>
-{% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
+<form method="post" action="/i/{{ item.id }}/description" class="desc-edit" data-desc>
+  <textarea name="description" rows="1" placeholder="{{ _('Add a description') }}" aria-label="{{ _('Description') }}">{{ item.description }}</textarea>
+  <button class="primary" hidden>{{ _("Save") }}</button>
+</form>
 <details class="links" {{ "open" if links }}>
   <summary>{{ _("Belongs to") }}{% if links %} <span class="pill">{{ links|length }}</span>{% endif %}</summary>
   <div class="list">

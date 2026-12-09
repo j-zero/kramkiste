@@ -758,3 +758,11 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .shop-tabs a.tag small, .shop-filter a.tag small { display: inline; font-size: .8em; opacity: .75; }
 .star.cart { display: inline-flex; align-items: center; height: 2.2rem; text-decoration: none; }
 .title form { margin: 0; }
+.desc-edit { margin: .6rem 0; display: grid; gap: .4rem; }
+.desc-edit textarea { width: 100%; resize: none; overflow: hidden; min-height: 2.6rem; font: inherit; line-height: 1.5;
+  background: transparent; border: 1px dashed transparent; border-radius: 8px; padding: .3rem .4rem; margin-left: -.4rem; color: var(--text); }
+.desc-edit textarea:hover { border-color: var(--line); }
+.desc-edit textarea:focus { background: var(--card); border: 1px solid var(--accent); outline: none; }
+.desc-edit textarea:placeholder-shown { border-color: var(--line); }
+.desc-edit button { justify-self: start; }
+.desc-edit.saved textarea { border-color: var(--accent); }

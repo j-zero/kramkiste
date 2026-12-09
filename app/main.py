@@ -1688,6 +1688,19 @@ def tags_remove(item_id: int, c: Ctx = Depends(ctx), tag: str = Form("")):
     return c.redirect(f"/i/{item_id}")
 
 
+@app.post("/i/{item_id}/description")
+def describe_item(item_id: int, c: Ctx = Depends(ctx), description: str = Form("")):
+    """The description, edited in place on the item's page."""
+    it = _get_item(c, item_id)
+    description = description.replace("\r\n", "\n")
+    if description.strip() != (it["description"] or "").strip():
+        db.update(c.con, item_id, it["kind"], it["name"], description.strip(), it["quantity"])
+    if c.request.headers.get("x-fetch") == "1":
+        c.con.commit()
+        return JSONResponse({"ok": True})
+    return c.redirect(f"/i/{item_id}")
+
+
 @app.post("/i/{item_id}/rename")
 def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay: str = Form("")):
     it = _get_item(c, item_id)

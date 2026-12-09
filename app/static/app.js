@@ -1807,3 +1807,22 @@ document.querySelectorAll("[data-shoplist]").forEach((list) => {
     setTimeout(() => { copy.textContent = old; }, 1500);
   });
 });
+
+// Description on an item's page: it is a text field; grows with the text, saved when left
+document.querySelectorAll("[data-desc]").forEach((form) => {
+  const area = form.elements.description;
+  const save = form.querySelector("button");
+  let saved = area.value;
+  const grow = () => { area.style.height = "auto"; area.style.height = `${area.scrollHeight + 2}px`; };
+  grow();
+  area.addEventListener("input", () => { grow(); save.hidden = area.value === saved; });
+  const send = async () => {
+    if (area.value === saved) return;
+    const value = area.value;
+    const r = await fetch(form.action, { method: "POST", headers: { "x-fetch": "1" }, body: new FormData(form) });
+    if (r.ok) { saved = value; save.hidden = area.value === saved; form.classList.add("saved"); setTimeout(() => form.classList.remove("saved"), 900); }
+  };
+  area.addEventListener("blur", send);
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(); });
+  window.addEventListener("pagehide", () => { if (area.value !== saved) navigator.sendBeacon(form.action, new FormData(form)); });
+});
