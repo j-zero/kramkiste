@@ -461,7 +461,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)
     stocks = db.stocks(c.con, item_id) if it["kind"] == "thing" else []
     kids = db.children(c.con, item_id)
-    grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["child_count"]}
+    grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
@@ -715,6 +715,33 @@ def stock_set(item_id: int, parent_id: int, c: Ctx = Depends(ctx), quantity: str
     else:
         c.con.execute("UPDATE stock SET quantity=? WHERE item_id=? AND parent_id=?", (quantity.strip(), item_id, parent_id))
     return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/addobject")
+def add_object(item_id: int, c: Ctx = Depends(ctx), qty: str = Form(""), name: str = Form(""), back: str = Form("")):
+    """One object into this place or compartment; a thing that exists already also lies here."""
+    _get_item(c, item_id)
+    text = (f"{qty.strip()}x " if qty.strip() and name.strip() else "") + name.strip()
+    nodes = outline.parse_things(text)
+    if nodes:
+        db.create_tree(c.con, nodes, item_id, True)
+    return c.redirect(f"/i/{back}" if back.isdigit() else f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/leave")
+def leave_place(item_id: int, c: Ctx = Depends(ctx), parent_id: int = Form(0), back: str = Form("")):
+    """Take a thing out of one place: it stays where else it lies, and is deleted if this was its only place."""
+    it = _get_item(c, item_id)
+    extra = c.con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (item_id,)).fetchall()
+    if parent_id == it["parent_id"]:
+        if extra:
+            c.con.execute("UPDATE item SET parent_id=?, quantity=? WHERE id=?", (extra[0]["parent_id"], extra[0]["quantity"], item_id))
+            c.con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (item_id, extra[0]["parent_id"]))
+        else:
+            db.delete(c.con, item_id)
+    else:
+        c.con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id))
+    return c.redirect(f"/i/{back}" if back.isdigit() else f"/i/{parent_id}")
 
 
 @app.post("/i/{item_id}/stock/{parent_id}/remove")

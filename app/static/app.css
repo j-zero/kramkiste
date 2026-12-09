@@ -227,3 +227,10 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .comp-head { display: grid; grid-template-columns: 1fr 2.4rem; gap: .4rem; }
 .cobjs { padding-left: .6rem; border-left: 2px solid var(--line); }
 .objlist { margin: .6rem 0; }
+
+.inline-things { margin: .2rem 0 .6rem 1.4rem; padding-left: .6rem; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: .25rem; }
+.inline-things .it { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
+.inline-things .it form { margin: 0; }
+.add-inline { display: flex; gap: .35rem; margin: .2rem 0 0; }
+.add-inline input[name=qty] { width: 3.5rem; }
+.add-inline input[name=name] { flex: 1; min-width: 0; }

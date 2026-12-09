@@ -665,3 +665,17 @@ def test_contents_are_objects_and_existing_things_are_linked(client):
 def test_new_form_values_field_is_empty_not_a_method(client):
     page = client.get("/new?nocode=1").text
     assert "built-in method" not in page and 'name="values"' in page
+
+
+def test_add_and_remove_things_in_the_compartment_list(client):
+    from app import db
+    con = db.connect(); box = db.create(con, "container", "Zzcab", None, "", ""); f1 = db.create(con, "compartment", "Fach 1", box, "", ""); con.commit()
+    page = client.get(f"/i/{box}").text
+    assert f"/i/{f1}/addobject" in page                                  # even an empty compartment can take things
+    client.post(f"/i/{f1}/addobject", data={"qty": "12", "name": "Zzinline", "back": str(box)})
+    con = db.connect(); t = con.execute("SELECT id, quantity FROM item WHERE name='Zzinline'").fetchone()
+    assert t["quantity"] == "12" and f"/i/{t['id']}/leave" in client.get(f"/i/{box}").text
+    client.post(f"/i/{f1}/addobject", data={"qty": "5", "name": "zzinline", "back": str(box)})   # same thing: not made twice
+    assert db.connect().execute("SELECT COUNT(*) FROM item WHERE name='Zzinline' COLLATE NOCASE").fetchone()[0] == 1
+    client.post(f"/i/{t['id']}/leave", data={"parent_id": str(f1), "back": str(box)})
+    assert db.connect().execute("SELECT COUNT(*) FROM item WHERE name='Zzinline'").fetchone()[0] == 0   # its only place: gone

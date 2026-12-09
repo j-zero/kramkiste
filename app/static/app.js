@@ -652,3 +652,6 @@ document.querySelectorAll("[data-itemtpl]").forEach((box) => {
     }
   });
 });
+
+// The suggestions of existing things are loaded once a page has a field that uses them.
+if (document.querySelector("input[list=thing-names]")) loadThingNames();

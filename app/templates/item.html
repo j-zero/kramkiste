@@ -126,8 +126,21 @@
       <button class="primary">{{ _("Save") }}</button>
       <button type="button" class="cancel">{{ _("Cancel") }}</button>
     </form>
-    {% if grandkids.get(k.id) %}
-    <div class="sub">{% for g in grandkids[k.id] %}<a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} ({{ g.quantity }}){% endif %}</a>{% endfor %}</div>
+    {% if k.kind != "thing" %}
+    <div class="inline-things" data-things>
+      {% for g in grandkids.get(k.id, []) %}
+      <div class="it">
+        <a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} <span class="pill">{{ g.quantity }}</span>{% endif %}</a>
+        <form method="post" action="/i/{{ g.id }}/leave"{% if g.kind != "thing" or not g.child_count %}{% endif %}><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
+      </div>
+      {% endfor %}
+      <form method="post" action="/i/{{ k.id }}/addobject" class="add-inline">
+        <input type="hidden" name="back" value="{{ item.id }}">
+        <input name="qty" inputmode="decimal" placeholder="#" aria-label="#" size="3">
+        <input name="name" list="thing-names" placeholder="{{ _('Add object') }}" autocomplete="off" required>
+        <button class="primary" title="{{ _('Add') }}">+</button>
+      </form>
+    </div>
     {% endif %}
   </div>
   {% endfor %}
