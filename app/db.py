@@ -341,27 +341,56 @@ def _like(word: str) -> str:
 
 def search(con, text: str, user_id: int | None = None, everything: bool = False,
            storage_only: bool = False, limit: int = 60) -> list[dict]:
-    """Every word must occur in name, description or quantity; codes match too."""
+    """Every word must occur in the item itself (name, description, quantity) or in one of the
+    places above it, so "room 3 shelf 4" finds the shelf and everything stored on it. Codes match too."""
     words = _words(text)
     if not words:
         return []
-    sql = ("SELECT i.* FROM item i WHERE (("
-           + " AND ".join("i.search LIKE ? ESCAPE '\\'" for _ in words) + ")")
-    args: list = [_like(w) for w in words]
+    ids: set[int] | None = None
+    for w in words:
+        found = {r[0] for r in con.execute(
+            "WITH RECURSIVE d(id) AS (SELECT id FROM item WHERE search LIKE ? ESCAPE '\\' "
+            "UNION SELECT i.id FROM item i JOIN d ON i.parent_id=d.id) SELECT id FROM d", (_like(w),))}
+        ids = found if ids is None else ids & found
+        if not ids:
+            break
     code = norm_code(text)
     if code_valid(code):
-        sql += " OR i.id IN (SELECT item_id FROM code WHERE code=?)"
-        args.append(code)
-    sql += ")"
+        ids = (ids or set()) | {r[0] for r in con.execute(
+            "SELECT item_id FROM code WHERE code=? AND item_id IS NOT NULL", (code,))}
+    if not ids:
+        return []
+    sql = "SELECT i.* FROM item i WHERE i.id IN (" + ",".join(str(int(i)) for i in ids) + ")"
+    args: list = []
     if storage_only:
         sql += " AND i.kind != 'thing'"
     if user_id and not everything:
-        s, a = visible(user_id)
-        sql += " " + s
-        args += a
-    sql += " ORDER BY (instr(i.search, ?) = 0), length(i.name), i.name LIMIT ?"
-    args += [words[0], limit]
-    return [_hit(con, r) for r in con.execute(sql, args)]
+        v, a2 = visible(user_id)
+        sql += " " + v
+        args += a2
+    # Items that contain all words themselves first, then the ones that only sit in a matching place.
+    own = " + ".join("(instr(i.search, ?) > 0)" for _ in words)
+    sql += f" ORDER BY -({own}), (instr(i.search, ?) = 0), length(i.name), i.name LIMIT ?"
+    args += [*words, words[0], limit]
+    out = []
+    for r in con.execute(sql, args):
+        h = _hit(con, r)
+        h["own"] = all(w in r["search"] for w in words)   # the words are in the item itself, not only above it
+        out.append(h)
+    return out
+
+
+def unique_hit(con, hits: list[dict]) -> dict | None:
+    """The one item a search clearly means: a single own match, or a hit that all others are inside of
+    (so "house" means the house, not the shelves in it)."""
+    own = [h for h in hits if h.get("own")]
+    if len(own) == 1:
+        return own[0]
+    pool = own or hits
+    for cand in pool[:1]:
+        if all(cand["id"] in {p["id"] for p in path(con, o["id"])} for o in hits if o["id"] != cand["id"]):
+            return cand
+    return None
 
 
 def similar(con, terms: list[str], limit: int = 15) -> list[dict]:

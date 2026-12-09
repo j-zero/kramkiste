@@ -190,5 +190,19 @@
  "Delete the {n} unused codes": "Die {n} unbenutzten Codes löschen",
  "New place": "Neuer Ort",
  "New place inside": "Neuer Ort darin",
- "New box inside": "Neue Kiste darin"
+ "New box inside": "Neue Kiste darin",
+ "Inventory": "Inventar",
+ "Expand all": "Alles aufklappen",
+ "Collapse all": "Alles zuklappen",
+ "Places": "Orte",
+ "Add places": "Orte hinzufügen",
+ "Places created.": "Orte angelegt.",
+ "One place per line, indent a line to put it inside the line above": "Ein Ort pro Zeile, eine eingerückte Zeile liegt in der Zeile darüber",
+ "Inside (empty: top level)": "Liegt in (leer: ganz oben)",
+ "Code or name of the place": "Code oder Name des Ortes",
+ "Create places": "Orte anlegen",
+ "House": "Haus",
+ "  Ground floor": "  Erdgeschoss",
+ "    Workshop": "    Werkstatt",
+ "      Shelf 4": "      Regal 4"
 }

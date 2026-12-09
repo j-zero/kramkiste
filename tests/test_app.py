@@ -261,3 +261,46 @@ def test_new_place_shortcuts(client):
     page = client.get("/new?kind=place").text
     assert "New place" in page and '<option value="place" selected>' in page
     assert page.index('name="kind"') < page.index('name="parent_text"')
+
+
+def test_path_aware_search_and_inventory(client):
+    from app import db, outline
+    con = db.connect()
+    room = db.create(con, "place", "Cellar zq", None, "", "")
+    db.create_tree(con, outline.parse("Shelf zq4\n  Box zqbox\n    Compartment 2: zqthing 10k\nShelf other"), room)
+    con.commit()
+    names = lambda q: [h["name"] for h in db.search(con, q)]
+    assert "zqthing 10k" in names("cellar zq shelf zq4")             # found by the places above it
+    assert "zqthing 10k" not in names("cellar zq other")
+    assert names("shelf zq4")[0] == "Shelf zq4"                       # the place itself comes first
+    page = client.get("/inventory").text
+    assert "Cellar zq" in page and "zqthing 10k" in page and 'href="/inventory"' in page
+
+
+def test_places_tab(client):
+    page = client.get("/places").text
+    assert 'href="/places"' in page and "Cellar zq" in page and "Shelf zq4" in page
+    assert "Box zqbox" not in page and "zqthing" not in page          # places only
+
+
+def test_add_places_form(client):
+    from app import db
+    r = client.post("/places/add", data={"names": "House zp\n  Ground floor\n    Shelf zp 4"})
+    assert r.status_code == 303
+    con = db.connect()
+    kinds = {row["name"]: row["kind"] for row in con.execute("SELECT name,kind FROM item WHERE name LIKE '%zp%' OR name='Ground floor'")}
+    assert kinds == {"House zp": "place", "Ground floor": "place", "Shelf zp 4": "place"}
+    house = con.execute("SELECT id FROM item WHERE name='House zp'").fetchone()[0]
+    floor = con.execute("SELECT parent_id FROM item WHERE name='Ground floor'").fetchone()[0]
+    assert floor == house
+    client.post("/places/add", data={"names": "Garage zp", "parent_text": "House zp"})
+    assert con.execute("SELECT parent_id FROM item WHERE name='Garage zp'").fetchone()[0] == house
+
+
+def test_parent_by_name_stays_unambiguous(client):
+    from app import db
+    con = db.connect()
+    hits = db.search(con, "house zp", None, True, storage_only=True)
+    assert db.unique_hit(con, hits)["name"] == "House zp"
+    hits = db.search(con, "house zp ground floor", None, True, storage_only=True)
+    assert db.unique_hit(con, hits)["name"] == "Ground floor"

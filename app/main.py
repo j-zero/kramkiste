@@ -275,6 +275,63 @@ def home(c: Ctx = Depends(ctx)):
                     favorites=[db._hit(c.con, f) for f in favorites])
 
 
+def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
+    rows = c.con.execute("SELECT id,parent_id,kind,name,quantity,collection_id FROM item ORDER BY pos,id").fetchall()
+    hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+    by_parent: dict = {}
+    for r in rows:
+        by_parent.setdefault(r["parent_id"], []).append(r)
+
+    def build(r, depth=0):
+        kids = [build(k, depth + 1) for k in by_parent.get(r["id"], [])] if depth < 30 else []
+        return {"id": r["id"], "name": r["name"], "kind": r["kind"], "quantity": r["quantity"],
+                "children": kids, "count": sum(1 + k["count"] for k in kids)}
+
+    def only_places(n):
+        # keep the count of everything inside, show only the places themselves
+        return {**n, "children": [only_places(k) for k in n["children"] if k["kind"] == "place"]}
+
+    roots = by_parent.get(None, [])
+    shown = [r for r in roots if everything or r["collection_id"] not in hidden]
+    tree = [build(r) for r in shown]
+    if places_only:
+        tree = [only_places(n) for n in tree if n["kind"] == "place"]
+    return {"tree": tree, "everything": everything, "hidden_roots": len(roots) - len(shown),
+            "places_only": places_only}
+
+
+@app.get("/inventory")
+def inventory(c: Ctx = Depends(ctx), everything: int = 0):
+    """The whole tree of places, boxes and things, collapsible."""
+    return c.render("inventory.html", **_tree(c, everything, False))
+
+
+@app.get("/places")
+def places(c: Ctx = Depends(ctx), everything: int = 0):
+    """Only the places (buildings, rooms, shelves ...), with the number of items inside."""
+    return c.render("inventory.html", **_tree(c, everything, True))
+
+
+def _all_places(nodes: list[dict]) -> list[dict]:
+    for n in nodes:
+        n["kind"], n["quantity"] = "place", ""
+        n["children"] = _all_places(n["children"])
+    return nodes
+
+
+@app.post("/places/add")
+def add_places(c: Ctx = Depends(ctx), names: str = Form(""), parent_id: str = Form(""), parent_text: str = Form("")):
+    """One place per line, indented lines are inside the line above. Everything created here is a place."""
+    parent = _resolve_target(c, parent_id, parent_text)
+    if parent_text.strip() and not parent:
+        return c.redirect("/places", "The storage location was not found or is ambiguous.")
+    nodes = _all_places(outline.parse(names))
+    if not nodes:
+        return c.redirect("/places", "A name or description is required.")
+    db.create_tree(c.con, nodes, parent)
+    return c.redirect(f"/i/{parent}" if parent else "/places", c.t("Places created."))
+
+
 @app.get("/search")
 def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0):
     code = db.norm_code(q)
@@ -309,8 +366,8 @@ def _resolve_target(c: Ctx, target_id: str, target_text: str) -> int | None:
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if row and row["item_id"]:
             return row["item_id"]
-    hits = db.search(c.con, text, None, True, storage_only=True, limit=2)
-    return hits[0]["id"] if len(hits) == 1 else None
+    hit = db.unique_hit(c.con, db.search(c.con, text, None, True, storage_only=True, limit=40))
+    return hit["id"] if hit else None
 
 
 def _get_item(c: Ctx, item_id: int):

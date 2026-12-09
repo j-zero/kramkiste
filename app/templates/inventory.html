@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import picker with context %}
+{% macro node(n) %}
+{% if n.children %}
+<details class="tree">
+  <summary><span class="icon">{{ kind_icon[n.kind] }}</span> <a href="/i/{{ n.id }}">{{ n.name }}</a>{% if n.quantity %} <span class="pill">{{ n.quantity }}</span>{% endif %} <small class="muted">{{ n.count }}</small></summary>
+  <div class="tree-children">{% for k in n.children %}{{ node(k) }}{% endfor %}</div>
+</details>
+{% else %}
+<div class="tree-leaf"><span class="icon">{{ kind_icon[n.kind] }}</span> <a href="/i/{{ n.id }}">{{ n.name }}</a>{% if n.quantity %} <span class="pill">{{ n.quantity }}</span>{% endif %}</div>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<h1>{{ _("Places") if places_only else _("Inventory") }}</h1>
+<form action="/search" class="searchbar">
+  <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}">
+  <button class="primary">{{ _("Search") }}</button>
+</form>
+<div class="actions">
+  <button type="button" data-tree="open">{{ _("Expand all") }}</button>
+  <button type="button" data-tree="close">{{ _("Collapse all") }}</button>
+  <a class="button" href="/new?kind=place">{{ _("New place") }}</a>
+</div>
+{% if places_only %}
+<details {{ "open" if not tree }}>
+  <summary>{{ _("Add places") }}</summary>
+  <form method="post" action="/places/add" class="stack">
+    <label>{{ _("One place per line, indent a line to put it inside the line above") }}
+      <textarea name="names" rows="6" placeholder="{{ _('House') }}&#10;{{ _('  Ground floor') }}&#10;{{ _('    Workshop') }}&#10;{{ _('      Shelf 4') }}"></textarea>
+    </label>
+    <label>{{ _("Inside (empty: top level)") }}
+      {{ picker(_, "parent_id", "parent_text", _("Code or name of the place"), 1) }}
+    </label>
+    <button class="primary">{{ _("Create places") }}</button>
+  </form>
+</details>
+{% endif %}
+{% if tree %}
+<div class="tree-root">{% for n in tree %}{{ node(n) }}{% endfor %}</div>
+{% else %}
+<p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>
+{% endif %}
+{% if hidden_roots %}<p><a href="/{{ 'places' if places_only else 'inventory' }}?everything=1">{{ _("{n} more in hidden collections – show them", n=hidden_roots) }}</a></p>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll("[data-tree]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("details.tree").forEach((d) => (d.open = b.dataset.tree === "open"));
+  }));
+</script>
+{% endblock %}

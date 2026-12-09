@@ -106,3 +106,9 @@ form.stepper button.out { color: var(--danger); }
 .thumbs img { width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
 .thumbs .remove { position: absolute; top: -.4rem; right: -.4rem; width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; line-height: 1; }
 .multi .actions { margin-bottom: .5rem; }
+
+details.tree { margin: .1rem 0; }
+details.tree > summary { cursor: pointer; padding: .3rem 0; }
+.tree-children { margin-left: .6rem; padding-left: .8rem; border-left: 1px solid var(--line); }
+.tree-leaf { padding: .3rem 0 .3rem 1.1rem; }
+.tree-root a { color: var(--text); }
