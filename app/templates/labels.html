@@ -13,19 +13,22 @@
   <label class="check"><input type="radio" name="source" value="free"> {{ _("Print the {n} codes that are not in use again", n=free) }}</label>
   {% endif %}
   {% endif %}
-  <label>{{ _("Layout") }}
-    <select name="layout">
-      <option value="notes">{{ _("With room for handwriting") }}</option>
-      <option value="compact">{{ _("Compact: code below the QR code") }}</option>
-      <option value="qr">{{ _("QR code only") }}</option>
-    </select>
-  </label>
-  <label>{{ _("Mark in the middle of the QR code") }}
-    <select name="mark">
-      <option value="k">{{ _("K for Kramkiste") }}</option>
-      <option value="">{{ _("None") }}</option>
-    </select>
-  </label>
+  <fieldset class="choices">
+    <legend>{{ _("Layout") }}</legend>
+    {% for value, text in [("notes", _("With room for handwriting")), ("compact", _("Compact: code below the QR code")), ("qr", _("QR code only"))] %}
+    <label class="choice"><input type="radio" name="layout" value="{{ value }}"{% if loop.first %} checked{% endif %}>
+      <img src="/labels/preview.svg?layout={{ value }}&mark=k" data-layout="{{ value }}" alt="" width="160" height="120">
+      <span>{{ text }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <fieldset class="choices">
+    <legend>{{ _("Mark in the middle of the QR code") }}</legend>
+    {% for value, text in [("k", _("K for Kramkiste")), ("", _("None"))] %}
+    <label class="choice"><input type="radio" name="mark" value="{{ value }}"{% if loop.first %} checked{% endif %}>
+      <img src="/labels/preview.svg?layout=qr&mark={{ value or 'none' }}" alt="" width="120" height="90">
+      <span>{{ text }}</span></label>
+    {% endfor %}
+  </fieldset>
   <label>{{ _("Label format") }}
     <select name="format_id">{% for f in formats %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>
   </label>
@@ -63,4 +66,15 @@
     <button class="primary wide">{{ _("Save") }}</button>
   </form>
 </details>
+{% endblock %}
+{% block scripts %}
+<script>
+  // The layout demos follow the chosen mark.
+  document.querySelectorAll("input[name=mark]").forEach((r) => r.addEventListener("change", () => {
+    const mark = document.querySelector("input[name=mark]:checked").value || "none";
+    document.querySelectorAll("img[data-layout]").forEach((img) => {
+      img.src = "/labels/preview.svg?layout=" + img.dataset.layout + "&mark=" + mark;
+    });
+  }));
+</script>
 {% endblock %}

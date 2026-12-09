@@ -82,3 +82,12 @@ summary { cursor: pointer; font-weight: 600; }
                       border-top: 1px solid var(--line); }
 .picker-list button:first-child { border-top: 0; }
 .picker-list small { color: var(--muted); }
+
+fieldset.choices { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .75rem; }
+fieldset.choices legend { padding: 0; margin-bottom: .4rem; color: var(--muted); }
+label.choice { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .6rem;
+  background: var(--card); border: 2px solid var(--line); border-radius: 8px; cursor: pointer; color: var(--text); }
+label.choice:has(input:checked) { border-color: var(--accent); }
+label.choice img { background: #fff; border-radius: 4px; max-width: 100%; height: auto; }
+label.choice input { position: absolute; opacity: 0; pointer-events: none; }
+label.choice span { font-size: .9rem; text-align: center; }

@@ -13,7 +13,7 @@ TEXT_FONT = "Helvetica"
 
 
 EC = "h"            # highest error correction leaves room for the K mark in the middle
-MARK_RATIO = 0.2    # side of the K box relative to the QR code
+MARK_RATIO = 0.28   # side of the K box relative to the QR code
 LAYOUTS = ("notes", "compact", "qr")
 SCHEME = "kramkiste"
 
@@ -45,6 +45,27 @@ def qr_svg(content: str, mark: bool = True) -> bytes:
             f'font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="{box * 0.85:.2f}" fill="#000">K</text>')
     parts.append("</svg>")
     return "".join(parts).encode()
+
+
+def preview_svg(layout: str, mark: bool = True) -> bytes:
+    """Small demo of a label layout (white 40 x 30 label with a sample code), shown in the print form."""
+    import base64
+    layout = layout if layout in LAYOUTS else "notes"
+    qr = base64.b64encode(qr_svg(code_uri("DEMO42", "F83G"), mark)).decode()
+
+    def img(x, y, s):
+        return f'<image x="{x}" y="{y}" width="{s}" height="{s}" href="data:image/svg+xml;base64,{qr}"/>'
+
+    font = 'font-family="Courier New,monospace" font-weight="700"'
+    body = {
+        "notes": img(3, 3, 17) + f'<text x="22.5" y="13" font-size="6.5" {font}>F83G</text>'
+                 '<g stroke="#999" stroke-width=".3"><line x1="3" y1="22" x2="37" y2="22"/>'
+                 '<line x1="3" y1="27" x2="37" y2="27"/></g>',
+        "compact": img(10, 2, 16) + f'<text x="20" y="26.5" font-size="7" text-anchor="middle" {font}>F83G</text>',
+        "qr": img(4, 2, 26),
+    }[layout]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30" width="160" height="120">'
+            f'<rect width="40" height="30" fill="#fff"/>{body}</svg>').encode()
 
 
 def _draw_qr(c: canvas.Canvas, content: str, x: float, y: float, size: float, mark: bool = True) -> None:

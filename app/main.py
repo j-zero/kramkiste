@@ -502,6 +502,11 @@ def assign_free_code(code: str, c: Ctx = Depends(ctx), target_id: str = Form("")
     return c.redirect(f"/i/{target}")
 
 
+@app.get("/labels/preview.svg")
+def label_preview(layout: str = "notes", mark: str = "k", c: Ctx = Depends(ctx)):
+    return Response(labels.preview_svg(layout, mark == "k"), media_type="image/svg+xml")
+
+
 @app.get("/qr/{code}.svg")
 def qr_image(code: str, c: Ctx = Depends(ctx)):
     code = db.norm_code(code)

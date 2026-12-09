@@ -138,3 +138,11 @@ def test_label_layouts_and_mark(client):
     assert len(db.instance_id(con)) == 6 and db.instance_id(con) == db.instance_id(con)  # stable
     assert b">K</text>" in labels.qr_svg("kramkiste://HOME42/ABCD")
     assert b">K</text>" not in labels.qr_svg("kramkiste://HOME42/ABCD", mark=False)
+
+
+def test_label_previews(client):
+    for layout in ("notes", "compact", "qr"):
+        for mark in ("k", "none"):
+            r = client.get(f"/labels/preview.svg?layout={layout}&mark={mark}")
+            assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg")
+    assert 'type="radio" name="layout"' in client.get("/labels").text
