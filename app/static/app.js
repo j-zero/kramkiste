@@ -1473,3 +1473,64 @@ document.querySelectorAll("form.searchbar input[name=q]").forEach((input) => {
 document.querySelectorAll("[data-theme-pick]").forEach((select) => select.addEventListener("change", () => {
   document.documentElement.dataset.theme = select.value;
 }));
+
+// Mass editing: "Select" puts a box in front of every entry of the list; the bar below counts them and opens
+// one form for all (collection, category, tags, place). Hidden entries (filtered out) are never chosen by "All shown".
+document.querySelectorAll("[data-bulk]").forEach((list) => {
+  const bar = document.querySelector("[data-bulkbar]");
+  const dialog = document.querySelector("[data-bulk-dialog]");
+  if (!bar || !dialog) return;
+  const start = Object.assign(document.createElement("button"), { type: "button", className: "bulk-start", textContent: document.body.dataset.lSelect || "Select" });
+  list.before(start);
+  const chosen = new Set();
+  const idOf = (item) => (item.querySelector("a[href^='/i/']")?.getAttribute("href").match(/\/i\/(\d+)/) || [])[1];
+  const count = () => {
+    document.querySelectorAll("[data-bulk-count]").forEach((e) => { e.textContent = `${chosen.size} ${document.body.dataset.lChosen || ""}`; });
+    bar.querySelector("[data-bulk-edit]").disabled = !chosen.size;
+  };
+  const on = () => {
+    list.classList.add("selecting");
+    bar.hidden = false;
+    start.hidden = true;
+    list.querySelectorAll(".thing-item").forEach((item) => {
+      const id = idOf(item);
+      if (!id || item.querySelector(".bulk-check")) return;
+      const box = Object.assign(document.createElement("input"), { type: "checkbox", className: "bulk-check" });
+      box.addEventListener("change", () => { box.checked ? chosen.add(id) : chosen.delete(id); count(); });
+      item.prepend(box);
+    });
+    count();
+  };
+  const off = () => {
+    list.classList.remove("selecting");
+    list.querySelectorAll(".bulk-check").forEach((b) => b.remove());
+    chosen.clear();
+    bar.hidden = true;
+    start.hidden = false;
+  };
+  start.addEventListener("click", on);
+  bar.querySelector("[data-bulk-off]").addEventListener("click", off);
+  bar.querySelector("[data-bulk-all]").addEventListener("click", () => {
+    const shown = [...list.querySelectorAll(".thing-item")].filter((i) => i.offsetParent !== null);
+    const all = shown.every((i) => i.querySelector(".bulk-check")?.checked);
+    shown.forEach((i) => { const b = i.querySelector(".bulk-check"); if (b) { b.checked = !all; b.dispatchEvent(new Event("change")); } });
+  });
+  // in selecting mode a tap on an entry ticks it instead of opening it
+  list.addEventListener("click", (e) => {
+    if (!list.classList.contains("selecting") || e.target.classList.contains("bulk-check")) return;
+    const item = e.target.closest(".thing-item");
+    const box = item?.querySelector(".bulk-check");
+    if (!box) return;
+    e.preventDefault();
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change"));
+  });
+  bar.querySelector("[data-bulk-edit]").addEventListener("click", () => {
+    const form = dialog.querySelector("form");
+    form.elements.ids.value = [...chosen].join(",");
+    form.elements.back.value = location.pathname + location.search;
+    count();
+    dialog.showModal();
+  });
+  dialog.querySelector("[data-bulk-close]").addEventListener("click", () => dialog.close());
+});

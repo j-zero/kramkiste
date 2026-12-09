@@ -6,7 +6,7 @@
 {{ searchbar(_, "", "container", "", col) }}
 {{ colfilter(_, cols, col, "/inventory?by=container") }}
 <input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">
-<div class="list" id="thing-list">
+<div class="list" id="thing-list" data-bulk>
   {% for i in items %}<div class="thing-item" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path ~ ' ' ~ i.codes|join(' ') ~ ' ' ~ i.inside|join(' '))|lower }}">
     <a class="row" href="/i/{{ i.id }}">
       <span class="icon">{{ kind_icon[i.kind] }}</span>
@@ -19,4 +19,5 @@
     </a></div>
   {% else %}<p class="muted">{{ _("No containers yet.") }}</p>{% endfor %}
 </div>
+{% include "_bulk.html" %}
 {% endblock %}

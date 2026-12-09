@@ -1659,3 +1659,24 @@ def test_thing_choices_carry_collection_category_and_words(client):
     assert e["category"] == "Zzzutaten" and food in e["collections"] and "backen" in e["words"]
     assert any(c["id"] == food for c in data["collections"]) and "Zzzutaten" in data["categories"]
     assert f'data-collection="{food}"' in client.get(f"/i/{shelf}").text
+
+
+def test_mass_editing(client):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzmassen')").lastrowid
+    shelf = db.create(con, "place", "Zzmassregal")
+    a = db.create(con, "thing", "Zzmasse1"); b = db.create(con, "thing", "Zzmasse2"); box = db.create(con, "container", "Zzmassbox")
+    con.commit()
+    assert "data-bulk" in client.get("/inventory?by=thing&col=0").text
+    r = client.post("/bulk", data={"ids": f"{a},{b},{box}", "collection": str(food), "category": "Zzkat", "tags": "massig",
+                                   "target_text": "Zzmassregal", "back": "/inventory?by=thing&col=0"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/inventory?by=thing&col=0")
+    con = db.connect()
+    for i in (a, b, box):
+        it = db.item(con, i)
+        assert it["collection_id"] == food and it["parent_id"] == shelf and "massig" in db.tags_of(con, i)
+    assert db.category_of(con, a) == "Zzkat" and db.category_of(con, box) == ""        # categories only for things
+    client.post("/bulk", data={"ids": f"{a}", "clear_category": "1", "collection": ""})   # empty: unchanged
+    con = db.connect()
+    assert db.category_of(con, a) == "" and db.item(con, a)["collection_id"] == food
+    assert client.post("/bulk", data={"ids": f"{a}", "back": "//evil"}, follow_redirects=False).headers["location"].startswith("/inventory")

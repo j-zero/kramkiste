@@ -185,6 +185,7 @@ class Ctx:
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
             "si_units": list(units.UNITS), "all_units": units.unit_list(), "themes": THEMES, "who": db.shown_names(self.con),
+            "bulk_collections": self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else [],
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
@@ -660,6 +661,39 @@ def api_thing_choices(c: Ctx = Depends(ctx)):
         e["words"] = (e["words"] + " " + extra).strip()
     collections = [{"id": r["id"], "name": r["name"]} for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE")]
     return {"things": list(out.values()), "collections": collections, "categories": [x["name"] for x in db.categories(c.con)]}
+
+
+@app.post("/bulk")
+def bulk_edit(c: Ctx = Depends(ctx), ids: str = Form(""), collection: str = Form(""), category: str = Form(""),
+              clear_category: str = Form(""), tags: str = Form(""), target_text: str = Form(""), target_id: str = Form(""),
+              back: str = Form("/inventory")):
+    """Change many entries at once: only what was filled in changes (collection, category, tags, place)."""
+    back = back if back.startswith("/") and not back.startswith("//") else "/inventory"
+    chosen = [int(i) for i in dict.fromkeys(ids.split(",")) if i.strip().isdigit()]
+    chosen = [i for i in chosen if db.item(c.con, i)]
+    if not chosen:
+        return c.redirect(back, "Nothing selected.")
+    target = None
+    if target_text.strip() or target_id.strip():
+        target = _resolve_target(c, target_id, target_text)
+        if not target:
+            return c.redirect(back, "The storage location was not found or is ambiguous.")
+    moved = 0
+    for i in chosen:
+        if target and i != target:
+            if db.move(c.con, i, target) is None:
+                moved += 1
+        if collection.isdigit():                 # after moving: the choice here wins over the new place's
+            db.set_collection(c.con, i, int(collection) or None)
+        if db.item(c.con, i)["kind"] == "thing":
+            if clear_category:
+                db.set_category(c.con, i, "")
+            elif category.strip():
+                db.set_category(c.con, i, category)
+        if tags.strip():
+            db.add_tags(c.con, i, db.parse_tags(tags))
+            db.refresh_search(c.con, i)
+    return c.redirect(back, c.t("{n} entries changed.", n=len(chosen)))
 
 
 @app.get("/api/storage")

@@ -9,8 +9,9 @@
 {{ tplfilter(_, tpls, tpl, tpl_fields) }}
 <input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">
 {{ tagfilter(_, tag) }}
-<div class="list" id="thing-list">
+<div class="list" id="thing-list" data-bulk>
   {% for i in items %}<div class="thing-item" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>
   {% else %}<p class="muted">{{ _("No things yet.") }}</p>{% endfor %}
 </div>
+{% include "_bulk.html" %}
 {% endblock %}

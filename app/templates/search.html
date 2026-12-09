@@ -12,7 +12,7 @@
   {% for key, label, kinds in groups %}{% set n = hits|selectattr("kind", "in", kinds)|list|length %}{% if n %}<button type="button" class="tag check{{ ' on' if kind == key }}" data-kind="{{ key }}" aria-pressed="{{ 'true' if kind == key else 'false' }}">{{ label }} <small>{{ n }}</small></button>{% endif %}{% endfor %}
 </div>
 {{ tagfilter(_, "") }}
-<div class="list" id="thing-list">{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
+<div class="list" id="thing-list" data-bulk>{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
 {% elif q or tpl or cat or col %}
 <p>{{ _("Nothing found.") }}</p>
 {% endif %}
@@ -20,4 +20,5 @@
 <p><a href="/search?q={{ q|urlencode }}&everything=1">{{ _("{n} more in hidden collections – show them", n=hidden_hits) }}</a></p>
 {% endif %}
 {% if q %}<p><a class="button" href="/new">{{ _("New item") }}</a></p>{% endif %}
+{% include "_bulk.html" %}
 {% endblock %}

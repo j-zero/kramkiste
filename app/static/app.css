@@ -636,3 +636,15 @@ h2 .small-btn { font-size: .8rem; padding: .25rem .6rem; margin-left: .5rem; ver
 dialog.thing-dialog .pick-cols, dialog.thing-dialog .pick-cats { margin: 0 1rem .5rem; flex: none; }
 dialog.thing-dialog .thing-names .row small { margin-left: .4rem; }
 dialog.thing-dialog .pick-title { flex-basis: 100%; }
+/* Mass editing */
+.bulk-start { margin: 0 0 .5rem; }
+#thing-list.selecting .thing-item { display: flex; align-items: center; gap: .5rem; }
+#thing-list.selecting .thing-item[hidden] { display: none; }
+#thing-list.selecting .thing-item > .row { flex: 1; min-width: 0; }
+.bulk-check { width: 1.4rem; height: 1.4rem; flex: none; margin-left: .4rem; }
+.bulkbar { position: sticky; bottom: .6rem; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  padding: .6rem .8rem; margin-top: .8rem; background: var(--card); border: 1px solid var(--accent); border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.bulkbar [data-bulk-count] { flex: 1; font-weight: 600; }
+.bulk-dialog form { padding: 0 1rem 1rem; }
+.bulk-dialog header { padding: .8rem 0; }

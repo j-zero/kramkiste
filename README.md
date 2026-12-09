@@ -84,6 +84,9 @@ pick an existing object or create a new one; nothing is free text.
   deletes them; the AI proposes one.
 - **Uncertain quantities.** A quantity can be a range (`10-12`) or about (`ca. 10`); − and + move it
   as a whole (`9-11`). Containers need no code: a name such as *Bag of chicken* is enough.
+- **Mass editing.** In the inventory lists and the search, *Select* puts a box in front of every entry
+  (*All shown* takes what the filters leave); one form then changes collection, category, tags or place
+  of all of them; only what is filled in changes.
 - **Search suggestions.** While typing in the search the matching things appear with photo, place and
   quantity (`Potentiometer 5k`).
 - **Compartments and grids.** A box shows its compartments as a grid (`8x4`), with pieces / different
