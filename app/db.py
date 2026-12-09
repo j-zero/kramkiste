@@ -619,6 +619,12 @@ def stocks(con, item_id: int) -> list[dict]:
         out.append({"parent_id": r["parent_id"], "quantity": r["quantity"], "primary": False,
                     "path": path_text(con, r["parent_id"], True)})
     for s in out:
+        # Where to look: the container (with its compartment) and, apart from it, the place the container stands in.
+        chain = path(con, s["parent_id"]) if s["parent_id"] else []
+        first = next((n for n, i in enumerate(chain) if i["kind"] != "place"), len(chain))
+        s["where"] = " › ".join(i["name"] for i in chain[:first])
+        s["inside"] = " › ".join(i["name"] for i in chain[first:])
+        s["container_id"] = chain[first]["id"] if first < len(chain) else 0
         m = _NUMBER.match(s["quantity"] or "")
         s["num"] = m.group(1).replace(",", ".") if m else ("" if (s["quantity"] or "").strip() else "0")
         s["unit"] = m.group(2).strip() if m else ""
@@ -1045,6 +1051,7 @@ def similar(con, terms: list[str], limit: int = 15) -> list[dict]:
 def _hit(con, r) -> dict:
     d = dict(r)
     d["path"] = path_text(con, r["id"])
+    d["tags"] = tags_of(con, r["id"])
     extra = con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (r["id"],)).fetchall()
     if extra:
         d["also"] = [path_text(con, e["parent_id"], True) for e in extra]

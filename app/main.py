@@ -476,11 +476,8 @@ def containers(c: Ctx, everything: int = 0):
 
 def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):
     """Flat list of every thing with its place, filtered on the page."""
-    if tag:
-        rows = c.con.execute("SELECT i.* FROM item i JOIN tag t ON t.item_id=i.id WHERE i.kind='thing' AND t.tag=? "
-                             "ORDER BY i.name COLLATE NOCASE", (tag,)).fetchall()
-    else:
-        rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
+    # a tag from the address only preselects the tag filter of the page
+    rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
     if not everything:
         hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
         rows = [r for r in rows if r["collection_id"] not in hidden]

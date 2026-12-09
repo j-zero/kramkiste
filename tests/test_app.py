@@ -568,7 +568,9 @@ def test_thing_in_several_places_and_tags(client):
     assert db.tags_of(db.connect(), t) == ["3d printing", "electronics"]
     assert any(h["id"] == t for h in db.search(db.connect(), "electronics", None, True))
     assert "Zzpoti 10k" in client.get("/inventory?by=thing&tag=electronics").text
-    assert "Zzpoti 10k" not in client.get("/inventory?by=thing&tag=nothing").text
+    page = client.get("/inventory?by=thing&tag=electronics").text          # the page filters; the address preselects the tag
+    assert 'data-tagfilter data-selected="electronics"' in page and 'data-tags="3d printing|electronics"' in page
+    assert page.index('class="searchbar"') < page.index("data-tagfilter") < page.index('id="thing-list"')
     client.post(f"/i/{t}/tags/remove", data={"tag": "electronics"})
     assert db.tags_of(db.connect(), t) == ["3d printing"]
     client.post(f"/i/{t}/stock/{a}/remove")                             # first place removed: second takes over
@@ -617,7 +619,7 @@ def test_value_templates(client):
     client.post("/new", data={"kind": "thing", "name": "Zzr1", "tplvalues": "Resistance: 10 kOhm"})
     t = db.connect().execute("SELECT id FROM item WHERE name='Zzr1'").fetchone()[0]
     assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kOhm"}]
-    assert "Change values" in client.get(f"/i/{t}").text and "Zzresistor" in client.get("/templates").text
+    assert "props-box" in client.get(f"/i/{t}").text and "Zzresistor" in client.get("/templates").text
     client.post(f"/templates/{tpl['id']}/delete")
     assert not [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"]
 
@@ -1163,3 +1165,13 @@ def test_search_needs_a_word_in_the_item_itself(client):
     found = {h["id"] for h in db.search(con, "20k", None, True)}
     assert found == {box, c20, p20}                                      # not everything in a box that mentions 20k
     assert {h["id"] for h in db.search(con, "sqbox sqpot", None, True)} == {p10, p20}       # the place narrows, the thing matches
+
+
+def test_thing_shows_container_and_where_the_container_stands(client):
+    con = db.connect(); room = db.create(con, "place", "Lwroom"); shelf = db.create(con, "place", "Lwshelf", room)
+    box = db.create(con, "container", "Lwbox", shelf); comp = db.create(con, "compartment", "B5K", box); t = db.create(con, "thing", "Lwpot", comp)
+    loose = db.create(con, "container", "Lwloose"); t2 = db.create(con, "thing", "Lwpot2", loose); con.commit(); con.close()
+    page = client.get(f"/i/{t}").text
+    assert "<strong>Lwbox › B5K</strong>" in page and "stands in Lwroom › Lwshelf" in page
+    assert "The container has no place yet" in client.get(f"/i/{t2}").text
+    assert page.index("Lies in") < page.index("props-box") < page.index("<summary>Minimum stock")

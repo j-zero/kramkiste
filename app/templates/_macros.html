@@ -71,6 +71,9 @@
 {% endif %}{% endmacro %}
 
 {# Search field with a filter for places, containers or things. #}
+{# Tags of the entries that are listed right now, as chips to narrow the list (filled by app.js). #}
+{% macro tagfilter(_, selected="") %}<div class="chips tagfilter" data-tagfilter data-selected="{{ selected }}" aria-label="{{ _('Filter by tag') }}" hidden></div>{% endmacro %}
+
 {% macro searchbar(_, q="", kind="") %}
 <form action="/search" class="searchbar">
   <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}">

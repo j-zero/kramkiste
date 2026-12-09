@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row with context %}
-{% from "_macros.html" import searchbar with context %}
+{% from "_macros.html" import searchbar, tagfilter with context %}
 {% block content %}
 {{ searchbar(_, q, kind) }}
 {% if hits %}
-<div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>
+{{ tagfilter(_, "") }}
+<div class="list" id="thing-list">{% for i in hits %}<div class="thing-item" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
 {% elif q %}
 <p>{{ _("Nothing found.") }}</p>
 {% endif %}

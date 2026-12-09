@@ -28,7 +28,6 @@
   <button type="button" class="in" data-step="1" title="{{ _('Added') }}" aria-label="+1">+</button>
   <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
-<form method="post" action="/i/{{ item.id }}/min" class="inline minrow"><label>{{ _("Minimum stock") }} <input name="value" value="{{ item.min_quantity }}" size="5" inputmode="decimal" placeholder="–"></label><button title="{{ _('Save') }}">✓</button></form>
 </div>
 {% endif %}
 {% if item.draft %}
@@ -58,7 +57,10 @@
 <div class="list stocks">
   {% for s in stocks %}
   <div class="stock-row">
-    <a class="grow" href="{{ '/i/%d' % s.parent_id if s.parent_id else '#' }}">{{ s.path or _("Top level") }}</a>
+    <div class="grow stock-place">
+      <a href="{{ '/i/%d' % s.parent_id if s.parent_id else '#' }}"><strong>{{ s.inside or s.where or _("Top level") }}</strong></a>
+      {% if s.inside %}<small class="muted">{% if s.where %}{{ _("stands in") }} {{ s.where }}{% else %}<a href="/i/{{ s.container_id }}">{{ _("The container has no place yet") }}</a>{% endif %}</small>{% endif %}
+    </div>
     <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline"><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}"><button title="{{ _('Save') }}">✓</button></form>
     {% if stocks|length > 1 %}<form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/remove" class="inline"><button class="icon-btn del" title="{{ _('Remove this place') }}">×</button></form>{% endif %}
   </div>
@@ -83,12 +85,12 @@
 </details>
 {% endif %}
 {% if item.kind == "thing" or props %}
-<h2>{{ _("Values") }}</h2>
+<details class="props-box">
+  <summary>{{ _("Values") }}{% if props %} ({{ props|length }}){% endif %}</summary>
 {% if props %}<div class="props">
   {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value }}</strong>{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
 </div>{% endif %}
-<details class="props-edit" {{ "open" if not props and item.kind == "thing" }}>
-  <summary>{{ _("Change values") }}</summary>
+<div class="props-edit">
   {% if vtemplates %}<form method="post" action="/i/{{ item.id }}/props" class="stack prop-tpl">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button class="primary">{{ _("Save") }}</button></form>{% endif %}
   <p class="muted">{{ _("Another value that is not part of the template:") }}</p>
   <form method="post" action="/i/{{ item.id }}/props" class="prop-add">
@@ -98,6 +100,7 @@
     <button title="{{ _('Add value') }}">+</button>
     <datalist id="known-props">{% for n in known_props %}<option value="{{ n }}">{% endfor %}</datalist>
   </form>
+</div>
 </details>
 {% endif %}
 <div class="tagbar taginput">
@@ -312,6 +315,13 @@
 </details>
 {% endif %}
 
+{% if item.kind == "thing" %}
+<details>
+  <summary>{{ _("Minimum stock") }}{% if item.min_quantity %}: {{ item.min_quantity }}{% endif %}</summary>
+  <p class="muted">{{ _("Below this quantity the thing appears under Running low.") }}</p>
+  <form method="post" action="/i/{{ item.id }}/min" class="inline minrow"><label>{{ _("Minimum stock") }} <input name="value" value="{{ item.min_quantity }}" size="5" inputmode="decimal" placeholder="–"></label><button title="{{ _('Save') }}">✓</button></form>
+</details>
+{% endif %}
 <details class="save-tpl"><summary>{{ _("Save as template") }}</summary>
   <form method="post" action="/i/{{ item.id }}/savetpl" class="stack">
     <label>{{ _("Template name") }}<input name="name" value="{{ item.name }}"></label>

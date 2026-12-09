@@ -619,11 +619,37 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 });
 
-// Filter on the list of things.
-document.getElementById("thing-filter")?.addEventListener("input", (e) => {
-  const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
-  document.querySelectorAll(".thing-item").forEach((el) => { el.hidden = !words.every((w) => el.dataset.text.includes(w)); });
-});
+// Filter on a list: the words typed and the tags tapped. Only tags of entries that are still listed are offered,
+// so the chips always lead somewhere.
+(() => {
+  const items = [...document.querySelectorAll(".thing-item")];
+  const field = document.getElementById("thing-filter");
+  const bar = document.querySelector("[data-tagfilter]");
+  if (!items.length || (!field && !bar)) return;
+  const picked = new Set(bar && bar.dataset.selected ? [bar.dataset.selected] : []);
+  const tagsOf = (el) => (el.dataset.tags ? el.dataset.tags.split("|") : []);
+  const apply = () => {
+    const words = (field ? field.value : "").toLowerCase().split(/\s+/).filter(Boolean);
+    const counts = new Map();
+    items.forEach((el) => {
+      const tags = tagsOf(el);
+      el.hidden = !(words.every((w) => el.dataset.text.includes(w)) && [...picked].every((t) => tags.includes(t)));
+      if (!el.hidden) tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
+    });
+    if (!bar) return;
+    const shown = [...new Set([...picked, ...counts.keys()])].sort((x, y) => (counts.get(y) || 0) - (counts.get(x) || 0) || x.localeCompare(y));
+    bar.replaceChildren(...shown.map((t) => {
+      const chip = Object.assign(document.createElement("button"), { type: "button", className: `tag${picked.has(t) ? " on" : ""}` });
+      chip.append(t, Object.assign(document.createElement("small"), { textContent: ` ${counts.get(t) || 0}` }));
+      chip.setAttribute("aria-pressed", String(picked.has(t)));
+      chip.addEventListener("click", () => { if (picked.has(t)) picked.delete(t); else picked.add(t); apply(); });
+      return chip;
+    }));
+    bar.hidden = !shown.length;
+  };
+  field?.addEventListener("input", apply);
+  apply();
+})();
 
 // Stepper: the middle shows the total; - and + change it by one, typing sets it. Taps are collected
 // for a moment and saved together.
