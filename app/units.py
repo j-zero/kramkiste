@@ -12,18 +12,49 @@ PREFIXES = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "m": 1e-3, "c": 1e-2, "": 1.0, "k
 _PREFIX_ALIASES = {"u": "µ", "μ": "µ", "K": "k"}
 SHOWN_PREFIXES = ["p", "n", "µ", "m", "", "k", "M", "G", "T"]
 
-# Main units that take a prefix; for each the spellings that are read as it.
-UNITS = {
-    "Ω": ("Ω", "ω", "ohm", "ohms", "Ohm"), "F": ("F", "f", "farad"), "H": ("H", "henry"), "V": ("V", "v", "volt"),
-    "A": ("A", "amp", "ampere"), "W": ("W", "w", "watt"), "Hz": ("Hz", "hz", "HZ"), "m": ("m", "meter", "metre"),
-    "g": ("g", "gram"), "s": ("s", "sec"), "l": ("l", "L", "liter", "litre"), "Ah": ("Ah", "ah", "AH"),
-    "Wh": ("Wh", "wh"), "VA": ("VA", "va"), "B": ("B", "byte"), "Pa": ("Pa",), "N": ("N",), "J": ("J",),
-}
-_ALIAS = {alias.casefold() if alias.lower() in ("ohm", "ohms", "farad", "henry", "volt", "amp", "ampere", "watt",
-                                                  "meter", "metre", "gram", "sec", "liter", "litre", "byte") else alias: unit
-          for unit, aliases in UNITS.items() for alias in aliases}
-# Units that are numbers of their own and take no prefix: they are read, but not converted.
-PLAIN_UNITS = ("%", "°C", "°", "dB", "mm²", "AWG", "pcs", "Stk", "U/min", "rpm")
+# The units an inventory starts with (the user edits them on the units page, kept in the table unit_def):
+# name, takes SI prefixes (k, m, µ ...), other spellings that are read as it.
+BUILTIN = [
+    ("Ω", True, "ω, ohm, ohms"), ("F", True, "f, farad"), ("H", True, "henry"), ("V", True, "v, volt"),
+    ("A", True, "amp, ampere"), ("W", True, "w, watt"), ("Hz", True, "hz"), ("m", True, "meter, metre"),
+    ("g", True, "gram"), ("s", True, "sec"), ("l", True, "L, liter, litre"), ("Ah", True, "ah"), ("Wh", True, "wh"),
+    ("VA", True, "va"), ("B", True, "byte"), ("Pa", True, ""), ("N", True, ""), ("J", True, ""),
+    ("%", False, ""), ("°C", False, ""), ("°", False, ""), ("dB", False, ""), ("mm²", False, ""), ("AWG", False, ""),
+    ("Stk", False, "pcs, Stück"), ("U/min", False, "rpm"),
+]
+
+UNITS: dict[str, tuple[str, ...]] = {}      # units with prefixes: name -> spellings
+PLAIN_UNITS: tuple[str, ...] = ()           # units without prefixes (numbers of their own: %, °C ...)
+_ALIAS: dict[str, str] = {}                 # spelling -> unit with prefixes
+_PLAIN_ALIAS: dict[str, str] = {}           # spelling -> unit without prefixes
+
+
+def split_aliases(text: str) -> list[str]:
+    return [a.strip() for a in (text or "").replace(";", ",").split(",") if a.strip()]
+
+
+def configure(defs: list[tuple[str, bool, str]]) -> None:
+    """Take the units of the inventory: (name, takes prefixes, other spellings)."""
+    global UNITS, PLAIN_UNITS
+    _ALIAS.clear()
+    _PLAIN_ALIAS.clear()
+    UNITS = {}
+    plain = []
+    for name, si, aliases in defs:
+        spellings = (name, *split_aliases(aliases))
+        if si:
+            UNITS[name] = spellings
+        else:
+            plain.append(name)
+        target = _ALIAS if si else _PLAIN_ALIAS
+        for a in spellings:
+            target.setdefault(a, name)
+            if len(a) >= 3:                     # words such as "Ohm" are read in any case
+                target.setdefault(a.casefold(), name)
+    PLAIN_UNITS = tuple(plain)
+
+
+configure(BUILTIN)
 
 _NUMBER = r"(\d+/\d+|\d+(?:[.,]\d+)?)"
 _PLAIN = re.compile(rf"^{_NUMBER}(.*)$")
@@ -43,6 +74,8 @@ def _unit_of(text: str) -> tuple[float, str] | None:
     t = text.strip()
     if not t:
         return None
+    if _plain(t):
+        return 1.0, _plain(t)
     unit = _lookup(t)
     if unit:
         return 1.0, unit
@@ -57,6 +90,10 @@ def _unit_of(text: str) -> tuple[float, str] | None:
 def _lookup(text: str) -> str | None:
     # exact spelling first ("m" is metre, "M" is not a unit); words like "Ohm" in any case
     return _ALIAS.get(text) or (_ALIAS.get(text.casefold()) if len(text) >= 3 else None)
+
+
+def _plain(text: str) -> str | None:
+    return _PLAIN_ALIAS.get(text) or _PLAIN_ALIAS.get(text.casefold())
 
 
 def _number(text: str) -> float:
@@ -113,8 +150,11 @@ def parse(text: str, hint: str = "") -> Amount | None:
     number_text, rest = m.groups()
     number = _number(number_text)
     fraction = "/" in number_text
-    if any(rest == u or rest.casefold() == u.casefold() for u in PLAIN_UNITS):
-        return Amount(number, "", f"{number_text} {rest}", True)
+    plain = _plain(rest) if rest else None
+    if plain:                                                       # "5 %", "20 Stück" -> "20 Stk"
+        if hinted and hinted[1] != plain:
+            return None
+        return Amount(number, plain, f"{number_text} {plain}", True)
     if rest == "":
         if hinted:
             value = number * hinted[0]
@@ -122,7 +162,7 @@ def parse(text: str, hint: str = "") -> Amount | None:
         return Amount(number, "", number_text, False)
     prefix = _PREFIX_ALIASES.get(rest, rest)
     if prefix in PREFIXES and prefix and prefix != "c":             # "10k": a prefix, the unit is the field's
-        if hint.strip() and not hinted:
+        if (hint.strip() and not hinted) or (hinted and hinted[1] not in UNITS):
             return None
         base = hinted[1] if hinted else ""
         value = number * PREFIXES[prefix]
@@ -150,7 +190,4 @@ def field_option(value: float, field_unit: str) -> str:
 
 def unit_list() -> list[str]:
     """Units offered when a field or value gets a unit."""
-    out = []
-    for unit in UNITS:
-        out.append(unit)
-    return out + list(PLAIN_UNITS[:4])
+    return [*UNITS, *PLAIN_UNITS]

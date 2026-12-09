@@ -27,7 +27,7 @@ from starlette.background import BackgroundTask
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
-from . import ai, db, i18n, labels, outline, version
+from . import ai, db, i18n, labels, outline, units, version
 
 HERE = Path(__file__).parent
 APP_NAME = os.environ.get("APP_NAME", "Kramkiste")
@@ -170,6 +170,7 @@ class Ctx:
             "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
+            "si_units": list(units.UNITS), "all_units": units.unit_list(),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
             "vtemplates": db.templates(self.con),
@@ -1472,6 +1473,46 @@ def set_item_category(item_id: int, c: Ctx = Depends(ctx), category: str = Form(
     _get_item(c, item_id)
     db.set_category(c.con, item_id, category)
     return c.redirect(f"/i/{item_id}")
+
+
+@app.get("/units")
+def units_page(c: Ctx = Depends(ctx)):
+    return c.render("units.html", defs=db.unit_defs(c.con))
+
+
+@app.post("/units")
+def units_save(c: Ctx = Depends(ctx), uid: str = Form(""), name: str = Form(""), si: str = Form(""), aliases: str = Form("")):
+    """Add or change a unit; values are read again, so "20 Stück" becomes "20 Stk" once Stück is a spelling of Stk."""
+    name = name.strip()[:20]
+    if not name:
+        return c.redirect("/units", "A name is required.")
+    aliases = ", ".join(dict.fromkeys(a for a in units.split_aliases(aliases) if a != name))
+    other = c.con.execute("SELECT id FROM unit_def WHERE name=?", (name,)).fetchone()
+    if uid.isdigit():
+        old = c.con.execute("SELECT * FROM unit_def WHERE id=?", (int(uid),)).fetchone()
+        if not old:
+            return c.redirect("/units")
+        if other and other["id"] != old["id"]:
+            return c.redirect("/units", "This unit exists already.")
+        if old["name"] != name:                   # the old name stays readable, so its values follow
+            aliases = ", ".join(dict.fromkeys([*units.split_aliases(aliases), old["name"]]))
+        c.con.execute("UPDATE unit_def SET name=?, si=?, aliases=? WHERE id=?", (name, 1 if si else 0, aliases, old["id"]))
+    elif other:
+        return c.redirect("/units", "This unit exists already.")
+    else:
+        pos = c.con.execute("SELECT COALESCE(MAX(pos), 0) + 1 FROM unit_def").fetchone()[0]
+        c.con.execute("INSERT INTO unit_def(name, si, aliases, pos) VALUES(?,?,?,?)", (name, 1 if si else 0, aliases, pos))
+    db.load_units(c.con)
+    db.renormalize(c.con)
+    return c.redirect("/units", "Saved.")
+
+
+@app.post("/units/{uid}/delete")
+def units_delete(uid: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM unit_def WHERE id=?", (uid,))
+    db.load_units(c.con)
+    db.renormalize(c.con)
+    return c.redirect("/units", "Deleted.")
 
 
 @app.get("/categories")

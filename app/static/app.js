@@ -1,10 +1,12 @@
-// Units that take an SI prefix (app/units.py) and the prefixes offered behind the unit.
-const SI_UNITS = ["Ω", "F", "H", "V", "A", "W", "Hz", "m", "g", "s", "l", "Ah", "Wh", "VA", "B", "Pa", "N", "J"];
+// Units of the inventory (units page): those that take an SI prefix get the prefix menu behind the unit.
+const SI_UNITS = JSON.parse(document.body.dataset.siUnits || "[]");
 const SI_PREFIXES = ["p", "n", "µ", "m", "", "k", "M", "G"];
-const SPLIT_VALUE = new RegExp(`^([\\d.,/]+)\\s*([pnµmkMGT]?)(${SI_UNITS.join("|")})$`);
+const reEscape = (t) => t.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+const SPLIT_VALUE = new RegExp(`^([\\d.,/]+)\\s*([pnµmkMGT]?)(${SI_UNITS.map(reEscape).join("|") || "(?!)"})$`);
 (() => {                               // the units as suggestions for every unit field
   const list = Object.assign(document.createElement("datalist"), { id: "known-units" });
-  [...SI_UNITS, "mm", "kΩ", "µF", "nF", "pF", "mA", "mAh", "%", "°C"].forEach((u) => list.append(new Option(u, u)));
+  JSON.parse(document.body.dataset.units || "[]").forEach((u) => list.append(new Option(u, u)));
+  ["mm", "kΩ", "µF", "nF", "pF", "mA", "mAh"].forEach((u) => list.append(new Option(u, u)));
   document.body.append(list);
 })();
 

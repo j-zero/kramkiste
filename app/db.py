@@ -82,6 +82,12 @@ CREATE TABLE IF NOT EXISTS photo(
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
   file TEXT NOT NULL,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS unit_def(
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  si INTEGER NOT NULL DEFAULT 0,
+  aliases TEXT NOT NULL DEFAULT '',
+  pos INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS category(
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE);
@@ -171,12 +177,14 @@ def init() -> None:
             FORMATS,
         )
     purge_trash(con)
+    if not setting(con, "units_seeded"):
+        con.executemany("INSERT OR IGNORE INTO unit_def(name, si, aliases, pos) VALUES(?,?,?,?)",
+                        [(n, 1 if si else 0, a, i) for i, (n, si, a) in enumerate(units.BUILTIN)])
+        set_setting(con, "units_seeded", "1")
+    load_units(con)
     if not setting(con, "units_v1"):
-        # Values get their number in the main unit and one way of writing ("10k Ω" -> "10 kΩ"); names made from
-        # a template pattern follow.
-        for r in con.execute("SELECT DISTINCT item_id FROM prop").fetchall():
-            set_props(con, r[0], [(p["name"], p["value"]) for p in props_of(con, r[0])])
-            apply_pattern(con, r[0])
+        # Values get their number in the main unit and one way of writing ("10k Ω" -> "10 kΩ").
+        renormalize(con)
         set_setting(con, "units_v1", "1")
     # Item templates of older versions become ordinary templates: there is only one kind of template.
     for r in con.execute("SELECT name, data FROM itemtpl").fetchall():
@@ -485,6 +493,25 @@ def parse_props(text) -> list[tuple[str, str]]:
         if sep and name and value:
             out.append((name, value))
     return out
+
+
+def load_units(con) -> None:
+    units.configure([(r["name"], bool(r["si"]), r["aliases"]) for r in con.execute("SELECT * FROM unit_def ORDER BY pos, id")])
+
+
+def unit_defs(con) -> list[dict]:
+    """The units with how many values use each."""
+    used = {r[0]: r[1] for r in con.execute("SELECT base, COUNT(*) FROM prop WHERE base!='' GROUP BY base")}
+    return [dict(r) | {"used": used.get(r["name"], 0)} for r in con.execute("SELECT * FROM unit_def ORDER BY pos, id")]
+
+
+def renormalize(con) -> int:
+    """Read every value again with the current units (after the units were changed); template names follow."""
+    ids = [r[0] for r in con.execute("SELECT DISTINCT item_id FROM prop").fetchall()]
+    for i in ids:
+        set_props(con, i, [(p["name"], p["value"]) for p in props_of(con, i)])
+        apply_pattern(con, i)
+    return len(ids)
 
 
 def field_units(con, item_id: int) -> dict[str, str]:

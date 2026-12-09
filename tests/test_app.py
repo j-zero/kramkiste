@@ -1518,3 +1518,23 @@ def test_home_shows_a_collection_set_below_the_top(client):
     section = page[page.find("<h2>Yynahrung"):]
     section = section[:section.find("<h2", 5)]
     assert "Yygefrier" in section and "Yykeller" in section and "Yyhaus</strong>" not in section   # shown with its path
+
+
+def test_units_can_be_edited(client):
+    from app import units
+    assert "Einheiten" in client.get("/units").text or "Units" in client.get("/units").text
+    client.post("/new", data={"kind": "thing", "name": "Zzschraube", "values": "Menge: 20 Stück\nDrehmoment: 2 Nm"})
+    t = db.connect().execute("SELECT id FROM item WHERE name='Zzschraube'").fetchone()[0]
+    assert db.props_of(db.connect(), t)[0]["value"] == "20 Stk"                      # a built-in spelling
+    client.post("/units", data={"name": "Nm", "si": "1", "aliases": "newtonmeter"})     # a new unit with prefixes
+    assert "Nm" in units.UNITS
+    client.post("/new", data={"kind": "thing", "name": "Zzschlüssel", "values": "Drehmoment: 2000 mNm"})
+    k = db.connect().execute("SELECT id FROM item WHERE name='Zzschlüssel'").fetchone()[0]
+    assert db.props_of(db.connect(), k)[0]["value"] == "2 Nm"
+    assert any(h["id"] == k for h in db.search(db.connect(), "2 newtonmeter", None, True))
+    assert any(h["id"] == t for h in db.search(db.connect(), "2Nm", None, True))      # the old value was read again
+    uid = db.connect().execute("SELECT id FROM unit_def WHERE name='Stk'").fetchone()[0]
+    client.post("/units", data={"uid": str(uid), "name": "Stück", "aliases": "pcs"})     # renamed: values follow
+    assert db.props_of(db.connect(), t)[0]["value"] == "20 Stück"
+    client.post(f"/units/{db.connect().execute('SELECT id FROM unit_def WHERE name=?', ('Nm',)).fetchone()[0]}/delete")
+    assert "Nm" not in units.UNITS and db.props_of(db.connect(), k)[0]["value"] == "2 Nm"

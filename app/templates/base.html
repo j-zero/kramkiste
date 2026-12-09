@@ -9,7 +9,7 @@
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 </head>
-<body data-instance="{{ instance_ids }}" data-l-qty="{{ _('Quantity') }}" data-l-existing="{{ _('Existing thing') }}" data-l-existing-filter="{{ _('Type to filter, e.g. pot 10k') }}" data-l-existing-none="{{ _('No thing with this name. Type it into the field instead to create it.') }}">
+<body data-si-units="{{ si_units|tojson|forceescape }}" data-units="{{ all_units|tojson|forceescape }}" data-instance="{{ instance_ids }}" data-l-qty="{{ _('Quantity') }}" data-l-existing="{{ _('Existing thing') }}" data-l-existing-filter="{{ _('Type to filter, e.g. pot 10k') }}" data-l-existing-none="{{ _('No thing with this name. Type it into the field instead to create it.') }}">
 <header>
   <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}
@@ -28,7 +28,7 @@
       {{ tab("/labels", _("Labels"), "tag", ["/labels"]) }}
       {{ tab("/collections", _("Collections"), "folder", ["/collections"]) }}
       {{ tab("/categories", _("Categories"), "grid", ["/categories"]) }}
-      {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/low"]) }}
+      {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/low", "/units"]) }}
     </div>
   </nav>
   {% endif %}

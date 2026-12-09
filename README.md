@@ -65,6 +65,15 @@ pick an existing object or create a new one; nothing is free text.
 - **Values.** Name, value and optional unit per row (`Resistance: 10 kΩ`); listed values of a template
   are fixed unless the field allows input. A web address becomes a link value. Every page can switch
   between the rows and a text view.
+- **Units.** Values are kept in their main unit and written one way: `10k Ohm`, `10000 Ω` and `4k7`
+  become `10 kΩ` and `4.7 kΩ`, and a search for `1000 Ohm` finds `1 kΩ`. Behind the unit a menu chooses
+  the prefix (p … G). *Settings → Units* lists the units: add your own, say which take prefixes and
+  which other spellings mean them (`Stück` for `Stk`); all values are read again after a change.
+- **Categories.** Every thing has one category, typed or chosen on its page, in the form or given by
+  its template (changing it there changes all its things). *Menu → Categories* renames, joins and
+  deletes them; the AI proposes one.
+- **Search suggestions.** While typing in the search the matching things appear with photo, place and
+  quantity (`Potentiometer 5k`).
 - **Compartments and grids.** A box shows its compartments as a grid (`8x4`), with pieces / different
   things per cell. Compartments can be renamed in the grid, merged, split and swapped. With the AI a
   photo of a box creates its compartments and takes printed labels as their names; the things the AI

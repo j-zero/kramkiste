@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Units") }} – {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/settings">{{ _("Settings") }}</a></p>
+<h1>{{ _("Units") }}</h1>
+<p class="muted">{{ _("Values are kept in these units. A unit with prefixes is shown with k, m, µ … (4.7 kΩ) and found by its number (4700 Ohm). Other spellings are read as the unit, e.g. Ohm for Ω. After a change all values are read again.") }}</p>
+<div class="list units-list">
+  {% for u in defs %}
+  <form method="post" action="/units" class="unit-row">
+    <input type="hidden" name="uid" value="{{ u.id }}">
+    <input name="name" value="{{ u.name }}" class="unit-name" aria-label="{{ _('Unit') }}" required>
+    <label class="unit-si"><input type="checkbox" name="si" value="1" {{ "checked" if u.si }}> {{ _("Prefixes") }}</label>
+    <input name="aliases" value="{{ u.aliases }}" class="unit-aliases" placeholder="{{ _('Other spellings') }}" aria-label="{{ _('Other spellings') }}">
+    <span class="muted unit-used">{{ u.used or "" }}</span>
+    <button class="link">{{ _("Save") }}</button>
+    <button class="link" formaction="/units/{{ u.id }}/delete" data-confirm="{{ _('Delete this unit? Its values stay as they are written.') }}">✕</button>
+  </form>
+  {% endfor %}
+</div>
+<h2>{{ _("New unit") }}</h2>
+<form method="post" action="/units" class="unit-row">
+  <input name="name" class="unit-name" placeholder="{{ _('e.g. Stk') }}" aria-label="{{ _('Unit') }}" required>
+  <label class="unit-si"><input type="checkbox" name="si" value="1"> {{ _("Prefixes") }}</label>
+  <input name="aliases" class="unit-aliases" placeholder="{{ _('Other spellings') }}" aria-label="{{ _('Other spellings') }}">
+  <span></span>
+  <button class="primary">{{ _("Create") }}</button>
+  <span></span>
+</form>
+{% endblock %}
