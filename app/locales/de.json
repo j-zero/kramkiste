@@ -483,5 +483,7 @@
  "Below this quantity the thing appears under Running low.": "Unter dieser Menge erscheint das Ding unter „Geht zur Neige“.",
  "Filter by tag": "Nach Tag filtern",
  "Turn left": "Nach links drehen",
- "Turn right": "Nach rechts drehen"
+ "Turn right": "Nach rechts drehen",
+ "Scan the label of the place": "Etikett des Orts scannen",
+ "Label {code}: a container with this code is the place. If the code is still free, a new container is created.": "Etikett {code}: Der Behälter mit diesem Code ist der Ort. Ist der Code noch frei, wird ein neuer Behälter angelegt."
 }

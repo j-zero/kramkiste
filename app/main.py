@@ -668,9 +668,25 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
     kind = kind if kind in db.KINDS else "thing"
     parent = _resolve_target(c, parent_id, parent_text)
+    # A scanned label as the place: a code in use is that item; a free one becomes a new container with this
+    # code, so sorting things into fresh, labelled boxes needs no detour. A typed code counts only if the label
+    # was printed (the code is known), so a typing mistake never creates a container.
+    new_place_code = ""
+    scanned = db.norm_code(parent_code) if parent_code.strip() else ""
+    typed_code = db.norm_code(parent_text) if parent_text.strip() and not parent else ""
+    for candidate, known_only in ((scanned, False), (typed_code, True)):
+        if not candidate or not db.code_valid(candidate) or new_place_code:
+            continue
+        row = c.con.execute("SELECT item_id FROM code WHERE code=?", (candidate,)).fetchone()
+        if row and row["item_id"]:
+            parent = parent or row["item_id"]
+        elif row or not known_only:
+            new_place_code = candidate
+    if parent:
+        new_place_code = ""
     typed = {"name": name, "description": description, "quantity": quantity, "contents": contents, "compartments": compartments, "grid": grid,
              "tags": tags, "collection_id": collection_id, "objects": objects, "tplid": int(tplid) if tplid.isdigit() else 0,
              "values": values, "tplcurrent": dict(db.parse_props(tplvalues))}
@@ -681,8 +697,10 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         return _new_form(c, kind, db.item(c.con, parent) if parent else None, code, typed, ",".join(names),
                          c.t(message), parent_text, 422)
 
-    if parent_text.strip() and not parent:
+    if parent_text.strip() and not parent and not new_place_code:
         return fail("The storage location was not found or is ambiguous.")
+    if new_place_code and code.strip() and db.norm_code(code) == new_place_code:
+        return fail("This code is invalid or already in use.")
     auto_named = not name.strip()
     if not name.strip() and tplvalues.strip() and not description.strip():
         # Template chosen, no name: "Potentiometer B 10k 16mm" from the template and its values.
@@ -708,6 +726,9 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if not db.code_valid(code) or (taken and taken["item_id"]):
             return fail("This code is invalid or already in use.")
+    if new_place_code:
+        parent = db.create(c.con, "container", f"{c.t('Container')} {new_place_code}", None)
+        db.assign_code(c.con, new_place_code, parent)
     new_id = db.create(c.con, kind, name, parent, description, quantity,
                        int(collection_id) if collection_id.isdigit() else None)
     if compartments.isdigit():

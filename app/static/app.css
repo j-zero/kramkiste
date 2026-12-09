@@ -441,3 +441,5 @@ div.props-edit .tpl-fields label { margin-top: .5rem; display: block; }
 .chips.tagfilter .tag small { display: inline; font-size: .8em; }
 .photos figcaption { display: flex; align-items: center; justify-content: center; gap: .6rem; }
 .photos figcaption .icon-btn { font-size: 1.15rem; padding: 0 .35rem; }
+.place-scan { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .35rem; }
+.searchbar .search-go { display: flex; align-items: center; justify-content: center; width: 2.9rem; padding: 0; flex: none; }

@@ -1069,3 +1069,25 @@ document.querySelectorAll("[data-layout]").forEach((wrap) => {
   }, true);
   if (new URLSearchParams(location.search).get("layout")) setMode(true);
 });
+
+// "Scan the label of the place": the code of a box becomes the place of the new item; a free code makes a new container.
+document.querySelectorAll("[data-place-scan]").forEach((button) => {
+  const wrap = button.closest(".place-scan");
+  const form = button.closest("form");
+  const file = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+  file.capture = "environment";
+  button.after(file);
+  button.addEventListener("click", (e) => { e.preventDefault(); file.click(); });
+  file.addEventListener("change", async () => {
+    if (!file.files[0]) return;
+    const code = codeFromQr(await readQr(file.files[0]));
+    file.value = "";
+    if (!code) { alert(button.dataset.notfound); return; }
+    wrap.querySelector("input[name=parent_code]").value = code;
+    form.elements.parent_id.value = "";
+    form.elements.parent_text.value = code;
+    wrap.querySelector("[data-place-note]").textContent = button.dataset.found.replace("{code}", code);
+  });
+  // typing another place afterwards takes the scanned code back
+  form.elements.parent_text.addEventListener("input", () => { wrap.querySelector("input[name=parent_code]").value = ""; wrap.querySelector("[data-place-note]").textContent = ""; });
+});

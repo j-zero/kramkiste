@@ -167,6 +167,7 @@ def init() -> None:
         else:
             con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,'',?)", (r["name"], fields, json.dumps(data, ensure_ascii=False)))
     con.execute("DELETE FROM itemtpl")
+    instance_id(con)          # fixed from the first start on: every printed label carries it
     con.commit()
     con.close()
 

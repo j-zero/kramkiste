@@ -36,6 +36,9 @@
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}" inputmode="decimal"></label>
   <label>{{ _("Stored in") }}
     {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path, allow_top=true, remember=true) }}
+    <span class="place-scan"><input type="hidden" name="parent_code">
+      <button type="button" data-place-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}" data-found="{{ _('Label {code}: a container with this code is the place. If the code is still free, a new container is created.') }}">{{ _("Scan the label of the place") }}</button>
+      <small class="muted" data-place-note></small></span>
   </label>
   <label>{{ _("Code of a printed label") }}
     <span class="code-field"><input name="code" value="{{ code }}" class="code" autocapitalize="characters" autocomplete="off" placeholder="{{ _('optional') }}">

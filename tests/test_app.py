@@ -688,7 +688,8 @@ def test_search_filter_by_kind(client):
     things = client.get("/search?q=zzmagnet&kind=thing").text
     assert "Zzmagnet round" in things and "Zzmagnet box" not in things and "Zzmagnet shelf" not in things
     assert "Zzmagnet shelf" in client.get("/search?q=zzmagnet&kind=place").text and "Zzmagnet box" in client.get("/search?q=zzmagnet&kind=container").text
-    assert 'name="kind"' in client.get("/inventory").text
+    page = client.get("/inventory").text
+    assert 'class="searchbar"' in page and 'name="kind"' not in page and "search-go" in page        # no dropdown: the tabs do that
 
 
 def test_contents_are_objects_and_existing_things_are_linked(client):
@@ -1194,3 +1195,24 @@ def test_photo_can_be_turned(client):
     back = db.connect().execute("SELECT file FROM photo WHERE id=?", (row["id"],)).fetchone()["file"]
     with Image.open(db.PHOTO_DIR / back) as again:
         assert again.size == (40, 20) and again.getpixel((0, 0)) == (0, 0, 255)
+
+
+def test_scanned_free_label_becomes_a_new_container_as_place(client):
+    r = client.post("/new", data={"kind": "thing", "name": "Plthing 1", "parent_code": "PL77", "parent_text": "PL77"}, follow_redirects=False)
+    con = db.connect(); box = con.execute("SELECT item_id FROM code WHERE code='PL77'").fetchone()["item_id"]
+    assert db.item(con, box)["kind"] == "container" and "PL77" in db.item(con, box)["name"]
+    assert con.execute("SELECT parent_id FROM item WHERE name='Plthing 1'").fetchone()[0] == box
+    assert f"lastplace={box}" in r.headers.get("set-cookie", "")                     # the next thing goes there too
+    con.close()
+    client.post("/new", data={"kind": "thing", "name": "Plthing 2", "parent_code": "pl77"})            # the label is in use now: same box
+    con = db.connect()
+    assert con.execute("SELECT parent_id FROM item WHERE name='Plthing 2'").fetchone()[0] == box
+    assert con.execute("SELECT COUNT(*) FROM item WHERE kind='container' AND name LIKE '%PL77%'").fetchone()[0] == 1
+    # typed by hand: an unknown code is a mistake, not a new container
+    assert client.post("/new", data={"kind": "thing", "name": "Plthing 3", "parent_text": "ZZ99"}).status_code == 422
+    assert "Scan the label of the place" in client.get("/new?kind=thing").text
+
+
+def test_instance_id_is_fixed_from_the_start():
+    a = db.connect(); first = db.setting(a, "instance_id"); a.close()
+    assert first and db.instance_id(db.connect()) == first
