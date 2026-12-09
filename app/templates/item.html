@@ -7,7 +7,7 @@
   {% for p in path %} › <a href="/i/{{ p.id }}">{{ p.name }}</a>{% endfor %}
 </p>
 <div class="title">
-  <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if codes %} <span class="code title-code">{{ codes|join(", ") }}</span>{% endif %}{% if total %} <span class="pill">{{ total }}</span>{% endif %}</h1>
+  <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if codes %} <span class="code title-code">{{ codes|join(", ") }}</span>{% endif %}{% if ident and ident.startswith("SN ") %} <span class="code title-code">{{ ident }}</span>{% endif %}{% if total %} <span class="pill">{{ total }}</span>{% endif %}</h1>
   <button type="button" class="icon-btn edit title-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
   <form method="post" action="/i/{{ item.id }}/favorite">
     <button class="star {{ 'on' if favorite }}" title="{{ _('Favorite') }}">{{ "★" if favorite else "☆" }}</button>
@@ -75,14 +75,14 @@
     <button class="primary">{{ _("Move here") }}</button>
   </form>
 </details>
-<details>
+{% if ident %}<p class="muted">{{ _("One piece with its own code or serial number: it lies in one place only.") }}</p>{% else %}<details>
   <summary>{{ _("Also lies somewhere else") }}</summary>
   <form method="post" action="/i/{{ item.id }}/stock/add" class="stack">
     {{ picker(_, "target_id", "target_text", _("Place"), 1) }}
     <label>{{ _("Quantity there") }}<input name="quantity" inputmode="decimal"></label>
     <button>{{ _("Add place") }}</button>
   </form>
-</details>
+</details>{% endif %}
 {% endif %}
 {% if item.kind == "thing" or props %}
 <details class="props-box">
@@ -213,7 +213,7 @@
     <div class="inline-things" data-things>
       {% for g in grandkids.get(k.id, []) %}
       <div class="it">
-        <a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} <span class="pill">{{ g.quantity }}</span>{% endif %}</a>
+        <a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.ident %} <span class="code row-ident">{{ g.ident }}</span>{% endif %}{% if g.quantity %} <span class="pill">{{ g.quantity }}</span>{% endif %}</a>
         {% if g.kind == "thing" %}<form method="post" action="/i/{{ g.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
         {% if vtemplates and g.kind == "thing" and g.vtemplate_id %}<button type="button" class="icon-btn copy" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" data-tpl-copy='{{ {"tpl": g.vtemplate_id, "values": copyprops.get(g.id, {})}|tojson|forceescape }}' title="{{ _('Copy with other values') }}" aria-label="{{ _('Copy with other values') }}">⧉</button>{% endif %}
         <form method="post" action="/i/{{ g.id }}/leave"><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>

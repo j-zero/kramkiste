@@ -502,7 +502,7 @@ def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], par
     name = name or " ".join([tpl["name"], *[v for _n, v in pairs]]).strip()
     given = {n.casefold(): v.strip().casefold() for n, v in pairs if v.strip()}
     fields = [f["name"].casefold() for f in tpl["fields"]]
-    twins = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND vtemplate_id=? AND name=? COLLATE NOCASE ORDER BY id",
+    twins = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND vtemplate_id=? AND name=? COLLATE NOCASE " + SORT_ONLY + "ORDER BY id",
                         (template_id, name)).fetchall()
     auto = True
     for same in twins:
@@ -654,10 +654,29 @@ def total_quantity(quantities: list[str]) -> str:
     return _fmt_number(total) + unit if any_number else (quantities[0] if quantities else "")
 
 
+# A thing with a code of its own or a serial number is one particular piece: two multimeters of the same name are two
+# entries, each in exactly one place. All other things are a sort ("5k pots") that may lie in several places.
+SERIAL_NAMES = ("seriennummer", "seriennr", "seriennr.", "serial number", "serial", "serial no", "serial no.", "sn", "s/n")
+_SERIAL_SQL = "(SELECT item_id FROM prop WHERE lower(name) IN (" + ",".join("'" + n + "'" for n in SERIAL_NAMES) + "))"
+SORT_ONLY = f" AND id NOT IN (SELECT item_id FROM code WHERE item_id IS NOT NULL) AND id NOT IN {_SERIAL_SQL} "
+
+
+def ident(con, item_id: int) -> str:
+    """What tells one particular piece apart: its serial number, otherwise its code; "" for a sort of thing."""
+    row = con.execute(f"SELECT value FROM prop WHERE item_id=? AND lower(name) IN ({','.join('?' * len(SERIAL_NAMES))}) LIMIT 1",
+                      (item_id, *SERIAL_NAMES)).fetchone()
+    if row:
+        return "SN " + row["value"]
+    code = con.execute("SELECT code FROM code WHERE item_id=? ORDER BY code LIMIT 1", (item_id,)).fetchone()
+    return code["code"] if code else ""
+
+
 def add_stock(con, item_id: int, parent_id: int, quantity: str) -> str | None:
     it = item(con, item_id)
     if it["kind"] != "thing":
         return "Only things can lie in several places."
+    if it["parent_id"] and ident(con, item_id):
+        return "A thing with its own code or serial number is one piece and lies in one place only."
     if parent_id == it["parent_id"] or con.execute(
             "SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id)).fetchone():
         return "The thing is already in this place."
@@ -701,7 +720,7 @@ def create_tree(con, nodes: list[dict], parent_id: int | None, link_existing: bo
     ids = []
     for n in nodes:
         if link_existing and parent_id and n["kind"] == "thing" and not n.get("children"):
-            same = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE "
+            same = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE " + SORT_ONLY +
                                "ORDER BY id LIMIT 1", (n["name"],)).fetchone()
             if same:
                 if same["parent_id"] != parent_id and not con.execute(
@@ -948,6 +967,7 @@ def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
     out = []
     for r in rows:
         d = dict(r)
+        d["ident"] = ident(con, r["id"]) if r["kind"] == "thing" else ""
         if item_id and r["parent_id"] != item_id:          # lies here as an additional place: its quantity here
             s = con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (r["id"], item_id)).fetchone()
             d["quantity"] = s["quantity"] if s else d["quantity"]
@@ -1054,6 +1074,7 @@ def _hit(con, r) -> dict:
     d = dict(r)
     d["path"] = path_text(con, r["id"])
     d["tags"] = tags_of(con, r["id"])
+    d["ident"] = ident(con, r["id"]) if r["kind"] == "thing" else ""
     extra = con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (r["id"],)).fetchall()
     if extra:
         d["also"] = [path_text(con, e["parent_id"], True) for e in extra]

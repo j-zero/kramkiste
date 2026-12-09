@@ -616,7 +616,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]),
-        proposal=_proposal(it),
+        proposal=_proposal(it), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
         copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
@@ -982,7 +982,7 @@ def add_object(item_id: int, c: Ctx = Depends(ctx), qty: str = Form(""), name: s
             db.apply_pattern(c.con, new_id)
         return c.redirect(target)
     name = name.strip()
-    known = c.con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE ORDER BY id LIMIT 1", (name,)).fetchone() if name else None
+    known = c.con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE " + db.SORT_ONLY + "ORDER BY id LIMIT 1", (name,)).fetchone() if name else None
     text = (f"{qty.strip()}x " if qty.strip() and name else "") + name
     nodes = outline.parse_things(text)
     if nodes:

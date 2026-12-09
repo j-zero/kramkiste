@@ -1231,3 +1231,22 @@ def test_main_photo_can_be_chosen(client):
     assert f'class="main-photo" href="/media/{second["file"]}"' in page and page.index('class="main-photo"') < page.index("More about this container")
     client.post(f"/photo/{first['id']}/main")
     assert image() == first["file"] and db.connect().execute("SELECT SUM(main) FROM photo WHERE item_id=?", (box,)).fetchone()[0] == 1
+
+
+def test_thing_with_code_or_serial_is_a_single_piece(client):
+    con = db.connect()
+    a, b = db.create(con, "container", "Raum A"), db.create(con, "container", "Raum B")
+    m1 = db.create(con, "thing", "Multimeter UT61", a); con.commit(); con.close()
+    client.post(f"/i/{m1}/props", data={"name": "Seriennummer", "value": "C123"})
+    # the same name again in another room: a second piece, not more stock of the first
+    client.post(f"/i/{b}/addobject", data={"name": "Multimeter UT61"})
+    con = db.connect()
+    rows = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name='Multimeter UT61' ORDER BY id").fetchall()
+    assert [r["parent_id"] for r in rows] == [a, b] and not con.execute("SELECT 1 FROM stock WHERE item_id=?", (m1,)).fetchone()
+    assert db.ident(con, m1) == "SN C123" and db.ident(con, rows[1]["id"]) == ""
+    assert db.add_stock(con, m1, b, "1")                       # one piece cannot lie in two places
+    con.close()
+    page = client.get(f"/i/{m1}").text
+    assert "SN C123" in page and "Also lies somewhere else" not in page
+    assert "SN C123" in client.get(f"/i/{a}").text             # tells the two apart in the list
+    assert "Also lies somewhere else" in client.get(f"/i/{rows[1]['id']}").text

@@ -467,3 +467,4 @@ form.add-direct { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
 .obj .on { flex: 1; min-width: 0; }
 .obj { grid-template-columns: 1fr 5.2rem 2.4rem; }
 .obj .oq { width: auto; }
+.row-ident { color: var(--muted); font-size: .85em; font-weight: 400; margin-left: .2rem; }
