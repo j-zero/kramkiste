@@ -162,5 +162,6 @@
  "Place": "Ort",
  "Container": "Behälter",
  "Thing": "Ding",
- "Leave room for handwriting": "Platz für Handschrift lassen"
+ "Leave room for handwriting": "Platz für Handschrift lassen",
+ "The AI account has no credit left. Add credit in the Anthropic Console.": "Auf dem KI-Konto ist kein Guthaben mehr. Lade es in der Anthropic Console auf."
 }

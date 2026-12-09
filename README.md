@@ -1,4 +1,6 @@
-# Kramkiste
+<p align="center">
+  <img src="docs/logo.png" alt="Kramkiste: Because &quot;it's somewhere in the basement&quot; is not a storage system." width="720">
+</p>
 
 A small, self-hosted inventory for boxes, bags, sorting organizers and the things in them.
 Stick a QR label on a box, say what is inside, and find it again later: *which box, which
@@ -10,6 +12,20 @@ compartment, which shelf*.
   structure a description ("organizer, 8 compartments, linear pots 1k … 1M") and recognise a photo
   ("same part is already in box 19"). Every AI result lands in an editable form first.
 - **Works on Android** as an installable web app (camera scan, photos). It can be wrapped as an APK later (e.g. Tauri).
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/item.png" alt="A pot organizer with eight compartments" width="49%">
+  <img src="docs/images/search.png" alt="Search result with the full path" width="49%"><br>
+  <img src="docs/images/home.png" alt="Home page with favorites and collections" width="49%">
+  <img src="docs/images/label-sheet.png" alt="A4 cut sheet with QR labels and room for handwriting" width="49%">
+</p>
+<p align="center">
+  <img src="docs/images/mobile.png" alt="The same pages on a phone" width="90%">
+</p>
+
+The look is Gruvbox Dark. The screenshots show demo data.
 
 ## Concepts
 

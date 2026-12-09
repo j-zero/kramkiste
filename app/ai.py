@@ -77,6 +77,8 @@ def _ask(schema: type[BaseModel], system: str, content: list | str):
     except anthropic.RateLimitError as e:
         raise AIError("The AI service is busy. Try again in a moment.") from e
     except anthropic.APIStatusError as e:
+        if "credit balance" in str(e).lower():
+            raise AIError("The AI account has no credit left. Add credit in the Anthropic Console.") from e
         raise AIError(f"AI service error ({e.status_code}).") from e
     except anthropic.APIConnectionError as e:
         raise AIError("The AI service is not reachable.") from e

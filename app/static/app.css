@@ -1,10 +1,9 @@
 :root {
-  --bg: #f5f6f7; --card: #fff; --line: #d9dde1; --text: #1b2126; --muted: #65707a;
-  --accent: #0b7a8f; --accent-text: #fff; --danger: #b3261e;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #14181c; --card: #1d242a; --line: #323c45; --text: #e8ecef; --muted: #98a4ae;
-          --accent: #2bb8d2; --accent-text: #06222a; --danger: #ff8a80; }
+  /* Gruvbox Dark */
+  color-scheme: dark;
+  accent-color: #fabd2f;
+  --bg: #282828; --card: #3c3836; --line: #504945; --text: #ebdbb2; --muted: #a89984;
+  --accent: #fabd2f; --accent-text: #282828; --danger: #fb4934; --star: #fabd2f;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -12,8 +11,9 @@ body { margin: 0; background: var(--bg); color: var(--text);
 a { color: var(--accent); text-decoration: none; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem;
          padding: .6rem 1rem; background: var(--card); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 700; font-size: 1.15rem; color: var(--text); }
-nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.brand { display: flex; align-items: center; font-weight: 700; font-size: 1.15rem; color: var(--text); }
+.brand img { display: block; height: 36px; width: auto; }
+nav { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: .25rem 1rem; }
 main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
 h1 { font-size: 1.5rem; margin: .4rem 0; overflow-wrap: anywhere; }
 h2 { font-size: 1.1rem; margin: 1.4rem 0 .5rem; }
@@ -39,7 +39,7 @@ button, .button { cursor: pointer; display: inline-block; }
 .danger { color: var(--danger); border-color: var(--danger); }
 button.link { border: 0; background: none; color: var(--accent); padding: .2rem; }
 .star { border: 0; background: none; font-size: 1.6rem; padding: 0 .3rem; color: var(--muted); }
-.star.on { color: #e0a800; }
+.star.on { color: var(--star); }
 label { display: block; font-size: .9rem; color: var(--muted); }
 label > input, label > select, label > textarea, label > .picker { margin-top: .2rem; color: var(--text); }
 label.check { display: flex; align-items: center; gap: .5rem; color: var(--text); font-size: 1rem; }

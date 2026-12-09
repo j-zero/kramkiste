@@ -189,9 +189,11 @@ def health():
 def manifest():
     return JSONResponse({
         "name": APP_NAME, "short_name": APP_NAME, "start_url": "/", "display": "standalone",
-        "background_color": "#14181c", "theme_color": "#14181c",
-        "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml",
-                   "purpose": "any maskable"}],
+        "background_color": "#282828", "theme_color": "#282828",
+        "icons": [
+            {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
     }, media_type="application/manifest+json")
 
 

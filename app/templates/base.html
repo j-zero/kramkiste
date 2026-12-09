@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#14181c">
+<meta name="theme-color" content="#282828">
 <title>{% block title %}{{ app_name }}{% endblock %}</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg">
@@ -11,7 +11,7 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="/">{{ app_name }}</a>
+  <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}
   <nav>
     <a href="/scan">{{ _("Scan") }}</a>
