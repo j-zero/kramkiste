@@ -122,8 +122,15 @@ def test_auth_required():
         assert anon.get("/api/search?q=x").status_code == 303
 
 
-def test_labels_with_handwriting_space(client):
-    for fmt in ("1", "3", "7"):  # square, wide sheet, single wide label
-        r = client.post("/labels/pdf", data={"format_id": fmt, "count": "5", "source": "new", "notes": "1"})
-        assert r.content.startswith(b"%PDF"), fmt
-    assert "Leave room for handwriting" in client.get("/labels").text
+def test_label_layouts_and_mark(client):
+    for layout in ("notes", "compact", "qr"):
+        for mark in ("k", ""):
+            for fmt in ("1", "3", "7"):  # square, wide sheet, single wide label
+                r = client.post("/labels/pdf", data={"format_id": fmt, "count": "5", "source": "new",
+                                                     "layout": layout, "mark": mark})
+                assert r.content.startswith(b"%PDF"), (layout, mark, fmt)
+    page = client.get("/labels").text
+    assert "Compact: code below the QR code" in page and "QR code only" in page
+    from app import labels
+    assert b">K</text>" in labels.qr_svg("https://x.example/c/ABCD")
+    assert b">K</text>" not in labels.qr_svg("https://x.example/c/ABCD", mark=False)

@@ -13,7 +13,19 @@
   <label class="check"><input type="radio" name="source" value="free"> {{ _("Print the {n} codes that are not in use again", n=free) }}</label>
   {% endif %}
   {% endif %}
-  <label class="check"><input type="checkbox" name="notes" value="1" checked> {{ _("Leave room for handwriting") }}</label>
+  <label>{{ _("Layout") }}
+    <select name="layout">
+      <option value="notes">{{ _("With room for handwriting") }}</option>
+      <option value="compact">{{ _("Compact: code below the QR code") }}</option>
+      <option value="qr">{{ _("QR code only") }}</option>
+    </select>
+  </label>
+  <label>{{ _("Mark in the middle of the QR code") }}
+    <select name="mark">
+      <option value="k">{{ _("K for Kramkiste") }}</option>
+      <option value="">{{ _("None") }}</option>
+    </select>
+  </label>
   <label>{{ _("Label format") }}
     <select name="format_id">{% for f in formats %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>
   </label>

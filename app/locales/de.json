@@ -162,6 +162,12 @@
  "Place": "Ort",
  "Container": "Behälter",
  "Thing": "Ding",
- "Leave room for handwriting": "Platz für Handschrift lassen",
- "The AI account has no credit left. Add credit in the Anthropic Console.": "Auf dem KI-Konto ist kein Guthaben mehr. Lade es in der Anthropic Console auf."
+ "The AI account has no credit left. Add credit in the Anthropic Console.": "Auf dem KI-Konto ist kein Guthaben mehr. Lade es in der Anthropic Console auf.",
+ "Layout": "Layout",
+ "With room for handwriting": "Mit Platz für Handschrift",
+ "Compact: code below the QR code": "Kompakt: Code unter dem QR-Code",
+ "QR code only": "Nur QR-Code",
+ "Mark in the middle of the QR code": "Zeichen in der Mitte des QR-Codes",
+ "K for Kramkiste": "K für Kramkiste",
+ "None": "Keins"
 }

@@ -12,15 +12,38 @@ CODE_FONT = "Courier-Bold"
 TEXT_FONT = "Helvetica"
 
 
-def qr_svg(content: str) -> bytes:
-    out = io.BytesIO()
-    segno.make(content, error="m").save(out, kind="svg", scale=4, border=2, xmldecl=False)
-    return out.getvalue()
+EC = "h"            # highest error correction leaves room for the K mark in the middle
+MARK_RATIO = 0.2    # side of the K box relative to the QR code
+LAYOUTS = ("notes", "compact", "qr")
 
 
-def _draw_qr(c: canvas.Canvas, content: str, x: float, y: float, size: float) -> None:
+def _matrix(content: str) -> list[list[int]]:
+    return [list(row) for row in segno.make(content, error=EC).matrix]
+
+
+def qr_svg(content: str, mark: bool = True) -> bytes:
+    m = _matrix(content)
+    n, scale, border = len(m), 4, 2
+    size = (n + 2 * border) * scale
+    path = "".join(f"M{(j + border) * scale},{(i + border) * scale}h{scale}v{scale}h-{scale}z"
+                   for i, row in enumerate(m) for j, dark in enumerate(row) if dark)
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" '
+             f'height="{size}" shape-rendering="crispEdges">',
+             f'<rect width="{size}" height="{size}" fill="#fff"/><path d="{path}" fill="#000"/>']
+    if mark:
+        box = n * scale * MARK_RATIO
+        x = (size - box) / 2
+        parts.append(
+            f'<rect x="{x:.2f}" y="{x:.2f}" width="{box:.2f}" height="{box:.2f}" rx="{box * 0.12:.2f}" fill="#fff"/>'
+            f'<text x="{size / 2:.2f}" y="{size / 2 + box * 0.31:.2f}" text-anchor="middle" '
+            f'font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="{box * 0.85:.2f}" fill="#000">K</text>')
+    parts.append("</svg>")
+    return "".join(parts).encode()
+
+
+def _draw_qr(c: canvas.Canvas, content: str, x: float, y: float, size: float, mark: bool = True) -> None:
     """Draw the QR matrix as vector squares; (x, y) is the lower left corner."""
-    matrix = [list(row) for row in segno.make(content, error="m").matrix]
+    matrix = _matrix(content)
     n = len(matrix)
     cell = size / n
     c.setFillGray(0)
@@ -30,6 +53,16 @@ def _draw_qr(c: canvas.Canvas, content: str, x: float, y: float, size: float) ->
                 # Slight overlap avoids hairline gaps between neighbouring modules.
                 c.rect(x + col * cell, y + (n - 1 - r) * cell, cell * 1.03, cell * 1.03,
                        stroke=0, fill=1)
+    if mark:
+        # A small K in the middle shows at a glance that this is a Kramkiste code.
+        box = size * MARK_RATIO
+        bx, by = x + (size - box) / 2, y + (size - box) / 2
+        c.setFillGray(1)
+        c.roundRect(bx, by, box, box, box * 0.12, stroke=0, fill=1)
+        c.setFillGray(0)
+        font_size = box * 0.85
+        c.setFont("Helvetica-Bold", font_size)
+        c.drawCentredString(x + size / 2, by + (box - font_size * 0.718) / 2, "K")
 
 
 def _fit(text: str, font: str, size: float, width: float, min_size: float = 4) -> float:
@@ -68,13 +101,13 @@ def _ruled_lines(c: canvas.Canvas, x0: float, x1: float, y_bottom: float, y_top:
 
 
 def _draw_label_notes(c: canvas.Canvas, x: float, y: float, w: float, h: float,
-                      url: str, code: str, name: str) -> None:
+                      url: str, code: str, name: str, mark: bool = True) -> None:
     """Label with room for handwriting: small QR and code on top, ruled lines below."""
     pad = min(w, h) * 0.07
     if w >= h * 1.5:
         # Wide: QR on the left; code on top right, lines below it.
         qr = h - 2 * pad
-        _draw_qr(c, url, x + pad, y + pad, qr)
+        _draw_qr(c, url, x + pad, y + pad, qr, mark)
         tx, tw = x + qr + 2.2 * pad, w - qr - 3.2 * pad
         size = _fit(code, CODE_FONT, min(h * 0.3, 22), tw)
         c.setFont(CODE_FONT, size)
@@ -85,7 +118,7 @@ def _draw_label_notes(c: canvas.Canvas, x: float, y: float, w: float, h: float,
         # Square or tall: QR top left, code beside it, lines across the full width below.
         qr = min(w * 0.5, h * 0.55)
         top = y + h - pad
-        _draw_qr(c, url, x + pad, top - qr, qr)
+        _draw_qr(c, url, x + pad, top - qr, qr, mark)
         tx, tw = x + qr + 2 * pad, w - qr - 3 * pad
         size = _fit(code, CODE_FONT, min(qr * 0.5, 24), tw)
         c.setFont(CODE_FONT, size)
@@ -94,45 +127,36 @@ def _draw_label_notes(c: canvas.Canvas, x: float, y: float, w: float, h: float,
 
 
 def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
-                url: str, code: str, name: str, notes: bool = False) -> None:
-    """One label; (x, y) is the lower left corner, all values in points."""
-    if notes:
-        return _draw_label_notes(c, x, y, w, h, url, code, name)
+                url: str, code: str, name: str, layout: str = "notes", mark: bool = True) -> None:
+    """One label; (x, y) is the lower left corner, all values in points.
+    layout: "notes" (room for handwriting), "compact" (code below the QR code), "qr" (QR code only)."""
+    if layout == "notes":
+        return _draw_label_notes(c, x, y, w, h, url, code, name, mark)
+    if layout == "qr":
+        pad = min(w, h) * 0.08  # keeps a quiet zone around the code
+        qr = min(w, h) - 2 * pad
+        return _draw_qr(c, url, x + (w - qr) / 2, y + (h - qr) / 2, qr, mark)
+    # compact: QR on top, code centred below, optional name underneath
     pad = min(w, h) * 0.07
-    if w >= h * 1.5:
-        # Wide label: QR on the left, code and name to the right.
-        qr = h - 2 * pad
-        _draw_qr(c, url, x + pad, y + pad, qr)
-        tx, tw = x + qr + 2.2 * pad, w - qr - 3.2 * pad
-        size = _fit(code, CODE_FONT, min(h * 0.38, 30), tw)
-        c.setFont(CODE_FONT, size)
-        if name:
-            c.drawString(tx, y + h * 0.52, code)
-            small = max(4.5, min(size * 0.5, 9))
-            c.setFont(TEXT_FONT, small)
-            c.drawString(tx, y + h * 0.52 - small * 1.4, _clip(name, TEXT_FONT, small, tw))
-        else:
-            c.drawString(tx, y + h / 2 - size * 0.35, code)
-    else:
-        # Tall or square label: QR on top, code centred below, optional name underneath.
-        code_h = h * 0.22
-        name_h = h * 0.15 if name else 0
-        qr = min(w - 2 * pad, h - code_h - name_h - 2 * pad)
-        _draw_qr(c, url, x + (w - qr) / 2, y + h - pad - qr, qr)
-        size = _fit(code, CODE_FONT, code_h * 0.95, w - 2 * pad)
-        c.setFont(CODE_FONT, size)
-        c.drawCentredString(x + w / 2, y + pad + name_h + (code_h - size * 0.7) / 2, code)
-        if name:
-            small = _fit(name, TEXT_FONT, name_h * 0.8, w - 2 * pad, min_size=3.5)
-            c.setFont(TEXT_FONT, small)
-            c.drawCentredString(x + w / 2, y + pad + (name_h - small * 0.7) / 2,
-                                _clip(name, TEXT_FONT, small, w - 2 * pad))
+    code_h = h * 0.22
+    name_h = h * 0.15 if name else 0
+    qr = min(w - 2 * pad, h - code_h - name_h - 2 * pad)
+    _draw_qr(c, url, x + (w - qr) / 2, y + h - pad - qr, qr, mark)
+    size = _fit(code, CODE_FONT, code_h * 0.95, w - 2 * pad)
+    c.setFont(CODE_FONT, size)
+    c.drawCentredString(x + w / 2, y + pad + name_h + (code_h - size * 0.7) / 2, code)
+    if name:
+        small = _fit(name, TEXT_FONT, name_h * 0.8, w - 2 * pad, min_size=3.5)
+        c.setFont(TEXT_FONT, small)
+        c.drawCentredString(x + w / 2, y + pad + (name_h - small * 0.7) / 2,
+                            _clip(name, TEXT_FONT, small, w - 2 * pad))
 
 
 def sheet_pdf(fmt, labels: list[tuple[str, str]], base_url: str, skip: int = 0,
-              notes: bool = False) -> bytes:
+              layout: str = "notes", mark: bool = True) -> bytes:
     """fmt: a label_format row. labels: (code, name) pairs. skip: used positions on the first sheet.
-    notes: leave room for handwriting (smaller QR, ruled lines)."""
+    layout: see _draw_label. mark: put a small K in the middle of the QR code."""
+    layout = layout if layout in LAYOUTS else "notes"
     out = io.BytesIO()
     pw, ph = fmt["page_w"] * mm, fmt["page_h"] * mm
     c = canvas.Canvas(out, pagesize=(pw, ph))
@@ -149,7 +173,7 @@ def sheet_pdf(fmt, labels: list[tuple[str, str]], base_url: str, skip: int = 0,
         col, row = pos % fmt["cols"], pos // fmt["cols"]
         x = (fmt["margin_left"] + col * (fmt["width"] + fmt["gap_x"])) * mm
         y = ph - (fmt["margin_top"] + row * (fmt["height"] + fmt["gap_y"])) * mm - h
-        _draw_label(c, x, y, w, h, f"{base_url}/c/{code}", code, name, notes)
+        _draw_label(c, x, y, w, h, f"{base_url}/c/{code}", code, name, layout, mark)
         pos = (pos + 1) % per_page
     c.save()
     return out.getvalue()

@@ -534,7 +534,7 @@ def labels_page(c: Ctx = Depends(ctx), item: int = 0, children: int = 0, edit: i
 @app.post("/labels/pdf")
 def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: int = Form(0),
                skip: int = Form(0), items: str = Form(""), source: str = Form("new"),
-               with_name: str = Form(""), notes: str = Form("")):
+               with_name: str = Form(""), layout: str = Form("notes"), mark: str = Form("k")):
     fmt = c.con.execute("SELECT * FROM label_format WHERE id=?", (format_id,)).fetchone()
     if not fmt:
         return c.redirect("/labels", "Unknown label format.")
@@ -552,7 +552,7 @@ def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: int = Form
         pairs = [(code, "") for code in db.new_codes(c.con, max(1, min(count, 2000)))]
     if not pairs:
         return c.redirect("/labels", "There is nothing to print.")
-    pdf = labels.sheet_pdf(fmt, pairs, c.base_url(), skip, bool(notes))
+    pdf = labels.sheet_pdf(fmt, pairs, c.base_url(), skip, layout, mark == "k")
     c.con.commit()
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": 'inline; filename="labels.pdf"'})

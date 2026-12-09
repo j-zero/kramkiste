@@ -89,6 +89,12 @@ codes. Formats are millimetre-exact and editable; included are A4 cut-out sheets
 and some common Avery/Herma sheets, plus single-label printer sizes. Define your own in the UI.
 Print at 100 %. Use *positions already used* to continue a half-used sheet.
 
+Three layouts: **with room for handwriting** (small QR code, code beside it, ruled lines below),
+**compact** (code directly below the QR code, nothing else) and **QR code only**. By default a
+small **K** sits in the middle of every QR code, so a glance tells a Kramkiste code from any other.
+The codes use the highest QR error correction, so they stay readable with the K in place
+(checked with a decoder on all layouts, down to 38 × 21 mm labels).
+
 ## AI (optional)
 
 | Variable | Default | |
