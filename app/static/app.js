@@ -259,7 +259,7 @@ document.querySelectorAll("[data-comp-editor]").forEach((box) => {
     }
     sync();
   };
-  total.addEventListener("change", () => {
+  total.addEventListener("input", () => {
     const want = Math.max(0, Math.min(200, Number(total.value) || 0));
     while (rowsEl.children.length < want) addRow(numbered(start + rowsEl.children.length + 1));
     while (rowsEl.children.length > want) {
@@ -427,7 +427,7 @@ async function chooseStorage(picker, done) {
     main.type = "button";
     main.className = "result";
     const name = document.createElement("strong");
-    name.textContent = it.icon + " " + it.name;
+    name.innerHTML = it.icon; name.append(" " + it.name);
     main.append(name);
     if (label) {
       const small = document.createElement("small");
@@ -628,30 +628,35 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
     });
     serialize();
   };
-  select.addEventListener("change", rebuild);
-  if (select.value) rebuild();
-});
-
-// Item template: fills kind, description, tags, values, compartments and contents of the new-item form.
-document.querySelectorAll("[data-itemtpl]").forEach((box) => {
-  const data = JSON.parse(box.dataset.templates);
-  const form = box.closest("form");
-  box.querySelector("select").addEventListener("change", (e) => {
-    const t = data.find((x) => String(x.id) === e.target.value);
-    if (!t) return;
-    const d = t.data;
+  // What a new item made from the template starts with: kind, description, tags, compartments and contents.
+  const fillForm = () => {
+    const template = data.find((t) => String(t.id) === select.value);
+    const form = box.closest("form");
+    if (!template || !form || form.id !== "new-form") return;
+    const d = template.data || {};
     const kind = form.elements.kind;
-    if (kind && d.kind) { kind.value = d.kind; kind.dispatchEvent(new Event("change", { bubbles: true })); }
+    if (kind && d.kind && kind.value !== d.kind) { kind.value = d.kind; kind.dispatchEvent(new Event("change", { bubbles: true })); }
     if (d.description && !form.elements.description.value.trim()) form.elements.description.value = d.description;
     if (d.tags && form.elements.tags && !form.elements.tags.value.trim()) form.elements.tags.value = d.tags;
-    if (d.values && form.elements.values && !form.elements.values.value.trim()) form.elements.values.value = d.values;
     const editor = form.querySelector("[data-comp-editor]");
-    if (editor && (d.contents || d.compartments)) {
+    if (editor && editor.load && (d.contents || d.compartments)) {
       editor.load(d.contents || "", d.compartments || 0);
       editor.closest("details")?.setAttribute("open", "");
     }
-  });
+  };
+  select.addEventListener("change", () => { rebuild(); fillForm(); });
+  if (select.value) { rebuild(); if (box.dataset.apply !== undefined) fillForm(); }
 });
+
+// "Template" next to an add field: one dialog for the whole page, it adds into the place that was tapped.
+document.querySelectorAll("[data-tpl-add]").forEach((button) => button.addEventListener("click", () => {
+  const dialog = document.getElementById("tpl-add");
+  const form = dialog.querySelector("form");
+  form.action = `/i/${button.dataset.tplAdd}/addobject`;
+  dialog.querySelector("h2 small").textContent = button.dataset.tplTitle || "";
+  dialog.querySelector("[data-close]").onclick = () => dialog.close();
+  dialog.showModal();
+}));
 
 // The suggestions of existing things are loaded once a page has a field that uses them.
 if (document.querySelector("input[list=thing-names]")) loadThingNames();
@@ -674,3 +679,18 @@ document.querySelectorAll("form[data-quick]").forEach((form) => form.addEventLis
   }
   pill.textContent = data.quantity;
 }));
+
+// "Photograph label" next to the code field: read the QR code from a photo into the field.
+document.querySelectorAll("[data-code-scan]").forEach((button) => {
+  const input = button.closest("label, form").querySelector("input[name=code]");
+  const file = document.createElement("input");
+  file.type = "file"; file.accept = "image/*"; file.capture = "environment"; file.hidden = true;
+  button.after(file);
+  button.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    if (!file.files[0]) return;
+    const code = codeFromQr(await readQr(file.files[0]));
+    file.value = "";
+    if (code) input.value = code; else alert(button.dataset.notfound);
+  });
+});

@@ -46,6 +46,34 @@ Contents are entered one line per item, indentation means "inside":
     Bag heat shrink
       3x heat shrink tube 6 mm red
 
+## Working with it
+
+**Everything is an object, and objects are linked.** A thing *lies in* a place (in several places
+if you like, each with its own quantity), it *is a* kind of object described by a template, and it
+can *belong to* any other object (accessory, spare part, project). Where something is added you
+pick an existing object or create a new one; nothing is free text.
+
+- **Templates.** A template lists the values of a kind of object with suggestions
+  (`Resistance: 1 kΩ | 10 kΩ`), a name pattern (`Potentiometer {Resistance} {Curve}`) and what a new
+  object starts with (kind, tags, compartments, contents). Change the template and everything made
+  from it is renamed. Add an object from a template right in a compartment: pick the values, done.
+- **Drafts and series mode.** A photo or a few words create a draft at once, so you can start on
+  the phone and finish on the PC. In series mode (start it on a box) every photo becomes a draft
+  in that box without questions in between. The drafts page is a table: name, kind, quantity,
+  template and place per row, saved and finished together.
+- **Scan.** QR labels, barcodes (a known barcode opens its thing, an unknown one can be remembered
+  on a thing or start a new one) and, with the AI, *Analyze*: a photo is recognised, its text is
+  read and the inventory says whether it is already there.
+- **Quantities.** +/- on the thing and directly in the contents list of a box. A minimum stock per
+  thing feeds the "Running low" list.
+- **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory.
+- **History and trash.** Every change is logged with user and time. Deleted items stay in the
+  trash for 30 days, with everything that was inside them.
+- **Export and backup.** CSV and JSON export of the whole inventory; a copy of the database is
+  written to `data/backups` every day (the last 14 are kept), and Settings offers a full backup
+  (database and photos) as one zip file.
+- **Log file.** Changes and errors are written to `data/kramkiste.log`.
+
 ## Run
 
     podman build -t kramkiste -f Containerfile .
@@ -146,6 +174,9 @@ for children, on top of `de`). To add a language, copy a file, set `_name`, `_ai
 `python tools/check_locales.py` fails if a source text is missing from `de.json`.
 
 ## Development
+
+`tools/deploy.sh` runs the checks and tests, pushes and deploys to a podman host; it stops at the
+first failing test. Its settings live in `.deploy.env` (see the script).
 
     pip install -r requirements-dev.txt && pytest
 

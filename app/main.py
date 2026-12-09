@@ -4,6 +4,11 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import logging
+import logging.handlers
+import tempfile
+import threading
+import zipfile
 import hmac
 import json
 import os
@@ -18,7 +23,9 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 
 from . import ai, db, i18n, labels, outline, version
 
@@ -32,18 +39,64 @@ from urllib.parse import urlencode
 KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
 LOG_LABEL = {"created": "created", "edited": "changed", "quantity": "quantity", "moved": "moved", "deleted": "deleted",
              "restored": "restored"}
-KIND_ICON = {"place": "📍", "container": "📦", "compartment": "▦", "thing": "•"}
+def _svg(body: str) -> Markup:
+    return Markup('<svg class="ico kico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" '
+                  'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + "</svg>")
+
+
+HEX = '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>'
+KIND_ICON = {
+    "place": _svg('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>'),
+    "container": _svg(HEX + '<polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>'),
+    "compartment": _svg('<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/>'),
+    "thing": _svg(HEX + '<circle cx="12" cy="12" r="3"/>'),      # a nut
+}
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
     _remove_stale_photos()
+    if not LOG.handlers:        # errors and every change are written to data/kramkiste.log
+        handler = logging.handlers.RotatingFileHandler(db.DATA_DIR / "kramkiste.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        LOG.addHandler(handler)
+        LOG.setLevel(logging.INFO)
+    LOG.info("started, version %s", version.VERSION)
+    threading.Thread(target=_backup_loop, daemon=True).start()
     yield
+
+
+LOG = logging.getLogger("kramkiste")
+
+
+def _backup_loop() -> None:
+    while True:
+        try:
+            made = db.backup_database()
+            if made:
+                LOG.info("backup written: %s", made.name)
+        except Exception:                       # a failed backup must never stop the app
+            LOG.exception("backup failed")
+        time.sleep(6 * 3600)
 
 
 app = FastAPI(title=APP_NAME, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """Changes and failures go to the log file, so a problem on the server can be traced afterwards."""
+    try:
+        response = await call_next(request)
+    except Exception:
+        LOG.exception("%s %s failed", request.method, request.url.path)
+        return Response("Internal error. It was written to the log (data/kramkiste.log).", status_code=500, media_type="text/plain")
+    if request.method != "GET" or response.status_code >= 400:
+        LOG.info("%s %s -> %s %s", request.method, request.url.path, response.status_code, response.headers.get("location", ""))
+    return response
+
 templates = Jinja2Templates(directory=HERE / "templates")
 
 
@@ -103,7 +156,7 @@ class Ctx:
             "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
-            "vtemplates": db.templates(self.con), "itemtpls": db.itemtpls(self.con),
+            "vtemplates": db.templates(self.con),
             "series": self.series() if self.user else None, **data,
         })
 
@@ -526,34 +579,41 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
-        descendants=len(db.descendant_ids(c.con, item_id)),
+        descendants=len(db.descendant_ids(c.con, item_id)), links=db.links_of(c.con, item_id),
         history=c.con.execute("SELECT datetime(ts,'localtime') AS at, user, action, detail FROM log WHERE item_id=? "
                               "ORDER BY id DESC LIMIT 15", (item_id,)).fetchall(),
     )
 
 
+def _new_form(c: Ctx, kind: str, parent, code: str, form: dict, pending_photo: str = "", error: str = "",
+              parent_text: str = "", status: int = 200) -> Response:
+    response = c.render(
+        "new.html", parent=parent, parent_path=db.path_text(c.con, parent["id"], True) if parent else parent_text,
+        code=code, kind=kind, collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        form=form, pending_photo=pending_photo, candidates=[], verdict=None, error=error)
+    response.status_code = status
+    return response
+
+
 @app.get("/new")
 def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = "", nocode: str = "",
              barcode: str = "", text: str = "", photo: str = "", name: str = "", quantity: str = "",
-             tags: str = "", values: str = "", contents: str = "", compartments: str = ""):
-    parent_item = db.item(c.con, parent) if parent else None
+             tags: str = "", values: str = "", contents: str = "", compartments: str = "", tpl: int = 0):
     code = db.norm_code(code) if code else ""
-    if not code and not nocode:
-        # Step 1: ask for the printed code (scan it, photograph it) or skip it, codes can be made later.
-        keep = urlencode({k: v for k, v in (("parent", parent or ""), ("kind", kind)) if v})
-        return c.render("new_code.html", skip_url="/new?nocode=1" + ("&" + keep if keep else ""))
-    return c.render(
-        "new.html", parent=parent_item,
-        parent_path=db.path_text(c.con, parent, True) if parent_item else "",
-        code=code, kind=kind or ("container" if code else "thing"),
-        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
-        form={k: v for k, v in (
-            ("values", "\n".join(x for x in (values.strip(), f"{c.t('Barcode')}: {barcode.strip()}" if barcode.strip() else "") if x)),
-            ("description", text.strip()), ("name", name.strip()), ("quantity", quantity.strip()), ("tags", tags.strip()),
-            ("contents", contents.strip()), ("compartments", compartments.strip())) if v},
-        pending_photo=photo if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file() else "",
-        candidates=[], verdict=None,
-    )
+    if not (kind or code or nocode or parent or name or barcode or text or photo):
+        return c.render("new_what.html")          # "New" asks what it is going to be
+    parent_item = db.item(c.con, parent) if parent else None
+    if not parent_item:
+        last = c.request.cookies.get("lastplace", "")      # the place used last, inventorying goes faster
+        parent_item = db.item(c.con, int(last)) if last.isdigit() else None
+        if parent_item and parent_item["kind"] == "thing":
+            parent_item = None
+    form = {k: v for k, v in (
+        ("values", "\n".join(x for x in (values.strip(), f"{c.t('Barcode')}: {barcode.strip()}" if barcode.strip() else "") if x)),
+        ("description", text.strip()), ("name", name.strip()), ("quantity", quantity.strip()), ("tags", tags.strip()),
+        ("contents", contents.strip()), ("compartments", compartments.strip()), ("tplid", tpl), ("tplapply", bool(tpl))) if v}
+    return _new_form(c, kind or ("container" if code else "thing"), parent_item, code, form,
+                     photo if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file() else "")
 
 
 @app.post("/new")
@@ -562,10 +622,20 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
              again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
-    parent = _resolve_target(c, parent_id, parent_text)
-    if parent_text.strip() and not parent:
-        return c.redirect("/new", "The storage location was not found or is ambiguous.")
     kind = kind if kind in db.KINDS else "thing"
+    parent = _resolve_target(c, parent_id, parent_text)
+    typed = {"name": name, "description": description, "quantity": quantity, "contents": contents, "compartments": compartments,
+             "tags": tags, "collection_id": collection_id, "objects": objects, "tplid": int(tplid) if tplid.isdigit() else 0,
+             "values": values, "tplcurrent": dict(db.parse_props(tplvalues))}
+
+    def fail(message: str) -> Response:
+        """Show the form again with everything that was typed; photos already uploaded are kept."""
+        names = [n for n in pending_photo.split(",") if n.strip()] + [n for n, _d, _t in _store_photos(photo)]
+        return _new_form(c, kind, db.item(c.con, parent) if parent else None, code, typed, ",".join(names),
+                         c.t(message), parent_text, 422)
+
+    if parent_text.strip() and not parent:
+        return fail("The storage location was not found or is ambiguous.")
     auto_named = not name.strip()
     if not name.strip() and tplvalues.strip() and not description.strip():
         # Template chosen, no name: "Potentiometer B 10k 16mm" from the template and its values.
@@ -585,12 +655,12 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if not name.strip() and draft:
         name = f"{c.t('Draft')} {time.strftime('%d.%m. %H:%M')}"
     if not name.strip():
-        return c.redirect("/new", "A name or description is required.")
+        return fail("A name or description is required.")
     code = db.norm_code(code) if code.strip() else ""
     if code:
         taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if not db.code_valid(code) or (taken and taken["item_id"]):
-            return c.redirect("/new", "This code is invalid or already in use.")
+            return fail("This code is invalid or already in use.")
     new_id = db.create(c.con, kind, name, parent, description, quantity,
                        int(collection_id) if collection_id.isdigit() else None)
     if compartments.isdigit():
@@ -614,8 +684,12 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if again:
         # Save and go on: same place, same kind, ready for the next one.
         target = f"/new?kind={kind}" + (f"&parent={parent}" if parent else "")
-        return c.redirect(target, c.t("Saved: {name}", name=name))
-    return c.redirect(f"/i/{new_id}")
+        response = c.redirect(target, c.t("Saved: {name}", name=name))
+    else:
+        response = c.redirect(f"/i/{new_id}")
+    if parent:
+        response.set_cookie("lastplace", str(parent), max_age=30 * 86400, samesite="lax")
+    return response
 
 
 @app.post("/i/{item_id}/adjust")
@@ -650,13 +724,14 @@ def edit_page(item_id: int, c: Ctx = Depends(ctx)):
 
 @app.post("/i/{item_id}/edit")
 def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(""),
-              description: str = Form(""), quantity: str = Form("")):
+              description: str = Form(""), quantity: str = Form(""), finish: str = Form("")):
     old = _get_item(c, item_id)
     db.update(c.con, item_id, kind, name, description, quantity)
     if name.strip() != old["name"]:
         c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
-    c.con.execute("UPDATE item SET draft=0 WHERE id=?", (item_id,))      # saving the form finishes a draft
-    return c.redirect(f"/i/{item_id}")
+    if finish:
+        c.con.execute("UPDATE item SET draft=0 WHERE id=?", (item_id,))
+    return c.redirect(f"/i/{item_id}", "Draft finished." if finish and old["draft"] else "")
 
 
 @app.post("/i/{item_id}/add")
@@ -702,17 +777,17 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         text = it["description"]                          # words typed at the start are the hint
     if not stored and not images and not text.strip():
         return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    after = f"/i/{item_id}/edit" if (finish and it["draft"]) else f"/i/{item_id}"
+    after = f"/i/{item_id}"          # the item page has everything: place, values, tags, photos and "Finish draft"
     if not ai.enabled():
         if text.strip() and not it["description"]:
             db.update(c.con, item_id, it["kind"], it["name"], text, it["quantity"])
-        return c.redirect(after, "Photo added.")
+        return c.redirect(after, "Photo added." if stored else "Note saved.")
     language = i18n.ai_language(c.locale)
     try:
         if images:
             hint = text.strip() or (f"This is the photo of the contents of the item '{it['name']}'."
                                     if not it["draft"] else "")
-            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c))
+            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c), templates=db.templates(c.con))
         else:
             found = ai.structure(text[:6000], language)
     except ai.AIError as e:
@@ -735,6 +810,9 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     if getattr(found, "values", None):
         existing = {p["name"] for p in db.props_of(c.con, item_id)}
         db.set_props(c.con, item_id, [(n, v) for n, v in db.parse_props(found.values) if n not in existing])
+    if kind == "thing" and getattr(found, "template", "") and not it["vtemplate_id"]:
+        if _use_template(c, item_id, found.template, [], is_generic):
+            parts.append(c.t("Template: {name}", name=found.template))
     if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         nodes = outline.parse(found.contents)
@@ -743,7 +821,13 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         if nodes:
             db.create_tree(c.con, nodes, item_id)
             parts.append(c.t("Contents added."))
-    return c.redirect(after, " ".join(parts) or c.t("Photo added."))
+            inside = db.descendant_ids(c.con, item_id)
+            for part in getattr(found, "parts", None) or []:
+                marks = ",".join("?" * len(inside))
+                for row in c.con.execute(f"SELECT id FROM item WHERE kind='thing' AND vtemplate_id IS NULL AND name=? COLLATE NOCASE "
+                                         f"AND id IN ({marks})", (part.name.strip(), *inside)).fetchall():
+                    _use_template(c, row["id"], part.template, part.values, True)
+    return c.redirect(after, " ".join(parts) or c.t("Photo added." if stored else "Saved."))
 
 
 @app.post("/i/{item_id}/count")
@@ -810,14 +894,27 @@ def stock_set(item_id: int, parent_id: int, c: Ctx = Depends(ctx), quantity: str
 
 
 @app.post("/i/{item_id}/addobject")
-def add_object(item_id: int, c: Ctx = Depends(ctx), qty: str = Form(""), name: str = Form(""), back: str = Form("")):
-    """One object into this place or compartment; a thing that exists already also lies here."""
+def add_object(item_id: int, c: Ctx = Depends(ctx), qty: str = Form(""), name: str = Form(""), back: str = Form(""),
+               tplid: str = Form(""), tplvalues: str = Form("")):
+    """One object into this place or compartment: picked by name, or described by a template and its values.
+    A thing that exists already is not made twice, it also lies here."""
     _get_item(c, item_id)
-    text = (f"{qty.strip()}x " if qty.strip() and name.strip() else "") + name.strip()
+    target = f"/i/{back}" if back.isdigit() else f"/i/{item_id}"
+    if tplid.isdigit():
+        new_id = db.thing_from_template(c.con, int(tplid), db.parse_props(tplvalues), item_id, qty.strip())
+        if new_id:
+            db.apply_pattern(c.con, new_id)
+        return c.redirect(target)
+    name = name.strip()
+    known = c.con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE ORDER BY id LIMIT 1", (name,)).fetchone() if name else None
+    text = (f"{qty.strip()}x " if qty.strip() and name else "") + name
     nodes = outline.parse_things(text)
     if nodes:
         db.create_tree(c.con, nodes, item_id, True)
-    return c.redirect(f"/i/{back}" if back.isdigit() else f"/i/{item_id}")
+    if known and known["parent_id"] and known["parent_id"] != item_id:
+        return c.redirect(target, c.t("{name} exists already in {place}; it now also lies here.", name=name,
+                                      place=db.path_text(c.con, known["parent_id"], True)))
+    return c.redirect(target)
 
 
 @app.post("/i/{item_id}/leave")
@@ -851,61 +948,95 @@ def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
 
 
 @app.get("/templates")
-def templates_page(c: Ctx = Depends(ctx), edit: int = 0, edititem: int = 0):
-    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None),
-                    edititem=next((t for t in db.itemtpls(c.con) if t["id"] == edititem), None))
+def templates_page(c: Ctx = Depends(ctx), edit: int = 0, new: int = 0):
+    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None), new=new)
 
 
 @app.post("/templates")
-def templates_save(c: Ctx = Depends(ctx), name: str = Form(""), fields: str = Form(""), pattern: str = Form("")):
-    if not name.strip():
+def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(""), fields: str = Form(""), pattern: str = Form(""),
+                   kind: str = Form("thing"), description: str = Form(""), tags: str = Form(""), compartments: str = Form(""),
+                   contents: str = Form("")):
+    """One template: value fields with suggestions, a name pattern and what a new item starts with."""
+    name = name.strip()
+    if not name:
         return c.redirect("/templates", "A name is required.")
-    c.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?) "
-                  "ON CONFLICT(name) DO UPDATE SET fields=excluded.fields, pattern=excluded.pattern",
-                  (name.strip(), fields.strip(), pattern.strip()))
-    tid = c.con.execute("SELECT id FROM vtemplate WHERE name=?", (name.strip(),)).fetchone()["id"]
-    n = db.apply_template_everywhere(c.con, tid)
+    data = json.dumps({"kind": kind if kind in db.KINDS else "thing", "description": description.strip(),
+                       "tags": ", ".join(db.parse_tags(tags)),
+                       "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "",
+                       "contents": contents.strip()}, ensure_ascii=False)
+    other = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+    if tid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tid),)).fetchone():
+        if other and other["id"] != int(tid):
+            return c.redirect(f"/templates?edit={tid}", "A template with this name exists already.")
+        c.con.execute("UPDATE vtemplate SET name=?, fields=?, pattern=?, data=? WHERE id=?", (name, fields.strip(), pattern.strip(), data, int(tid)))
+        template_id = int(tid)
+    elif other:
+        c.con.execute("UPDATE vtemplate SET fields=?, pattern=?, data=? WHERE id=?", (fields.strip(), pattern.strip(), data, other["id"]))
+        template_id = other["id"]
+    else:
+        template_id = c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,?,?)",
+                                    (name, fields.strip(), pattern.strip(), data)).lastrowid
+    n = db.apply_template_everywhere(c.con, template_id)
     return c.redirect("/templates", c.t("Saved, {n} items renamed.", n=n) if n else "Saved.")
-
-
-@app.post("/itemtpl")
-def itemtpl_save(c: Ctx = Depends(ctx), name: str = Form(""), kind: str = Form("thing"), description: str = Form(""),
-                 tags: str = Form(""), values: str = Form(""), compartments: str = Form(""), contents: str = Form("")):
-    """A template made from scratch (the other way: "Save as template" on an item)."""
-    if not name.strip():
-        return c.redirect("/templates", "A name is required.")
-    data = {"kind": kind if kind in db.KINDS else "thing", "description": description.strip(), "tags": ", ".join(db.parse_tags(tags)),
-            "values": "\n".join(f"{n}: {v}" for n, v in db.parse_props(values)),
-            "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "", "contents": contents.strip()}
-    c.con.execute("INSERT INTO itemtpl(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
-                  (name.strip(), json.dumps(data, ensure_ascii=False)))
-    return c.redirect("/templates", c.t("Saved as template: {name}", name=name.strip()))
-
-
-@app.post("/itemtpl/{tid}/delete")
-def itemtpl_delete(tid: int, c: Ctx = Depends(ctx)):
-    c.con.execute("DELETE FROM itemtpl WHERE id=?", (tid,))
-    return c.redirect("/templates")
 
 
 @app.post("/i/{item_id}/savetpl")
 def save_item_template(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")):
-    """Keep this item (kind, description, tags, values, compartments, contents) as a template for new ones."""
+    """Keep this item as a template: its values become the fields (the current value as a suggestion), kind,
+    description, tags, compartments and contents are what a new item starts with."""
     it = _get_item(c, item_id)
     name = name.strip() or it["name"]
     contents, count = db.outline_of(c.con, item_id)
-    data = {"kind": it["kind"], "description": it["description"], "tags": ", ".join(db.tags_of(c.con, item_id)),
-            "values": "\n".join(f"{p['name']}: {p['value']}" for p in db.props_of(c.con, item_id)),
-            "compartments": count or "", "contents": contents}
-    c.con.execute("INSERT INTO itemtpl(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data",
-                  (name, json.dumps(data, ensure_ascii=False)))
+    data = json.dumps({"kind": it["kind"], "description": it["description"], "tags": ", ".join(db.tags_of(c.con, item_id)),
+                       "compartments": count or "", "contents": contents}, ensure_ascii=False)
+    base = next((t for t in db.templates(c.con) if t["id"] == it["vtemplate_id"]), None)
+    known = {f["name"].casefold() for f in base["fields"]} if base else set()
+    lines = ([base["text"]] if base and base["text"] else []) + [
+        f"{p['name']}: {p['value']}" for p in db.props_of(c.con, item_id) if p["name"].casefold() not in known]
+    c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,?,?) "
+                  "ON CONFLICT(name) DO UPDATE SET fields=excluded.fields, data=excluded.data",
+                  (name, "\n".join(lines), base["pattern"] if base else "", data))
     return c.redirect(f"/i/{item_id}", c.t("Saved as template: {name}", name=name))
 
 
 @app.post("/templates/{tid}/delete")
 def templates_delete(tid: int, c: Ctx = Depends(ctx)):
+    c.con.execute("UPDATE item SET vtemplate_id=NULL, autoname=0 WHERE vtemplate_id=?", (tid,))
     c.con.execute("DELETE FROM vtemplate WHERE id=?", (tid,))
     return c.redirect("/templates")
+
+
+@app.post("/i/{item_id}/link")
+def link_add(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""), target_text: str = Form("")):
+    """Free link between two objects ("belongs to"): accessory, spare part, counterpart, project."""
+    _get_item(c, item_id)
+    other = int(target_id) if target_id.isdigit() and db.item(c.con, int(target_id)) else None
+    if not other and target_text.strip():
+        hit = db.unique_hit(c.con, db.search(c.con, target_text, None, True, limit=40))
+        exact = c.con.execute("SELECT id FROM item WHERE name=? COLLATE NOCASE LIMIT 2", (target_text.strip(),)).fetchall()
+        other = exact[0]["id"] if len(exact) == 1 else (hit["id"] if hit else None)
+    if not other or other == item_id:
+        return c.redirect(f"/i/{item_id}", "The item was not found or is ambiguous.")
+    db.add_link(c.con, item_id, other)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/unlink")
+def link_remove(item_id: int, c: Ctx = Depends(ctx), other: int = Form(0)):
+    db.remove_link(c.con, item_id, other)
+    return c.redirect(f"/i/{item_id}")
+
+
+def _use_template(c: Ctx, item_id: int, template_name: str, values: list[str], follow_pattern: bool) -> bool:
+    """The AI named a template for a thing: link it, keep the values under the template's names."""
+    tpl = db.template_by_name(c.con, template_name)
+    if not tpl:
+        return False
+    existing = {p["name"].casefold() for p in db.props_of(c.con, item_id)}
+    db.set_props(c.con, item_id, [(n, v) for n, v in db.parse_props(values) if n.casefold() not in existing])
+    db.link_template(c.con, item_id, tpl["id"], follow_pattern)
+    db.apply_pattern(c.con, item_id)
+    return True
 
 
 @app.post("/i/{item_id}/props")
@@ -1072,7 +1203,7 @@ def scan_analyze(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
     language = i18n.ai_language(c.locale)
     verdict = None
     try:
-        found = ai.recognize([(data, media)], language, value_names=_value_names(c))
+        found = ai.recognize([(data, media)], language, value_names=_value_names(c), templates=db.templates(c.con))
         text = found.visible_text.strip()
         hits = db.search(c.con, text, c.user["id"], True, limit=5) if text else []
         seen = {h["id"] for h in hits}
@@ -1326,7 +1457,7 @@ def api_structure(c: Ctx = Depends(ctx), text: str = Form(""), photo: list[Uploa
         return JSONResponse({"error": c.t("A name or description is required.")}, status_code=400)
     try:
         if stored:
-            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text, value_names=_value_names(c))
+            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text, value_names=_value_names(c), templates=db.templates(c.con))
             result = found.model_dump(exclude={"search_terms"})
             if found.visible_text and found.visible_text.lower() not in found.description.lower():
                 result["description"] = (found.description + "\n" + found.visible_text).strip()
@@ -1335,11 +1466,6 @@ def api_structure(c: Ctx = Depends(ctx), text: str = Form(""), photo: list[Uploa
         return ai.structure(text.strip()[:6000], i18n.ai_language(c.locale)).model_dump()
     except ai.AIError as e:
         return JSONResponse({"error": c.t(str(e))}, status_code=502)
-
-
-@app.get("/identify")
-def identify_page(c: Ctx = Depends(ctx)):
-    return c.render("identify.html")
 
 
 @app.get("/assistant")
@@ -1495,7 +1621,8 @@ def _export_rows(c: Ctx) -> list[dict]:
             "values": {p["name"]: p["value"] for p in db.props_of(c.con, r["id"])},
             "places": [{"parent_id": s["parent_id"], "path": s["path"], "quantity": s["quantity"]} for s in db.stocks(c.con, r["id"])]
             if r["kind"] == "thing" else [],
-            "codes": db.codes_of(c.con, r["id"]),
+            "codes": db.codes_of(c.con, r["id"]), "belongs_to": [h["id"] for h in db.links_of(c.con, r["id"])],
+            "template": r["vtemplate_id"],
             "photos": [p["file"] for p in c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY id", (r["id"],))],
             "created": r["created"], "updated": r["updated"],
         })
@@ -1505,7 +1632,7 @@ def _export_rows(c: Ctx) -> list[dict]:
 @app.get("/export.json")
 def export_json(c: Ctx = Depends(ctx)):
     data = {"app": "kramkiste", "instance": db.instance_id(c.con), "exported": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "items": _export_rows(c), "templates": db.templates(c.con), "item_templates": db.itemtpls(c.con)}
+            "items": _export_rows(c), "templates": db.templates(c.con)}
     return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="kramkiste-{time.strftime("%Y%m%d")}.json"'})
 
@@ -1520,6 +1647,22 @@ def export_csv(c: Ctx = Depends(ctx)):
                     "; ".join(f"{k}: {v}" for k, v in r["values"].items()), ", ".join(r["codes"]), r["description"]])
     return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="kramkiste-{time.strftime("%Y%m%d")}.csv"'})
+
+
+@app.get("/backup.zip")
+def backup_zip(c: Ctx = Depends(admin_ctx)):
+    """Everything in one file: a consistent copy of the database and all photos."""
+    c.con.commit()
+    snapshot = db.backup_database(force=True)
+    handle = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
+    handle.close()
+    with zipfile.ZipFile(handle.name, "w", zipfile.ZIP_STORED) as z:
+        z.write(snapshot, "kramkiste.db")
+        for f in sorted(db.PHOTO_DIR.iterdir()):
+            if f.is_file():
+                z.write(f, f"photos/{f.name}")
+    return FileResponse(handle.name, media_type="application/zip", filename=f"kramkiste-backup-{time.strftime('%Y%m%d-%H%M')}.zip",
+                        background=BackgroundTask(os.unlink, handle.name))
 
 
 ASK_LINES = 400
@@ -1565,7 +1708,8 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
              pending_photo: str = Form(""), kind: str = Form(""), name: str = Form(""),
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
-             collection_id: str = Form(""), code: str = Form(""), tags: str = Form(""), values: str = Form("")):
+             collection_id: str = Form(""), code: str = Form(""), tags: str = Form(""), values: str = Form(""),
+             tplid: str = Form(""), tplvalues: str = Form("")):
     """Photos and/or what the user has typed -> prefilled "new item" form plus matching items already
     in the inventory. The AI only fills what is still empty; the user's own entries stay."""
     stored = _store_photos(photo)
@@ -1583,7 +1727,8 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
     if not images and not note:
         return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     form = {"name": name, "description": description, "quantity": quantity, "contents": contents, "tags": tags, "values": values,
-            "compartments": compartments, "visible_text": "", "collection_id": collection_id}
+            "compartments": compartments, "visible_text": "", "collection_id": collection_id,
+            "tplid": int(tplid) if tplid.isdigit() else 0, "tplcurrent": dict(db.parse_props(tplvalues))}
     new_kind = kind if kind in db.KINDS else "thing"
     candidates, verdict, error = [], None, ""
 
@@ -1595,7 +1740,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
         try:
             language = i18n.ai_language(c.locale)
             if images:
-                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note, value_names=_value_names(c))
+                found = ai.recognize(images[:ai.MAX_PHOTOS], language, note, value_names=_value_names(c), templates=db.templates(c.con))
                 if not kind or kind == "thing":
                     new_kind = found.kind
                 fill("name", found.name)
@@ -1607,7 +1752,15 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                     form["contents"], form["compartments"] = found.contents, found.compartments or ""
                 form["visible_text"] = found.visible_text
                 fill("tags", ", ".join(found.tags))
-                fill("values", "\n".join(found.values))
+                tpl = db.template_by_name(c.con, getattr(found, "template", "")) if new_kind == "thing" else None
+                if tpl and not tplid.isdigit():
+                    fields = {f["name"].casefold() for f in tpl["fields"]}
+                    pairs = db.parse_props(found.values)
+                    form["tplid"] = tpl["id"]
+                    form["tplcurrent"] = {n: v for n, v in pairs if n.casefold() in fields}
+                    fill("values", "\n".join(f"{n}: {v}" for n, v in pairs if n.casefold() not in fields))
+                else:
+                    fill("values", "\n".join(found.values))
                 # Only things are checked against the inventory. Boxes, places and compartments are
                 # often there many times over (15 identical boxes), asking would only be in the way.
                 if new_kind == "thing":

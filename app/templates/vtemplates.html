@@ -2,44 +2,39 @@
 {% from "_macros.html" import kind_select with context %}
 {% block content %}
 <h1>{{ _("Templates") }}</h1>
-<p class="muted"><a href="#item-templates">{{ _("Item templates") }}</a> · <a href="#new-item-template">{{ _("New item template") }}</a> · <a href="#new-value-template">{{ _("New value template") }}</a></p>
-<h2>{{ _("Value templates") }}</h2>
-<p class="muted">{{ _("A template lists the values a kind of thing has. Suggestions after a colon, separated by |.") }}</p>
+<p class="muted">{{ _("A template describes a kind of object: its values with suggestions, how its name is built and what a new one starts with. Maintain the template, everything made from it follows.") }}</p>
 <div class="list">
   {% for t in vtemplates %}
-  <div class="stock-row"><a class="grow" href="/templates?edit={{ t.id }}"><strong>{{ t.name }}</strong> <small class="muted">{{ t.pattern or (t.fields|map(attribute="name")|join(", ")) }}</small></a>
-    <form method="post" action="/templates/{{ t.id }}/delete" data-confirm="{{ _('Delete this template?') }}" class="inline"><button class="icon-btn del" title="{{ _('Delete') }}">×</button></form></div>
+  <div class="stock-row tpl-row"><a class="grow" href="/templates?edit={{ t.id }}#new-template">{{ kind_icon[t.data.kind] }} <strong>{{ t.name }}</strong>
+      <small class="muted">{{ t.pattern or (t.fields|map(attribute="name")|join(", ")) }}{% if t.data.compartments %} · {{ t.data.compartments }} {{ _("Compartments") }}{% endif %}</small></a>
+    {% if t.used %}<a class="pill" href="/search?q={{ t.name|urlencode }}">{{ _("{n} items", n=t.used) }}</a>{% endif %}
+    <a class="button" href="/new?kind={{ t.data.kind }}&tpl={{ t.id }}">{{ _("New from it") }}</a>
+    <form method="post" action="/templates/{{ t.id }}/delete" data-confirm="{{ _('Delete this template? Items made from it stay, but no longer follow it.') }}" class="inline"><button class="icon-btn del" title="{{ _('Delete') }}">×</button></form></div>
   {% else %}<p class="muted">{{ _("No templates yet.") }}</p>{% endfor %}
 </div>
-<h2 id="item-templates">{{ _("Item templates") }}</h2>
-<p class="muted">{{ _("Created from an item with Save as template. Choose one when creating a new item.") }}</p>
-<div class="list">
-  {% for t in itemtpls %}
-  <div class="stock-row"><a class="grow" href="/templates?edititem={{ t.id }}#new-item-template"><strong>{{ t.name }}</strong> <small class="muted">{{ _(kind_label[t.data.kind]) if t.data.kind else "" }}{% if t.data.compartments %} · {{ t.data.compartments }} {{ _("Compartments") }}{% endif %}</small></a>
-    <form method="post" action="/itemtpl/{{ t.id }}/delete" data-confirm="{{ _('Delete this template?') }}" class="inline"><button class="icon-btn del" title="{{ _('Delete') }}">×</button></form></div>
-  {% else %}<p class="muted">{{ _("No templates yet.") }}</p>{% endfor %}
-</div>
-<h3 id="new-item-template">{{ _("Edit item template") if edititem else _("New item template") }}</h3>
-<form method="post" action="/itemtpl" class="stack">
-  <label>{{ _("Name") }}<input name="name" value="{{ edititem.name if edititem }}" required placeholder="{{ _('e.g. Sorting box 24 compartments') }}"></label>
-  <label>{{ _("Kind") }}{{ kind_select(_, edititem.data.kind if edititem else "container") }}</label>
-  <label>{{ _("Description") }}<textarea name="description" rows="2">{{ edititem.data.description if edititem }}</textarea></label>
-  <label>{{ _("Tags") }}<input name="tags" value="{{ edititem.data.tags if edititem }}" autocomplete="off"></label>
-  <label>{{ _("Values") }}<textarea name="values" rows="2" placeholder="{{ _('one per line, e.g. Resistance: 10 kOhm') }}">{{ edititem.data["values"] if edititem }}</textarea></label>
-  <div class="comp-editor" data-comp-editor data-placeholder="{{ _('Add object') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ edititem.data.compartments if edititem }}">
-    <label>{{ _("Compartments in total") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric" name="compartments"></label>
-    <div class="comp-rows"></div>
-    <button type="button" class="comp-add">{{ _("Add row") }}</button>
-    <textarea name="contents" hidden>{{ edititem.data.contents if edititem }}</textarea>
-  </div>
-  <button class="primary">{{ _("Save") }}</button>
-</form>
-<h2 id="new-value-template">{{ _("Edit value template") if edit else _("New value template") }}</h2>
+<h2 id="new-template">{{ _("Edit template") if edit else _("New template") }}</h2>
 <form method="post" action="/templates" class="stack">
-  <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}"></label>
+  <input type="hidden" name="tid" value="{{ edit.id if edit }}">
+  <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}" {{ "autofocus" if new or edit }}></label>
+  <label>{{ _("Kind") }}{{ kind_select(_, edit.data.kind if edit else "thing") }}</label>
+  <label>{{ _("Values, one per line") }}<textarea name="fields" rows="6" placeholder="{{ _('Resistance') }}: 1 kΩ | 10 kΩ&#10;{{ _('Curve') }}: A | B | C&#10;{{ _('Diameter') }}">{{ edit.text if edit }}</textarea></label>
+  <p class="muted">{{ _("Suggestions after a colon, separated by |.") }}</p>
   <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}"></label>
   <p class="muted">{{ _("Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.") }}</p>
-  <label>{{ _("Values, one per line") }}<textarea name="fields" rows="6" placeholder="{{ _('Resistance') }}: 1 kΩ | 10 kΩ&#10;{{ _('Curve') }}: A | B | C&#10;{{ _('Diameter') }}">{{ edit.text if edit }}</textarea></label>
-  <button class="primary">{{ _("Save") }}</button>
+  <label>{{ _("Tags") }}<input name="tags" value="{{ edit.data.tags if edit }}" autocomplete="off"></label>
+  <label>{{ _("Description") }}<textarea name="description" rows="2">{{ edit.data.description if edit }}</textarea></label>
+  <details {{ "open" if edit and (edit.data.compartments or edit.data.contents) }}>
+    <summary>{{ _("Compartments and contents (for containers)") }}</summary>
+    <div class="comp-editor" data-comp-editor data-placeholder="{{ _('Add object') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ edit.data.compartments if edit }}">
+      <label>{{ _("Compartments in total") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric" name="compartments"></label>
+      <div class="comp-rows"></div>
+      <button type="button" class="comp-add">{{ _("Add row") }}</button>
+      <textarea name="contents" hidden>{{ edit.data.contents if edit }}</textarea>
+    </div>
+  </details>
+  <div class="actions savebar">
+    <button class="primary">{{ _("Save") }}</button>
+    {% if edit %}<a class="button" href="/templates">{{ _("Cancel") }}</a>{% endif %}
+  </div>
 </form>
 {% endblock %}

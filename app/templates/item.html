@@ -29,9 +29,9 @@
 </form>
 {% endif %}
 {% if item.draft %}
-<div class="banner"><strong>{{ _("Draft") }}</strong> · {{ _("not finished yet") }}
+<div class="banner draftbar"><span class="grow"><strong>{{ _("Draft") }}</strong> · {{ _("check name, place and quantity, then finish it") }}</span>
+  <form method="post" action="/i/{{ item.id }}/done"><button class="primary">{{ _("Finish draft") }}</button></form>
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
-  <form method="post" action="/i/{{ item.id }}/done" style="display:inline"><button class="primary">{{ _("Mark as finished") }}</button></form>
 </div>
 {% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
@@ -78,18 +78,11 @@
     <button title="{{ _('Add value') }}">+</button>
     <datalist id="known-props">{% for n in known_props %}<option value="{{ n }}">{% endfor %}</datalist>
   </form>
-  {% if vtemplates %}<details class="prop-tpl" {{ "open" if (not props or item.vtemplate_id) }}><summary>{{ _("From a template") }}</summary>
+  {% if vtemplates %}<details class="prop-tpl" {{ "open" if item.vtemplate_id }}><summary>{{ _("From a template") }}</summary>
     <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button>{{ _("Save") }}</button></form>
   </details>{% endif %}
 </div>
 {% endif %}
-<details class="save-tpl"><summary>{{ _("Save as template") }}</summary>
-  <form method="post" action="/i/{{ item.id }}/savetpl" class="stack">
-    <label>{{ _("Template name") }}<input name="name" value="{{ item.name }}"></label>
-    <p class="muted">{{ _("Kind, description, tags, values, compartments and contents are kept. New items can start from it.") }}</p>
-    <button>{{ _("Save") }}</button>
-  </form>
-</details>
 <div class="tagbar">
   {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="inline"><input type="hidden" name="tag" value="{{ t }}"><a class="tag" href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="icon-btn del" title="{{ _('Remove tag') }}">×</button></form>{% endfor %}
   <form method="post" action="/i/{{ item.id }}/tags" class="inline">
@@ -98,6 +91,19 @@
   </form>
 </div>
 {% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
+<details class="links" {{ "open" if links }}>
+  <summary>{{ _("Belongs to") }}{% if links %} <span class="pill">{{ links|length }}</span>{% endif %}</summary>
+  <div class="list">
+    {% for l in links %}
+    <div class="stock-row"><a class="grow" href="/i/{{ l.id }}">{{ kind_icon[l.kind] }} {{ l.name }}{% if l.path %} <small class="muted">{{ l.path }}</small>{% endif %}</a>
+      <form method="post" action="/i/{{ item.id }}/unlink" class="inline"><input type="hidden" name="other" value="{{ l.id }}"><button class="icon-btn del" title="{{ _('Remove link') }}">×</button></form></div>
+    {% endfor %}
+  </div>
+  <form method="post" action="/i/{{ item.id }}/link" class="stack">
+    {{ picker(_, "target_id", "target_text", _("Name of the other object (accessory, spare part, project …)"), 0) }}
+    <button>{{ _("Link") }}</button>
+  </form>
+</details>
 {% if ai and item.kind != "thing" %}
 <form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
   <label class="button assist-btn">{{ icon_ai(24) }} {{ _("Photograph the contents") }}
@@ -155,6 +161,7 @@
         <input name="qty" inputmode="decimal" placeholder="#" aria-label="#" size="3">
         <input name="name" list="thing-names" placeholder="{{ _('Add object') }}" autocomplete="off" required>
         <button class="primary" title="{{ _('Add') }}">+</button>
+        {% if vtemplates %}<button type="button" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" title="{{ _('Add an object from a template') }}">{{ _("Template") }}</button>{% endif %}
       </form>
     </div>
     {% endif %}
@@ -163,6 +170,18 @@
 </div>
 {% endif %}
 
+{% if vtemplates and item.kind != "thing" %}
+<p><button type="button" data-tpl-add="{{ item.id }}" data-tpl-title="{{ item.name }}">{{ _("Add an object from a template") }}</button></p>
+<dialog class="chooser tpl-dialog" id="tpl-add">
+  <form method="post" class="stack">
+    <h2>{{ _("Object from a template") }} <small class="muted"></small></h2>
+    <input type="hidden" name="back" value="{{ item.id }}">
+    {{ tplbox(_) }}
+    <label>{{ _("Quantity") }}<input name="qty" inputmode="decimal" size="5"></label>
+    <div class="actions"><button class="primary">{{ _("Add") }}</button><button type="button" data-close>{{ _("Cancel") }}</button></div>
+  </form>
+</dialog>
+{% endif %}
 <details {{ "open" if not children and item.kind != "thing" }}>
   <summary>{{ _("Add contents") }}</summary>
   <form method="post" action="/i/{{ item.id }}/add" class="stack">
@@ -180,7 +199,6 @@
     <div class="actions">
       <button class="primary">{{ _("Add") }}</button>
       <a class="button" href="/new?parent={{ item.id }}">{{ _("New item with details") }}</a>
-      <a class="button" href="/identify">{{ _("Take photo") }}</a>
     </div>
   </form>
 </details>
@@ -238,6 +256,14 @@
   </form>
 </details>
 {% endif %}
+
+<details class="save-tpl"><summary>{{ _("Save as template") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/savetpl" class="stack">
+    <label>{{ _("Template name") }}<input name="name" value="{{ item.name }}"></label>
+    <p class="muted">{{ _("Kind, description, tags, values, compartments and contents are kept. New items can start from it.") }}</p>
+    <button>{{ _("Save") }}</button>
+  </form>
+</details>
 
 {% if history %}
 <details>

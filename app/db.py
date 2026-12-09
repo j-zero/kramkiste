@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 from pathlib import Path
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "./data")).resolve()
@@ -92,6 +93,10 @@ CREATE TABLE IF NOT EXISTS label_format(
   gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
   cut_lines INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS link(
+  a INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  b INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  PRIMARY KEY(a, b));
 CREATE TABLE IF NOT EXISTS log(
   id INTEGER PRIMARY KEY, ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, user TEXT NOT NULL DEFAULT '',
   item_id INTEGER, name TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
@@ -134,7 +139,8 @@ def init() -> None:
     con.executescript(SCHEMA)
     for table, column, ddl in (("item", "vtemplate_id", "INTEGER"), ("item", "autoname", "INTEGER NOT NULL DEFAULT 0"),
                                ("vtemplate", "pattern", "TEXT NOT NULL DEFAULT ''"),
-                               ("item", "min_quantity", "TEXT NOT NULL DEFAULT ''")):
+                               ("item", "min_quantity", "TEXT NOT NULL DEFAULT ''"),
+                               ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
     if not any(r[1] == "draft" for r in con.execute("PRAGMA table_info(item)")):
@@ -146,6 +152,18 @@ def init() -> None:
             FORMATS,
         )
     purge_trash(con)
+    # Item templates of older versions become ordinary templates: there is only one kind of template.
+    for r in con.execute("SELECT name, data FROM itemtpl").fetchall():
+        try:
+            data = json.loads(r["data"])
+        except ValueError:
+            data = {}
+        fields = data.pop("values", "") or ""
+        if con.execute("SELECT 1 FROM vtemplate WHERE name=?", (r["name"],)).fetchone():
+            con.execute("UPDATE vtemplate SET data=? WHERE name=?", (json.dumps(data, ensure_ascii=False), r["name"]))
+        else:
+            con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,'',?)", (r["name"], fields, json.dumps(data, ensure_ascii=False)))
+    con.execute("DELETE FROM itemtpl")
     con.commit()
     con.close()
 
@@ -295,16 +313,73 @@ def set_props(con, item_id: int, pairs: list[tuple[str, str]]) -> None:
 
 
 def templates(con) -> list[dict]:
-    """Value templates: a name and fields; a field line is "Name" or "Name: option | option" (suggestions)."""
+    """Templates: a name, a name pattern, value fields ("Name" or "Name: option | option") and what a new
+    item made from it starts with (kind, description, tags, compartments, contents)."""
     out = []
-    for r in con.execute("SELECT id, name, fields, pattern FROM vtemplate ORDER BY name COLLATE NOCASE"):
+    for r in con.execute("SELECT id, name, fields, pattern, data FROM vtemplate ORDER BY name COLLATE NOCASE"):
         fields = []
         for line in r["fields"].splitlines():
             name, _sep, opts = line.partition(":")
             if name.strip():
                 fields.append({"name": name.strip(), "options": [o.strip() for o in opts.split("|") if o.strip()]})
-        out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"]})
+        try:
+            data = json.loads(r["data"] or "{}")
+        except ValueError:
+            data = {}
+        data = {"kind": data.get("kind") or "thing", "description": data.get("description", ""), "tags": data.get("tags", ""),
+                "compartments": data.get("compartments") or "", "contents": data.get("contents", "")}
+        out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
+                    "used": con.execute("SELECT COUNT(*) FROM item WHERE vtemplate_id=?", (r["id"],)).fetchone()[0]})
     return out
+
+
+def template_by_name(con, name: str) -> dict | None:
+    wanted = (name or "").strip().casefold()
+    return next((t for t in templates(con) if t["name"].casefold() == wanted), None) if wanted else None
+
+
+def pattern_name(pattern: str, values: dict[str, str]) -> str:
+    folded = {k.casefold(): v for k, v in values.items()}
+    name = re.sub(r"\{([^}]*)\}", lambda m: folded.get(m.group(1).strip().casefold(), ""), pattern)
+    return " ".join(name.replace(" ,", ",").split()).strip(" ,")
+
+
+def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], parent_id: int | None, quantity: str = "") -> int | None:
+    """A thing described by a template and its values. If exactly this thing exists already (same template,
+    same name) it also lies in parent_id; otherwise it is created there."""
+    tpl = next((t for t in templates(con) if t["id"] == template_id), None)
+    if not tpl:
+        return None
+    name = pattern_name(tpl["pattern"], dict(pairs)) if tpl["pattern"].strip() else ""
+    name = name or " ".join([tpl["name"], *[v for _n, v in pairs]]).strip()
+    same = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND vtemplate_id=? AND name=? COLLATE NOCASE ORDER BY id LIMIT 1",
+                       (template_id, name)).fetchone()
+    if same:
+        if parent_id and same["parent_id"] != parent_id:
+            add_stock(con, same["id"], parent_id, quantity)
+        return same["id"]
+    new = create(con, "thing", name, parent_id, "", quantity)
+    set_props(con, new, pairs)
+    link_template(con, new, template_id, True)
+    if tpl["data"]["tags"]:
+        add_tags(con, new, parse_tags(tpl["data"]["tags"]))
+    return new
+
+
+def links_of(con, item_id: int) -> list[dict]:
+    """Items this one belongs to or that belong to it (a free link, seen from both sides)."""
+    rows = con.execute("SELECT i.* FROM item i WHERE i.id IN (SELECT b FROM link WHERE a=? UNION SELECT a FROM link WHERE b=?) "
+                       "ORDER BY i.name COLLATE NOCASE", (item_id, item_id)).fetchall()
+    return [_hit(con, r) for r in rows]
+
+
+def add_link(con, a: int, b: int) -> None:
+    if a != b:
+        con.execute("INSERT OR IGNORE INTO link(a,b) VALUES(?,?)", (min(a, b), max(a, b)))
+
+
+def remove_link(con, a: int, b: int) -> None:
+    con.execute("DELETE FROM link WHERE a=? AND b=?", (min(a, b), max(a, b)))
 
 
 def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
@@ -320,9 +395,7 @@ def apply_pattern(con, item_id: int) -> None:
     tpl = con.execute("SELECT pattern FROM vtemplate WHERE id=?", (it["vtemplate_id"],)).fetchone()
     if not tpl or not tpl["pattern"].strip():
         return
-    values = {p["name"].casefold(): p["value"] for p in props_of(con, item_id)}
-    name = re.sub(r"\{([^}]*)\}", lambda m: values.get(m.group(1).strip().casefold(), ""), tpl["pattern"])
-    name = " ".join(name.replace(" ,", ",").split()).strip(" ,")
+    name = pattern_name(tpl["pattern"], {p["name"]: p["value"] for p in props_of(con, item_id)})
     if name:
         con.execute("UPDATE item SET name=?, updated=CURRENT_TIMESTAMP WHERE id=?", (name, item_id))
         refresh_search(con, item_id)
@@ -333,18 +406,6 @@ def apply_template_everywhere(con, template_id: int) -> int:
     for i in ids:
         apply_pattern(con, i)
     return len(ids)
-
-
-def itemtpls(con) -> list[dict]:
-    """Saved templates for new items: kind, description, tags, values, compartments and contents."""
-    out = []
-    for r in con.execute("SELECT id, name, data FROM itemtpl ORDER BY name COLLATE NOCASE"):
-        try:
-            data = json.loads(r["data"])
-        except ValueError:
-            data = {}
-        out.append({"id": r["id"], "name": r["name"], "data": data})
-    return out
 
 
 def outline_of(con, item_id: int) -> tuple[str, int]:
@@ -801,3 +862,26 @@ def _hit(con, r) -> dict:
         d["also"] = [path_text(con, e["parent_id"], True) for e in extra]
         d["quantity"] = total_quantity([r["quantity"], *[e["quantity"] for e in extra]])
     return d
+
+
+BACKUP_DIR = DATA_DIR / "backups"
+BACKUP_KEEP = 14
+
+
+def backup_database(force: bool = False) -> Path | None:
+    """A consistent copy of the database per day in data/backups; the newest BACKUP_KEEP are kept."""
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    target = BACKUP_DIR / f"kramkiste-{time.strftime('%Y%m%d')}.db"
+    if target.exists() and not force:
+        return None
+    source = connect()
+    try:
+        copy = sqlite3.connect(target)
+        with copy:
+            source.backup(copy)
+        copy.close()
+    finally:
+        source.close()
+    for old in sorted(BACKUP_DIR.glob("kramkiste-*.db"))[:-BACKUP_KEEP]:
+        old.unlink(missing_ok=True)
+    return target

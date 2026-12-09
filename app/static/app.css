@@ -144,9 +144,6 @@ dialog.chooser .result small { color: var(--muted); font-size: .85rem; }
 dialog.chooser .result.top { border-color: var(--accent); }
 
 .comp-editor .comp-rows { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; }
-.comp-row { display: grid; grid-template-columns: 6rem 1fr 3.6rem 2.4rem; gap: .4rem; }
-.comp-row input { min-width: 0; }
-.comp-row .remove { padding: 0; }
 .manage-row { display: flex; gap: .5rem; margin-bottom: .4rem; align-items: center; }
 .manage-row form:first-child { display: flex; gap: .4rem; flex: 1; }
 .manage-row form:first-child input { flex: 1; min-width: 0; }
@@ -258,3 +255,18 @@ main.wide { max-width: 90rem; }
   .draft-row input[name^=name_] { grid-column: 2 / 4; }
   .narrow-only { display: inline; }
 }
+.kico { vertical-align: -.2em; flex: none; }
+h1 .kico { width: 1.5rem; height: 1.5rem; color: var(--accent); }
+.row .icon { display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.row-main .grow, .row .grow { min-width: 0; }
+.row .grow strong { overflow-wrap: anywhere; }
+.code-field { display: flex; gap: .4rem; }
+.code-field input { flex: 1; min-width: 0; }
+.banner.draftbar { border-color: var(--danger); position: sticky; top: 0; z-index: 4; background: var(--bg); }
+.banner form { margin: 0; }
+.stock-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.tpl-dialog form { padding: 1rem; min-width: min(28rem, 86vw); }
+.tpl-dialog h2 { margin-top: 0; }
+.tpl-row .button { padding: .25rem .6rem; }
+.add-inline { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
+.add-inline input[name=name] { flex: 1; min-width: 8rem; }

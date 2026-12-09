@@ -55,26 +55,18 @@
 {%- elif name == "box" %}<line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
 {%- elif name == "tag" %}<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>
 {%- elif name == "folder" %}<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+{%- elif name == "thing" %}<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><circle cx="12" cy="12" r="3"/>
 {%- elif name == "settings" %}<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
 {%- endif %}</svg>{% endmacro %}
 
 {# Template picker: choose a template, fill its values (suggestions per value). Sends "Name: value" lines as tplvalues. #}
-{% macro tplbox(_, current=none, selected=0) %}{% if vtemplates %}
-<div class="tplbox" data-tplbox data-templates='{{ vtemplates|tojson|forceescape }}' data-current='{{ (current or {})|tojson|forceescape }}'>
+{% macro tplbox(_, current=none, selected=0, apply=false) %}{% if vtemplates %}
+<div class="tplbox" data-tplbox{% if apply %} data-apply{% endif %} data-templates='{{ vtemplates|tojson|forceescape }}' data-current='{{ (current or {})|tojson|forceescape }}'>
   <label>{{ _("Template") }}
     <select name="tplid"><option value="">{{ _("(none)") }}</option>{% for t in vtemplates %}<option value="{{ t.id }}" {{ "selected" if t.id == selected }}>{{ t.name }}</option>{% endfor %}</select>
   </label>
   <div class="tpl-fields"></div>
   <input type="hidden" name="tplvalues"><input type="hidden" name="tplname">
-</div>
-{% endif %}{% endmacro %}
-
-{# Template for the whole new item: kind, description, tags, values, compartments and contents. #}
-{% macro itemtpl_picker(_) %}{% if itemtpls %}
-<div class="itemtpl" data-itemtpl data-templates='{{ itemtpls|tojson|forceescape }}'>
-  <label>{{ _("Item template") }}
-    <select><option value="">{{ _("(none)") }}</option>{% for t in itemtpls %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
-  </label>
 </div>
 {% endif %}{% endmacro %}
 

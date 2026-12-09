@@ -23,6 +23,21 @@ def client():
         yield c
 
 
+@pytest.fixture(autouse=True)
+def clean_inventory():
+    """Every test starts with an empty inventory (the user and the settings stay), so tests cannot
+    trip over each other's items."""
+    yield
+    if not db.DB_PATH.is_file():
+        return
+    con = db.connect()
+    for table in ("item", "code", "collection", "trash", "log", "vtemplate"):
+        con.execute(f"DELETE FROM {table}")
+    con.execute("DELETE FROM setting WHERE key='templates_seeded'")
+    con.commit()
+    con.close()
+
+
 def test_outline_parser():
     nodes = outline.parse(
         "Compartment 1: pot 1k linear\nFach 2: Poti 10k; 5x Knopf\nBag screws\n  M3 12 mm\n")
@@ -109,7 +124,7 @@ def test_translation_layers(client):
 
 
 def test_ai_is_optional(client):
-    assert client.get("/identify").status_code == 200
+    assert client.get("/identify").status_code == 405          # the old photo page is gone
     r = client.post("/api/structure", data={"text": "box of pots"})
     assert r.status_code == 503
     r = client.post("/identify", files={"photo": ("a.png", io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"\0" * 32), "image/png")})
@@ -257,10 +272,15 @@ def test_label_pages_and_unused_codes(client):
 
 
 def test_new_place_shortcuts(client):
-    assert 'href="/new?kind=place"' in client.get("/").text
-    page = client.get("/new?kind=place&nocode=1").text
-    assert "New place" in page and '<option value="place" selected>' in page
-    assert page.index('name="kind"') < page.index('name="parent_text"')
+    home = client.get("/").text
+    assert 'href="/new"' in home and 'href="/new?kind=place"' not in home          # one "New", it asks what
+    what = client.get("/new").text
+    for href in ("/new?kind=thing", "/new?kind=container", "/new?kind=place", "/templates?new=1#new-template"):
+        assert f'href="{href}"' in what, href
+    page = client.get("/new?kind=place").text
+    assert '<option value="place" selected>' in page and 'name="code"' in page    # the form at once, no label step
+    thing = client.get("/new?kind=thing").text
+    assert thing.index('name="name"') < thing.index('name="quantity"') < thing.index('name="parent_text"') < thing.index('name="tags"')
 
 
 def test_path_aware_search_and_inventory(client):
@@ -278,6 +298,9 @@ def test_path_aware_search_and_inventory(client):
 
 
 def test_places_tab(client):
+    con = db.connect()
+    cellar = db.create(con, "place", "Cellar zq"); shelf = db.create(con, "place", "Shelf zq4", cellar)
+    box = db.create(con, "container", "Box zqbox", shelf); db.create(con, "thing", "zqthing 10k", box); con.commit(); con.close()
     page = client.get("/places").text
     assert 'href="/places"' in page and "Cellar zq" in page and "Shelf zq4" in page
     assert "Box zqbox" not in page and "zqthing" not in page          # places only
@@ -300,6 +323,7 @@ def test_add_places_form(client):
 def test_parent_by_name_stays_unambiguous(client):
     from app import db
     con = db.connect()
+    db.create(con, "place", "Ground floor", db.create(con, "place", "House zp")); con.commit()
     hits = db.search(con, "house zp", None, True, storage_only=True)
     assert db.unique_hit(con, hits)["name"] == "House zp"
     hits = db.search(con, "house zp ground floor", None, True, storage_only=True)
@@ -318,12 +342,13 @@ def test_instance_info_is_public(client):
 
 def test_landing_page_tiles(client):
     page = client.get("/").text
-    for href in ("/scan", "/assistant", "/new", "/new?kind=place", "/places", "/inventory", "/labels", "/collections", "/settings"):
+    for href in ("/scan", "/assistant", "/new", "/places", "/inventory", "/labels", "/collections", "/settings"):
         assert f'class="tile' in page and f'href="{href}"' in page, href
 
 
 def test_storage_list_and_quantity_only_for_things(client):
     from app import db
+    con = db.connect(); db.create(con, "place", "Ground floor", db.create(con, "place", "House zp")); con.commit(); con.close()
     data = client.get("/api/storage").json()
     names = [e["name"] for e in data]
     assert "House zp" in names and all(e["id"] for e in data)
@@ -343,7 +368,8 @@ def test_storage_list_and_quantity_only_for_things(client):
 def test_chooser_texts_on_new_page(client):
     page = client.get("/new?nocode=1").text
     assert 'data-top="Top level (no place)"' in page and 'data-title="Where does it belong?"' in page
-    assert 'data-top=""' in client.get("/i/1").text            # no "top level" choice when moving
+    con = db.connect(); some = db.create(con, "container", "Chooser box"); con.commit(); con.close()
+    assert 'data-top=""' in client.get(f"/i/{some}").text      # no "top level" choice when moving
 
 
 def test_rename_and_editor_markup(client):
@@ -373,12 +399,18 @@ def test_name_is_optional_and_save_and_next(client):
     r = client.post("/new", data={"kind": "thing", "description": long_line})
     row = name_of(r)
     assert row["name"].endswith("…") and len(row["name"]) <= 60 and row["description"] == long_line
-    r = client.post("/new", data={"kind": "thing"})                              # a thing needs something
-    assert r.headers["location"].startswith("/new?msg=")
+    r = client.post("/new", data={"kind": "thing", "tags": "keepme", "quantity": "12", "parent_text": ""})   # a thing needs something
+    assert r.status_code == 422 and "A name or description is required." in r.text
+    assert 'value="keepme"' in r.text and 'value="12"' in r.text                 # what was typed stays in the form
+    r = client.post("/new", data={"kind": "thing", "name": "Lost washer", "parent_text": "no such place anywhere"})
+    assert r.status_code == 422 and 'value="Lost washer"' in r.text and 'value="no such place anywhere"' in r.text
     shelf = db.create(con, "place", "Next shelf", None, "", "")
     con.commit()
     r = client.post("/new", data={"kind": "thing", "name": "Washer", "parent_id": str(shelf), "again": "1"})
-    assert r.headers["location"].startswith(f"/new?kind=thing&parent={shelf}&msg=")
+    assert r.headers["location"].startswith(f"/new?kind=thing&parent={shelf}&msg=") and f"lastplace={shelf}" in r.headers["set-cookie"]
+    client.cookies.set("lastplace", str(shelf))
+    assert "Next shelf" in client.get("/new?kind=thing").text                    # the place used last is remembered
+    client.cookies.delete("lastplace")
 
 
 def test_identify_keeps_what_the_user_entered(client, monkeypatch):
@@ -417,11 +449,14 @@ def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
 
     monkeypatch.setattr(ai, "recognize", fake)
     r = client.post(f"/i/{item_id}/recognize", data={"finish": "1", "text": "20 pieces"}, files=[jpg("b.jpg")], follow_redirects=False)
-    assert r.headers["location"].split("?")[0] == f"/i/{item_id}/edit"
+    assert r.headers["location"].split("?")[0] == f"/i/{item_id}"
     assert seen["n"] == 2 and seen["text"] == "20 pieces"
     row = db.item(db.connect(), item_id)
     assert (row["name"], row["quantity"], row["draft"]) == ("Gadget", "20", 1)
+    assert "Finish draft" in client.get(f"/i/{item_id}").text and "Save and finish draft" in client.get(f"/i/{item_id}/edit").text
     client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20"})
+    assert db.item(db.connect(), item_id)["draft"] == 1                         # plain saving keeps the draft
+    client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20", "finish": "1"})
     assert db.item(db.connect(), item_id)["draft"] == 0
 
 
@@ -608,12 +643,14 @@ def test_item_templates(client):
     db.create(con, "compartment", "Fach 2", box, "", ""); con.commit()
     client.post(f"/i/{box}/tags", data={"tags": "kleinteile"}); client.post(f"/i/{box}/props", data={"name": "Fächer", "value": "2"})
     client.post(f"/i/{box}/savetpl", data={"name": "Zzkasten"})
-    tpl = db.itemtpls(db.connect())[0]
-    assert tpl["name"] == "Zzkasten" and tpl["data"]["kind"] == "container" and tpl["data"]["compartments"] == 2
+    tpl = db.template_by_name(db.connect(), "Zzkasten")          # there is one kind of template
+    assert tpl["data"]["kind"] == "container" and tpl["data"]["compartments"] == 2
     assert "Fach 1: 5x Poti" in tpl["data"]["contents"] and tpl["data"]["tags"] == "kleinteile"
-    assert "data-itemtpl" in client.get("/new?nocode=1").text and "Zzkasten" in client.get("/templates").text
-    client.post(f"/itemtpl/{tpl['id']}/delete")
-    assert db.itemtpls(db.connect()) == []
+    assert [f["name"] for f in tpl["fields"]] == ["Fächer"] and tpl["fields"][0]["options"] == ["2"]
+    assert "data-itemtpl" not in client.get("/new?nocode=1").text and "Zzkasten" in client.get("/templates").text
+    assert "data-apply" in client.get(f"/new?kind=container&tpl={tpl['id']}").text      # "New from it" fills the form
+    client.post(f"/templates/{tpl['id']}/delete")
+    assert db.template_by_name(db.connect(), "Zzkasten") is None
 
 
 def test_template_pattern_names_things_and_follows_changes(client):
@@ -709,12 +746,14 @@ def test_templates_are_seeded_and_item_template_from_scratch(client, monkeypatch
     con = db.connect(); db.set_setting(con, "templates_seeded", ""); con.execute("DELETE FROM vtemplate"); con.commit()
     page = client.get("/new?nocode=1").text                               # any page seeds them for the first user
     assert "data-tplbox" in page and db.templates(db.connect())
-    client.post("/itemtpl", data={"name": "Zzbox24", "kind": "container", "compartments": "24", "tags": "Kleinteile", "contents": "Fach 1: 5x Schraube"})
-    tpl = [t for t in db.itemtpls(db.connect()) if t["name"] == "Zzbox24"][0]
+    client.post("/templates", data={"name": "Zzbox24", "kind": "container", "compartments": "24", "tags": "Kleinteile", "contents": "Fach 1: 5x Schraube"})
+    tpl = db.template_by_name(db.connect(), "Zzbox24")
     assert tpl["data"]["compartments"] == 24 and tpl["data"]["tags"] == "kleinteile" and "Schraube" in tpl["data"]["contents"]
     overview = client.get("/templates").text
-    assert "Zzbox24" in overview and "Potentiometer" in overview and f"edititem={tpl['id']}" in overview
-    assert "Zzbox24" in client.get(f"/templates?edititem={tpl['id']}").text
+    assert "Zzbox24" in overview and "Potentiometer" in overview and f"edit={tpl['id']}" in overview
+    assert "Zzbox24" in client.get(f"/templates?edit={tpl['id']}").text
+    client.post("/templates", data={"tid": str(tpl["id"]), "name": "Zzbox24 renamed", "kind": "container"})      # renaming keeps the template
+    assert db.template_by_name(db.connect(), "Zzbox24 renamed")["id"] == tpl["id"]
     assert "/templates" in client.get("/").text and "/templates" in client.get("/new").text
 
 
@@ -821,3 +860,53 @@ def test_ask_answers_from_the_inventory(client, monkeypatch):
     page = client.get("/ask", params={"q": "Do I have 10k pots?"}).text
     assert "Yes, three of them." in page and f"/i/{thing}" in page and "Ypot 10k" in seen["listing"]
     assert 'formaction="/ask"' in client.get("/").text
+
+
+def test_object_from_template_links_and_ai_uses_templates(client, monkeypatch):
+    from app import ai, db
+    con = db.connect()
+    con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES('Vvpot','Resistance: 10k | 100k\nCurve: A | B','Vvpot {Resistance} {Curve}')")
+    tid = con.execute("SELECT id FROM vtemplate WHERE name='Vvpot'").fetchone()["id"]
+    box = db.create(con, "container", "Vvbox"); c1 = db.create(con, "compartment", "Fach 1", box); c2 = db.create(con, "compartment", "Fach 2", box); con.commit(); con.close()
+    page = client.get(f"/i/{box}").text
+    assert f'data-tpl-add="{c1}"' in page and 'id="tpl-add"' in page
+    # an object described by a template: named by the pattern, linked to the template
+    client.post(f"/i/{c1}/addobject", data={"tplid": str(tid), "tplvalues": "Resistance: 10k\nCurve: B", "qty": "4", "back": str(box)})
+    con = db.connect(); pot = con.execute("SELECT * FROM item WHERE name='Vvpot 10k B'").fetchone()
+    assert pot["vtemplate_id"] == tid and pot["parent_id"] == c1 and pot["quantity"] == "4"
+    # the same object again elsewhere is not made twice: it also lies there
+    client.post(f"/i/{c2}/addobject", data={"tplid": str(tid), "tplvalues": "Resistance: 10k\nCurve: B", "qty": "2"})
+    assert con.execute("SELECT COUNT(*) FROM item WHERE name='Vvpot 10k B'").fetchone()[0] == 1
+    assert con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (pot["id"], c2)).fetchone()["quantity"] == "2"
+    # the template is maintained in one place: a new pattern renames the thing
+    client.post("/templates", data={"tid": str(tid), "name": "Vvpot", "fields": "Resistance\nCurve", "pattern": "Vvpoti {Curve}{Resistance}"})
+    assert db.item(db.connect(), pot["id"])["name"] == "Vvpoti B10k"
+    # free link, seen from both sides
+    knob = db.create(con, "thing", "Vvknob"); con.commit(); con.close()
+    client.post(f"/i/{pot['id']}/link", data={"target_text": "Vvknob"})
+    assert "Vvknob" in client.get(f"/i/{pot['id']}").text and "Vvpoti B10k" in client.get(f"/i/{knob}").text
+    client.post(f"/i/{knob}/unlink", data={"other": str(pot["id"])})
+    assert db.links_of(db.connect(), pot["id"]) == []
+    # the AI names the template for the things it finds in a box
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    seen = {}
+    def fake(images, language, text="", **kw):
+        seen["templates"] = [t["name"] for t in kw.get("templates") or []]
+        return ai.Recognition(kind="container", compartments=0, contents="Fach 9: 3x Vvfound pot", name="Pots", description="", quantity="",
+                              visible_text="", search_terms=[], tags=[], values=[],
+                              parts=[ai.Part(name="Vvfound pot", template="vvpot", values=["Resistance: 100k", "Curve: A"])])
+    monkeypatch.setattr(ai, "recognize", fake)
+    client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    found = db.connect().execute("SELECT * FROM item WHERE name='Vvpoti A100k'").fetchone()
+    assert "Vvpot" in seen["templates"] and found is not None and found["vtemplate_id"] == tid and found["quantity"] == "3"
+
+
+def test_log_file_and_backups(client):
+    import zipfile
+    client.post("/places/add", data={"names": "Logged place"})
+    log = (db.DATA_DIR / "kramkiste.log").read_text()
+    assert "POST /places/add -> 303" in log and "started, version" in log
+    made = db.backup_database(force=True)
+    assert made.is_file() and made.parent.name == "backups"
+    r = client.get("/backup.zip")
+    assert r.status_code == 200 and "kramkiste.db" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()

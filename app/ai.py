@@ -33,6 +33,13 @@ class Structure(BaseModel):
     contents: str
 
 
+class Part(BaseModel):
+    """A thing listed in the contents that fits a template of the inventory."""
+    name: str
+    template: str
+    values: list[str]
+
+
 class Recognition(BaseModel):
     kind: Literal["place", "container", "compartment", "thing"]
     compartments: int
@@ -44,6 +51,8 @@ class Recognition(BaseModel):
     search_terms: list[str]
     tags: list[str]
     values: list[str]
+    template: str = ""
+    parts: list[Part] = []
 
 
 class Answer(BaseModel):
@@ -123,7 +132,8 @@ def structure(text: str, language: str) -> Structure:
 MAX_PHOTOS = 6
 
 
-def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", value_names: list[str] | None = None) -> Recognition:
+def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", value_names: list[str] | None = None,
+              templates: list[dict] | None = None) -> Recognition:
     """Look at one or more photos of the same object, storage item, place or label."""
     system = (
         "You help catalogue a home inventory (electronic parts, hardware, tools, household "
@@ -151,7 +161,18 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
         "'electronics', 'fastener', '3d printing'); no part numbers\n"
         "- values: measurable or readable properties as 'Name: value' strings (for example "
         "'Resistance: 10 kOhm', 'Length: 20 mm', 'Thread: M4'); only what is visible or printed, empty list if none\n\n"
+        "Rules for contents: an empty compartment is never listed and never gets a thing such as 'empty'; every "
+        "compartment appears once (two compartments never share a name: add its position if labels repeat); write a "
+        "count only for pieces you can actually count.\n"
+        "- template: if the object itself fits one of the templates listed below, its name exactly as listed, otherwise "
+        "empty. Then name its values exactly like the template does and use a listed option when one fits.\n"
+        "- parts: only for a container or place: one entry for every thing in contents that fits a template: name "
+        "(exactly as written in contents, without the count), template and its values as 'Name: value' strings; "
+        "empty list if no template fits\n\n"
         f"{OUTLINE_RULES}\n\n"
+        + (("Templates of this inventory:\n" + "\n".join(
+            "- " + t["name"] + ": " + "; ".join(f["name"] + (" (" + " | ".join(f["options"][:12]) + ")" if f["options"] else "")
+                                               for f in t["fields"][:15]) for t in templates[:40]) + "\n\n") if templates else "")
         + (("Names for values that already exist in this inventory (use exactly such a name when a value fits it, "
             "instead of inventing a synonym): " + "; ".join(value_names[:60]) + "\n\n") if value_names else "") +
         f"Write name, description, contents and search_terms in {language}. Say only what the photos "

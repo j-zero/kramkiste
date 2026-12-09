@@ -8,7 +8,8 @@
   <label data-for-things {{ "hidden" if item.kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ item.quantity }}"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="5">{{ item.description }}</textarea></label>
   <div class="actions">
-    <button class="primary">{{ _("Save") }}</button>
+    {% if item.draft %}<button class="primary" name="finish" value="1">{{ _("Save and finish draft") }}</button><button>{{ _("Save, keep as draft") }}</button>
+    {% else %}<button class="primary">{{ _("Save") }}</button>{% endif %}
     <a class="button" href="/i/{{ item.id }}">{{ _("Cancel") }}</a>
   </div>
 </form>
