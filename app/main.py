@@ -396,7 +396,7 @@ def _attach_pending(con, item_id: int, names: str) -> None:
 
 def _remove_stale_photos() -> None:
     con = db.connect()
-    known = {r[0] for r in con.execute("SELECT file FROM photo")} | db.trash_files(con)
+    known = db.photo_files(con) | db.trash_files(con)
     con.close()
     for f in db.PHOTO_DIR.iterdir():
         if f.name not in known and time.time() - f.stat().st_mtime > 86400:
@@ -1884,11 +1884,70 @@ def rotate_photo(photo_id: int, c: Ctx = Depends(ctx), direction: str = Form("ri
             img.save(db.PHOTO_DIR / name, format=fmt, **({"quality": 92} if fmt in ("JPEG", "WEBP") else {}))
     except (OSError, ValueError):
         return c.redirect(back, "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    c.con.execute("UPDATE photo SET file=? WHERE id=?", (name, photo_id))
+    c.con.execute("UPDATE photo SET file=?, original='', crop='' WHERE id=?", (name, photo_id))
     db.turn_marks(c.con, photo_id, direction)
     c.con.commit()
-    if p["file"] not in db.trash_files(c.con):
-        old.unlink(missing_ok=True)
+    keep = db.trash_files(c.con) | db.photo_files(c.con)
+    for f in (p["file"], p["original"]):
+        if f and f not in keep:
+            (db.PHOTO_DIR / f).unlink(missing_ok=True)
+    return c.redirect(back)
+
+
+def _crop_rect(text: str) -> tuple[float, float, float, float]:
+    try:
+        x, y, w, h = (float(v) for v in text.split(","))
+        return x, y, w, h
+    except ValueError:
+        return 0.0, 0.0, 1.0, 1.0
+
+
+@app.get("/photo/{photo_id}/crop")
+def crop_page(photo_id: int, c: Ctx = Depends(ctx)):
+    """Choose the part of a photo to show; the whole picture is kept."""
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    return c.render("photo_crop.html", photo=p, owner=db.item(c.con, p["item_id"]),
+                    whole=p["original"] or p["file"], rect=_crop_rect(p["crop"]) if p["original"] else (0, 0, 1, 1))
+
+
+@app.post("/photo/{photo_id}/crop")
+def crop_photo(photo_id: int, c: Ctx = Depends(ctx), x: float = Form(0), y: float = Form(0), w: float = Form(1), h: float = Form(1),
+               whole: str = Form("")):
+    """Show only a part of the photo (x, y, w, h as parts of the whole picture), or the whole picture again."""
+    from PIL import Image, ImageOps
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    back = f"/i/{p['item_id']}"
+    source = p["original"] or p["file"]
+    old_rect = _crop_rect(p["crop"]) if p["original"] else (0.0, 0.0, 1.0, 1.0)
+    x, y = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    w, h = min(max(w, 0.0), 1.0 - x), min(max(h, 0.0), 1.0 - y)
+    if whole or w < 0.02 or h < 0.02 or (w > 0.995 and h > 0.995):          # the whole photo again
+        if p["original"]:
+            c.con.execute("UPDATE photo SET file=?, original='', crop='' WHERE id=?", (p["original"], photo_id))
+            db.crop_marks(c.con, photo_id, old_rect, (0.0, 0.0, 1.0, 1.0))
+            c.con.commit()
+            if p["file"] not in db.trash_files(c.con) | db.photo_files(c.con):
+                (db.PHOTO_DIR / p["file"]).unlink(missing_ok=True)
+        return c.redirect(back)
+    try:
+        with Image.open(db.PHOTO_DIR / source) as img:
+            fmt = img.format
+            img = ImageOps.exif_transpose(img)
+            box = (round(x * img.width), round(y * img.height), round((x + w) * img.width), round((y + h) * img.height))
+            part = img.crop(box)
+            name = f"{uuid.uuid4().hex}.{Path(source).suffix.lstrip('.')}"
+            part.save(db.PHOTO_DIR / name, format=fmt, **({"quality": 92} if fmt in ("JPEG", "WEBP") else {}))
+    except (OSError, ValueError):
+        return c.redirect(back, "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    c.con.execute("UPDATE photo SET file=?, original=?, crop=? WHERE id=?", (name, source, f"{x:.5f},{y:.5f},{w:.5f},{h:.5f}", photo_id))
+    db.crop_marks(c.con, photo_id, old_rect, (x, y, w, h))
+    c.con.commit()
+    if p["original"] and p["file"] not in db.trash_files(c.con) | db.photo_files(c.con):
+        (db.PHOTO_DIR / p["file"]).unlink(missing_ok=True)       # the previous part; the whole picture stays
     return c.redirect(back)
 
 

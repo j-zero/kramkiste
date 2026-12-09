@@ -89,6 +89,8 @@ pick an existing object or create a new one; nothing is free text.
   A collection can also have *tables*: named columns such as *supplier | order number | URL* for electronics
   or *supplier | order number* for food; with *several rows allowed* a thing gets one row per supplier.
   A URL gets a link.
+- **Crop photos.** *Crop* shows only a part of a photo (drag a frame); the whole picture is kept and can be
+  shown again, marks on the photo move along.
 - **Files.** Datasheets, manuals, drawings and archives (PDF, pictures, ZIP/7z/RAR/tar…, up to 100 MB each)
   attach to any item; PDFs and pictures open in the browser. They go to the trash with the item and are part
   of the full backup.

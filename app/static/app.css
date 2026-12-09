@@ -691,3 +691,8 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 .groups .gcolwrap { display: inline-flex; align-items: center; gap: .1rem; flex: 1 1 9rem; }
 .groups .gcolwrap input { width: 100%; }
 .groups h4, .col-fields h4 { margin: .8rem 0 .2rem; }
+/* Cropping */
+.cropwrap { position: relative; display: inline-block; max-width: 100%; touch-action: none; user-select: none; cursor: crosshair; line-height: 0; }
+.cropwrap img { max-width: 100%; max-height: 75vh; display: block; }
+.cropbox { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55); cursor: move; pointer-events: none; }
+.cropwrap { overflow: hidden; }

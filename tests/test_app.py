@@ -1783,3 +1783,32 @@ def test_tables_and_fields_are_saved_separately(client):
     r = db.connect().execute("SELECT fields, repeat_fields FROM collection WHERE id=?", (cid,)).fetchone()
     assert r["fields"] == "Stecker" and r["repeat_fields"] == "Bezugsquelle + = Händler, URL"
     assert "col-tables" in client.get("/collections").text
+
+
+def test_photo_crop_keeps_the_whole_picture(client):
+    import io
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGB", (100, 50), (10, 20, 30)).save(buf, "PNG")
+    con = db.connect(); shelf = db.create(con, "place", "Zzcropregal"); box = db.create(con, "container", "Zzcropbox", shelf)
+    other = db.create(con, "container", "Zzcropweg", shelf); con.commit(); con.close()
+    client.post(f"/i/{shelf}/photo", files=[("photo", ("a.png", buf.getvalue(), "image/png"))])
+    con = db.connect()
+    pid, whole = con.execute("SELECT id, file FROM photo WHERE item_id=?", (shelf,)).fetchone()
+    con.execute("INSERT INTO photo_mark(photo_id,item_id,x,y) VALUES(?,?,?,?)", (pid, box, 0.6, 0.6))
+    con.execute("INSERT INTO photo_mark(photo_id,item_id,x,y) VALUES(?,?,?,?)", (pid, other, 0.1, 0.1))
+    con.commit()
+    assert "Crop" in client.get(f"/i/{shelf}").text and "cropbox" in client.get(f"/photo/{pid}/crop").text
+    client.post(f"/photo/{pid}/crop", data={"x": "0.5", "y": "0.5", "w": "0.5", "h": "0.5"})
+    con = db.connect()
+    p = con.execute("SELECT * FROM photo WHERE id=?", (pid,)).fetchone()
+    assert p["original"] == whole and (db.PHOTO_DIR / whole).is_file()
+    with Image.open(db.PHOTO_DIR / p["file"]) as part:
+        assert part.size == (50, 25)
+    marks = {r["item_id"]: (round(r["x"], 3), round(r["y"], 3)) for r in con.execute("SELECT * FROM photo_mark WHERE photo_id=?", (pid,))}
+    assert marks == {box: (0.2, 0.2)}                                    # the other one was outside the part
+    # a second crop starts from the whole picture again
+    client.post(f"/photo/{pid}/crop", data={"x": "0", "y": "0", "w": "1", "h": "1", "whole": "1"})
+    p = db.connect().execute("SELECT * FROM photo WHERE id=?", (pid,)).fetchone()
+    assert p["file"] == whole and p["original"] == ""
+    m = db.connect().execute("SELECT x, y FROM photo_mark WHERE photo_id=? AND item_id=?", (pid, box)).fetchone()
+    assert (round(m["x"], 3), round(m["y"], 3)) == (0.6, 0.6)

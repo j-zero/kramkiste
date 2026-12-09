@@ -200,7 +200,7 @@
 {% endif %}
 
 {% endset %}
-{% if not below %}{{ meta }}{{ assist }}{% endif %}
+{% if not below %}{% if item.kind == "place" and photos %}<a class="main-photo" href="/media/{{ photos[0].file }}" title="{{ _('Main photo') }}"><img src="/media/{{ photos[0].file }}" alt="{{ item.name }}" loading="lazy"></a>{% endif %}{{ meta }}{{ assist }}{% endif %}
 {% if below and photos %}<a class="main-photo" href="/media/{{ photos[0].file }}" title="{{ _('Main photo') }}"><img src="/media/{{ photos[0].file }}" alt="{{ item.name }}" loading="lazy"></a>{% endif %}
 {% if item.kind != "thing" %}{% if marks %}<div class="where-photos">
   {% for m in marks %}<figure>
@@ -369,6 +369,7 @@
     <figcaption>
       {% if photos|length > 1 %}{% if loop.first %}<span class="pill" title="{{ _('This photo is shown in lists.') }}">{{ _("Main photo") }}</span>{% else %}<form method="post" action="/photo/{{ p.id }}/main" class="inline"><button class="link">{{ _("Make main photo") }}</button></form>{% endif %}{% endif %}
       <form method="post" action="/photo/{{ p.id }}/rotate" class="inline"><button class="icon-btn" name="direction" value="left" title="{{ _('Turn left') }}" aria-label="{{ _('Turn left') }}">↺</button><button class="icon-btn" name="direction" value="right" title="{{ _('Turn right') }}" aria-label="{{ _('Turn right') }}">↻</button></form>
+      <a class="button link" href="/photo/{{ p.id }}/crop">{{ _("Crop") }}</a>
       <a class="button link" href="/photo/{{ p.id }}/marks">{{ _("Mark contents") }}</a>
       <form method="post" action="/photo/{{ p.id }}/delete" data-confirm="{{ _('Delete this photo?') }}"><button class="link">{{ _("Delete") }}</button></form>
     </figcaption>

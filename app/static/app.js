@@ -1635,3 +1635,42 @@ document.querySelectorAll("[data-groups]").forEach((box) => {
 document.querySelectorAll("[data-autosubmit-files] input[type=file]").forEach((input) => {
   input.addEventListener("change", () => { if (input.files.length) input.form.requestSubmit(); });
 });
+
+// Cropping: drag a frame over the photo (finger or mouse); a drag inside the frame moves it
+document.querySelectorAll("[data-crop]").forEach((form) => {
+  const wrap = form.querySelector(".cropwrap");
+  const box = form.querySelector(".cropbox");
+  const f = form.elements;
+  let rect = { x: +f.x.value, y: +f.y.value, w: +f.w.value, h: +f.h.value };
+  const show = () => {
+    Object.assign(box.style, { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` });
+    f.x.value = rect.x.toFixed(5); f.y.value = rect.y.toFixed(5); f.w.value = rect.w.toFixed(5); f.h.value = rect.h.toFixed(5);
+  };
+  const at = (e) => {
+    const r = wrap.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  };
+  let start = null, moving = null;
+  wrap.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    wrap.setPointerCapture(e.pointerId);
+    const p = at(e);
+    const inside = p.x > rect.x && p.x < rect.x + rect.w && p.y > rect.y && p.y < rect.y + rect.h && rect.w < 0.999;
+    if (inside) moving = { dx: p.x - rect.x, dy: p.y - rect.y };
+    else start = p;
+  });
+  wrap.addEventListener("pointermove", (e) => {
+    const p = at(e);
+    if (moving) {
+      rect.x = Math.min(1 - rect.w, Math.max(0, p.x - moving.dx));
+      rect.y = Math.min(1 - rect.h, Math.max(0, p.y - moving.dy));
+      show();
+    } else if (start) {
+      rect = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+      show();
+    }
+  });
+  const end = () => { start = null; moving = null; };
+  wrap.addEventListener("pointerup", end);
+  wrap.addEventListener("pointercancel", end);
+});

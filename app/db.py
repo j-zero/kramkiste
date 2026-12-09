@@ -176,6 +176,8 @@ def init() -> None:
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "category_id", "INTEGER"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
+                               ("photo", "original", "TEXT NOT NULL DEFAULT ''"),
+                               ("photo", "crop", "TEXT NOT NULL DEFAULT ''"),
                                ("collection", "repeat_fields", "TEXT NOT NULL DEFAULT ''"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
                                ("users", "display_name", "TEXT NOT NULL DEFAULT ''"),
@@ -1148,7 +1150,7 @@ def delete(con, item_id: int) -> None:
         "items": rows("SELECT * FROM item WHERE id IN ({m})"),
         "props": rows("SELECT * FROM prop WHERE item_id IN ({m})"),
         "tags": rows("SELECT * FROM tag WHERE item_id IN ({m})"),
-        "photos": rows("SELECT item_id, file FROM photo WHERE item_id IN ({m})"),
+        "photos": rows("SELECT item_id, file, original, crop FROM photo WHERE item_id IN ({m})"),
         "files": rows("SELECT item_id, name, stored, size, type, created FROM attachment WHERE item_id IN ({m})"),
         "codes": rows("SELECT code, item_id FROM code WHERE item_id IN ({m})"),
         "stock": rows("SELECT * FROM stock WHERE item_id IN ({m}) OR parent_id IN ({m})", ids + ids),
@@ -1198,7 +1200,9 @@ def restore(con, trash_id: int) -> int | None:
             con.execute("INSERT OR IGNORE INTO tag(item_id,tag) VALUES(?,?)", (new[t["item_id"]], t["tag"]))
     for p in data["photos"]:
         if p["item_id"] in new and (PHOTO_DIR / p["file"]).is_file():
-            con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new[p["item_id"]], p["file"]))
+            original = p.get("original", "") if p.get("original") and (PHOTO_DIR / p["original"]).is_file() else ""
+            con.execute("INSERT INTO photo(item_id,file,original,crop) VALUES(?,?,?,?)",
+                        (new[p["item_id"]], p["file"], original, p.get("crop", "") if original else ""))
     for f in data.get("files", []):
         if f["item_id"] in new and (FILE_DIR / f["stored"]).is_file():
             con.execute("INSERT INTO attachment(item_id,name,stored,size,type,created) VALUES(?,?,?,?,?,?)",
@@ -1220,7 +1224,8 @@ def restore(con, trash_id: int) -> int | None:
 
 
 def trash_files(con) -> set[str]:
-    return {p["file"] for r in con.execute("SELECT data FROM trash") for p in json.loads(r["data"])["photos"]}
+    return {f for r in con.execute("SELECT data FROM trash") for p in json.loads(r["data"])["photos"]
+            for f in (p["file"], p.get("original", "")) if f}
 
 
 def purge_trash(con, trash_id: int | None = None) -> None:
@@ -1229,14 +1234,15 @@ def purge_trash(con, trash_id: int | None = None) -> None:
                        (trash_id,) if trash_id else ()).fetchall()
     for r in rows:
         con.execute("DELETE FROM trash WHERE id=?", (r["id"],))
-    keep = trash_files(con) | {r[0] for r in con.execute("SELECT file FROM photo")}
+    keep = trash_files(con) | photo_files(con)
     keep_files = {f["stored"] for t in con.execute("SELECT data FROM trash") for f in json.loads(t["data"]).get("files", [])} \
         | {r[0] for r in con.execute("SELECT stored FROM attachment")}
     for r in rows:
         data = json.loads(r["data"])
         for p in data["photos"]:
-            if p["file"] not in keep:
-                (PHOTO_DIR / p["file"]).unlink(missing_ok=True)
+            for f in (p["file"], p.get("original", "")):
+                if f and f not in keep:
+                    (PHOTO_DIR / f).unlink(missing_ok=True)
         for f in data.get("files", []):
             if f["stored"] not in keep_files:
                 (FILE_DIR / f["stored"]).unlink(missing_ok=True)
@@ -1331,6 +1337,23 @@ def marks_on(con, photo_id: int) -> list[dict]:
     return [dict(r) for r in con.execute(
         "SELECT m.id, m.item_id, m.x, m.y, i.name, i.kind FROM photo_mark m JOIN item i ON i.id=m.item_id "
         "WHERE m.photo_id=? ORDER BY m.y, m.x", (photo_id,))]
+
+
+def photo_files(con) -> set[str]:
+    """Every photo file in use, the kept originals of cropped photos included."""
+    return {f for r in con.execute("SELECT file, original FROM photo") for f in r if f}
+
+
+def crop_marks(con, photo_id: int, old: tuple[float, float, float, float], new: tuple[float, float, float, float]) -> None:
+    """The visible part of a photo changed (both given as x, y, w, h of the original): marks move along;
+    marks outside the new part are removed."""
+    for m in con.execute("SELECT id, x, y FROM photo_mark WHERE photo_id=?", (photo_id,)).fetchall():
+        ox, oy = old[0] + m["x"] * old[2], old[1] + m["y"] * old[3]          # on the original
+        nx, ny = (ox - new[0]) / new[2], (oy - new[1]) / new[3]
+        if 0 <= nx <= 1 and 0 <= ny <= 1:
+            con.execute("UPDATE photo_mark SET x=?, y=? WHERE id=?", (nx, ny, m["id"]))
+        else:
+            con.execute("DELETE FROM photo_mark WHERE id=?", (m["id"],))
 
 
 def turn_marks(con, photo_id: int, direction: str) -> None:
