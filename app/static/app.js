@@ -44,6 +44,52 @@ document.querySelectorAll("input[type=file][data-shrink]").forEach((input) => {
   });
 });
 
+// QR codes in photos. The AI cannot decode them, so the browser does: BarcodeDetector where it exists,
+// otherwise jsQR, loaded only when needed.
+let jsQrLoading = null;
+const loadJsQr = () => (window.jsQR ? Promise.resolve() : (jsQrLoading ??= new Promise((done) => {
+  const script = document.createElement("script");
+  script.src = "/static/vendor/jsQR.js";
+  script.onload = done;
+  script.onerror = done;
+  document.head.append(script);
+})));
+async function readQr(file) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    for (const edge of [1400, 2600]) {          // a small code in a big photo needs more pixels
+      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const g = canvas.getContext("2d", { willReadFrequently: true });
+      g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      if ("BarcodeDetector" in window) {
+        try {
+          const found = await new BarcodeDetector({ formats: ["qr_code"] }).detect(canvas);
+          if (found[0]?.rawValue) return found[0].rawValue;
+        } catch { /* fall through to jsQR */ }
+      }
+      await loadJsQr();
+      if (window.jsQR) {
+        const image = g.getImageData(0, 0, canvas.width, canvas.height);
+        const result = jsQR(image.data, image.width, image.height);
+        if (result) return result.data;
+      }
+      if (scale === 1) break;
+    }
+  } catch { /* not an image we can read */ }
+  return "";
+}
+// kramkiste://INSTANCE/CODE, an old link ending in /c/CODE or a bare code -> the code, if it is ours
+function codeFromQr(text) {
+  const parts = (text || "").trim().replace(/\/+$/, "").split("/");
+  const code = parts.pop();
+  const instance = /^kramkiste:$/i.test(parts[0]) && parts.length === 3 ? parts[2] : "";
+  if (instance && instance.toUpperCase() !== (document.body.dataset.instance || "").toUpperCase()) return "";
+  return /^[A-Za-z0-9]{3,12}$/.test(code || "") ? code.toUpperCase() : "";
+}
+
 // Several photos in one form: every pick (camera or gallery) is added to the list, shown as
 // thumbnails and submitted together with the form. A frozen thumbnail was already sent to the AI.
 document.querySelectorAll("[data-multi]").forEach((box) => {
@@ -84,7 +130,10 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
       if (input !== main) input.value = "";
       for (const f of picked) {
         if (files.length + frozen.length >= max) break;
-        try { files.push(await shrink(f)); } catch { files.push(f); }
+        let added = f;
+        try { added = await shrink(f); } catch { /* keep the original */ }
+        files.push(added);
+        box.dispatchEvent(new CustomEvent("photo-added", { detail: added }));
       }
       sync();
     });
@@ -111,15 +160,22 @@ document.querySelectorAll("[data-comp-editor]").forEach((box) => {
   const addRow = (name = "", content = "") => {
     const row = document.createElement("div");
     row.className = "comp-row";
-    row.innerHTML = '<input class="cname" aria-label="Name"><input class="ccontent" autocomplete="off"><button type="button" class="remove" aria-label="×">×</button>';
+    row.innerHTML = '<input class="cname" aria-label="Name"><input class="ccontent" autocomplete="off"><input class="cqty" type="number" min="0" inputmode="numeric" aria-label="#" placeholder="#"><button type="button" class="remove" aria-label="×">×</button>';
     row.querySelector(".cname").value = name;
     const c = row.querySelector(".ccontent");
-    c.value = content;
+    // "5x pot 10k" -> quantity 5 and text "pot 10k" (only for a single item, not for "a; b")
+    const m = !content.includes(";") && content.match(/^(\d+)\s*(?:x|×)\s+(.+)$/i);
+    c.value = m ? m[2] : content;
+    row.querySelector(".cqty").value = m ? m[1] : "";
     c.placeholder = box.dataset.placeholder || "";
     row.querySelector(".remove").addEventListener("click", () => { row.remove(); sync(); });
     rowsEl.append(row);
   };
-  const rowsOf = () => [...rowsEl.children].map((r) => [r.querySelector(".cname").value.trim().replace(/:/g, " "), r.querySelector(".ccontent").value.trim()]);
+  const rowsOf = () => [...rowsEl.children].map((r) => {
+    const text = r.querySelector(".ccontent").value.trim();
+    const qty = r.querySelector(".cqty").value.trim();
+    return [r.querySelector(".cname").value.trim().replace(/:/g, " "), qty && Number(qty) > 0 && text && !text.includes(";") ? `${qty}x ${text}` : text];
+  });
   box.load = (text, count) => {
     const rows = [];
     for (const raw of (text || "").replace(/\t/g, "  ").split("\n")) {
@@ -393,6 +449,11 @@ document.querySelectorAll("form[data-auto-submit]").forEach((form) => {
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
     busyOverlay(form.dataset.busy || "…");
+    if (form.hasAttribute("data-qr-redirect")) {
+      // A photo of a printed code is a scan: open the item, or the page for a free code.
+      const code = codeFromQr(await readQr(input.files[0]));
+      if (code) { location.href = "/c/" + encodeURIComponent(code); return; }
+    }
     try {
       const transfer = new DataTransfer();
       transfer.items.add(await shrink(input.files[0]));
@@ -401,6 +462,32 @@ document.querySelectorAll("form[data-auto-submit]").forEach((form) => {
     form.submit();
   });
 });
+// A photo added in the form may show the printed code: use it as the code of the new item.
+document.querySelectorAll("form[data-qr-code]").forEach((form) => {
+  const box = form.querySelector("[data-multi]");
+  if (!box) return;
+  box.addEventListener("photo-added", async (e) => {
+    const code = codeFromQr(await readQr(e.detail));
+    if (!code) return;
+    let input = form.elements.code;
+    if (!input) {
+      input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "code";
+      form.append(input);
+    }
+    input.value = code;
+    input.closest("details")?.setAttribute("open", "");
+    let note = form.querySelector(".qr-note");
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "qr-note";
+      box.after(note);
+    }
+    note.textContent = (form.dataset.qrFound || "").replace("{code}", code);
+  });
+});
+
 // "Evaluate with AI" inside the form shows the same overlay.
 document.querySelectorAll("button[data-busy-text]").forEach((b) =>
   b.closest("form").addEventListener("submit", (e) => { if (e.submitter === b) busyOverlay(b.dataset.busyText); }));

@@ -144,7 +144,7 @@ dialog.chooser .result small { color: var(--muted); font-size: .85rem; }
 dialog.chooser .result.top { border-color: var(--accent); }
 
 .comp-editor .comp-rows { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; }
-.comp-row { display: grid; grid-template-columns: 7rem 1fr 2.4rem; gap: .4rem; }
+.comp-row { display: grid; grid-template-columns: 6rem 1fr 3.6rem 2.4rem; gap: .4rem; }
 .comp-row input { min-width: 0; }
 .comp-row .remove { padding: 0; }
 .manage-row { display: flex; gap: .5rem; margin-bottom: .4rem; align-items: center; }
@@ -188,3 +188,6 @@ dialog.chooser .result.here { background: var(--accent); color: var(--accent-tex
 .savebar button .ico { color: var(--accent); margin-right: .2rem; }
 
 .tile .ti .ico { color: var(--accent); }
+
+.qr-note { color: var(--accent); margin: .3rem 0; }
+nav.tiles.two { grid-template-columns: repeat(2, 1fr); }

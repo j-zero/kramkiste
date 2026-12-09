@@ -24,6 +24,8 @@ APP_NAME = os.environ.get("APP_NAME", "Kramkiste")
 SESSION_DAYS = 60
 MAX_PHOTO = 15 * 1024 * 1024
 PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp)$")
+from urllib.parse import urlencode
+
 KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
 KIND_ICON = {"place": "📍", "container": "📦", "compartment": "▦", "thing": "•"}
 
@@ -65,7 +67,7 @@ class Ctx:
         self.con.commit()
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
-            "version": version.VERSION, "ai_model": ai.MODEL,
+            "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "kind_label": KIND_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""), **data,
         })
@@ -432,9 +434,13 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
 
 
 @app.get("/new")
-def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = ""):
+def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = "", nocode: str = ""):
     parent_item = db.item(c.con, parent) if parent else None
     code = db.norm_code(code) if code else ""
+    if not code and not nocode:
+        # Step 1: ask for the printed code (scan it, photograph it) or skip it, codes can be made later.
+        keep = urlencode({k: v for k, v in (("parent", parent or ""), ("kind", kind)) if v})
+        return c.render("new_code.html", skip_url="/new?nocode=1" + ("&" + keep if keep else ""))
     return c.render(
         "new.html", parent=parent_item,
         parent_path=db.path_text(c.con, parent, True) if parent_item else "",

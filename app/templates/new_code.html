@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block content %}
+<h1>{{ _("New item") }}</h1>
+<p>{{ _("Is there a QR label for it already?") }}</p>
+<nav class="tiles two">
+  <a class="tile main" href="/scan"><span class="ti">{{ icon("scan") }}</span>{{ _("Scan label") }}</a>
+  <form method="post" action="/assistant" enctype="multipart/form-data" class="tile-form" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
+    <label class="tile"><span class="ti">{{ icon("scan") }}</span>{{ _("Photo of the label") }}
+      <input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+  </form>
+</nav>
+<p><a class="button" href="{{ skip_url }}">{{ _("No label yet, continue without") }}</a></p>
+<p class="muted">{{ _("Without a label the item still gets a code; print the label later under Labels.") }}</p>
+{% endblock %}

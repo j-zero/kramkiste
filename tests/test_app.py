@@ -258,7 +258,7 @@ def test_label_pages_and_unused_codes(client):
 
 def test_new_place_shortcuts(client):
     assert 'href="/new?kind=place"' in client.get("/").text
-    page = client.get("/new?kind=place").text
+    page = client.get("/new?kind=place&nocode=1").text
     assert "New place" in page and '<option value="place" selected>' in page
     assert page.index('name="kind"') < page.index('name="parent_text"')
 
@@ -341,7 +341,7 @@ def test_storage_list_and_quantity_only_for_things(client):
 
 
 def test_chooser_texts_on_new_page(client):
-    page = client.get("/new").text
+    page = client.get("/new?nocode=1").text
     assert 'data-top="Top level (no place)"' in page and 'data-title="Where does it belong?"' in page
     assert 'data-top=""' in client.get("/i/1").text            # no "top level" choice when moving
 
@@ -357,7 +357,7 @@ def test_rename_and_editor_markup(client):
     r = client.post(f"/i/{fach}/rename", data={"name": "Potis 1k"})
     assert r.status_code == 303 and r.headers["location"] == f"/i/{box}"
     assert con.execute("SELECT name FROM item WHERE id=?", (fach,)).fetchone()[0] == "Potis 1k"
-    assert "data-comp-editor" in client.get("/new").text
+    assert "data-comp-editor" in client.get("/new?nocode=1").text
 
 
 def test_name_is_optional_and_save_and_next(client):
@@ -468,3 +468,10 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
     two = db.connect().execute("SELECT i.id FROM item i WHERE i.parent_id=? AND i.name='Compartment 2'", (generic,)).fetchone()[0]
     assert [r["name"] for r in db.connect().execute("SELECT name FROM item WHERE parent_id=?", (two,))] == ["M3 screws"]
     assert db.connect().execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (generic,)).fetchone()[0] == 1
+
+
+def test_pages_know_the_instance_for_qr_in_photos(client):
+    from app import db
+    page = client.get("/").text
+    assert f'data-instance="{db.instance_id(db.connect())}"' in page and "data-qr-redirect" in page
+    assert "data-qr-code" in client.get("/new?nocode=1").text and "data-qr-code" in client.post("/assistant", data={}).text

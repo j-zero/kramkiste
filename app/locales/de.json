@@ -235,5 +235,11 @@
  "The AI recognises what is inside and names the box after it.": "Die KI erkennt, was drin ist, und benennt die Kiste danach.",
  "Named: {name}": "Benannt: {name}",
  "Contents added.": "Inhalt ergänzt.",
- "Photo added.": "Foto hinzugefügt."
+ "Photo added.": "Foto hinzugefügt.",
+ "Code {code} recognised, it goes to the new item.": "Code {code} erkannt, er wird dem neuen Eintrag zugewiesen.",
+ "Is there a QR label for it already?": "Gibt es schon ein QR-Etikett dafür?",
+ "Scan label": "Etikett scannen",
+ "Photo of the label": "Foto vom Etikett",
+ "No label yet, continue without": "Noch kein Etikett, ohne weiter",
+ "Without a label the item still gets a code; print the label later under Labels.": "Ohne Etikett bekommt der Eintrag trotzdem einen Code; das Etikett druckst du später unter „Etiketten“."
 }

@@ -5,7 +5,7 @@
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if not pending_photo %}
-<form method="post" action="{{ '/assistant' if ai else '/identify' }}" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
+<form method="post" action="{{ '/assistant' if ai else '/identify' }}" enctype="multipart/form-data" class="assist" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
   <label class="button big assist-btn">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Take photo") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
@@ -35,7 +35,7 @@
 </section>
 {% endif %}
 
-<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form">
+<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" placeholder="{{ _('Optional: taken from the description') }}" {{ "autofocus" if not ai and not pending_photo }}></label>
   <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>

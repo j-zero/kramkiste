@@ -103,7 +103,7 @@ def structure(text: str, language: str) -> Structure:
         "- quantity: only if a count for the item itself is stated\n"
         "- compartments: the total number of compartments the item has (0 if it has none or it is not "
         "stated). Compartments are numbered 1..N by the app, so do not list empty ones.\n"
-        "- contents: what is inside, in the outline notation below; empty if nothing is stated. "
+        "- contents: what is inside, in the outline notation below (with a count where countable, for example 'Compartment 2: 12x potentiometer 10k'); empty if nothing is stated. "
         "Only list compartments or things whose contents are stated. If values "
         "are listed for compartments, put one per compartment in the given order and repeat the "
         "shared words in each name so every line can be found on its own "

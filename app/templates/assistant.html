@@ -6,7 +6,7 @@
 <div class="thumbs">{% for p in pending_photo.split(",") if p %}<img src="/media/{{ p }}" alt="">{% endfor %}</div>
 {% endif %}
 <p>{{ _("Another photo (other side, label, close-up) or a hint for the AI? Then press Finish.") if pending_photo else _("Take a photo or describe what you have, then press Finish.") }}</p>
-<form method="post" action="/identify" enctype="multipart/form-data" class="stack">
+<form method="post" action="/identify" enctype="multipart/form-data" class="stack" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
   {% for key, value in carry.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   <div>{{ photo_input(_) }}</div>

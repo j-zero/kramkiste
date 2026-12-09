@@ -7,7 +7,7 @@
 </form>
 <nav class="tiles" aria-label="{{ _('Start') }}">
   <a class="tile main" href="/scan"><span class="ti">{{ icon("scan") }}</span>{{ _("Scan") }}</a>
-  <form method="post" action="{{ '/assistant' if ai else '/identify' }}" enctype="multipart/form-data" class="tile-form" data-auto-submit data-busy="{{ _('Working…') }}">
+  <form method="post" action="{{ '/assistant' if ai else '/identify' }}" enctype="multipart/form-data" class="tile-form" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
     <label class="tile main"><span class="ti">{{ icon_ai(34, ai) }}</span>{{ _("AI assistant") if ai else _("Photo") }}
       <input type="file" name="photo" accept="image/*" capture="environment" hidden>
     </label>
