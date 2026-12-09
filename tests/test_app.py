@@ -394,3 +394,27 @@ def test_identify_keeps_what_the_user_entered(client, monkeypatch):
     page = client.post("/identify", data={"name": "My own name", "kind": "place"}, files=[jpg]).text
     assert "My own name" in page and "AI box" not in page and '<option value="place" selected>' in page
     assert "AI says blue" in page                                               # empty fields still get suggestions
+
+
+def test_assistant_step_collects_photos_then_finishes(client, monkeypatch):
+    import re
+    from app import ai
+    jpg = lambda n: ("photo", (n, JPEG, "image/jpeg"))
+    page = client.post("/assistant", files=[jpg("a.jpg")]).text
+    names = re.findall(r'/media/([0-9a-f]{32}\.jpg)', page)
+    assert len(names) == 1 and "Finish" in page and 'name="text"' in page
+    page = client.post("/assistant", data={"pending_photo": names[0]}, files=[jpg("b.jpg")]).text
+    assert len(set(re.findall(r'/media/([0-9a-f]{32}\.jpg)', page))) == 2          # both are kept
+    seen = {}
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+
+    def fake(images, language, text=""):
+        seen["n"], seen["text"] = len(images), text
+        return ai.Recognition(kind="thing", compartments=0, contents="", name="Gadget", description="",
+                              quantity="20", visible_text="", search_terms=["gadget"])
+
+    monkeypatch.setattr(ai, "recognize", fake)
+    monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="new", item_id=0, reason="x"))
+    both = ",".join(dict.fromkeys(re.findall(r'/media/([0-9a-f]{32}\.jpg)', page)))
+    done = client.post("/identify", data={"pending_photo": both, "text": "20 pieces, workshop"}).text
+    assert seen == {"n": 2, "text": "20 pieces, workshop"} and "Gadget" in done

@@ -5,11 +5,11 @@
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if not pending_photo %}
-<form method="post" action="/identify" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
+<form method="post" action="{{ '/assistant' if ai else '/identify' }}" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
   <label class="button big assist-btn">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Take photo") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
-  <p class="muted">{{ _("One photo, the AI recognises it and fills in the form. Add more photos and change anything afterwards.") if ai else _("The photo is attached to the new item.") }}</p>
+  <p class="muted">{{ _("Take a photo, add more photos or a hint if you like, and the AI fills in the form. You can change anything afterwards.") if ai else _("The photo is attached to the new item.") }}</p>
 </form>
 {% endif %}
 

@@ -223,7 +223,12 @@
  "Save and next": "Speichern & nächstes",
  "Saved: {name}": "Gespeichert: {name}",
  "Optional: taken from the description": "Optional: wird sonst aus der Beschreibung übernommen",
- "One photo, the AI recognises it and fills in the form. Add more photos and change anything afterwards.": "Ein Foto, die KI erkennt es und füllt das Formular aus. Danach kannst du weitere Fotos hinzufügen und alles ändern.",
  "The photo is attached to the new item.": "Das Foto wird an den neuen Eintrag gehängt.",
- "Put it here": "Hier ablegen"
+ "Put it here": "Hier ablegen",
+ "Take a photo, add more photos or a hint if you like, and the AI fills in the form. You can change anything afterwards.": "Mache ein Foto, ergänze auf Wunsch weitere Fotos oder einen Hinweis, und die KI füllt das Formular aus. Danach kannst du alles ändern.",
+ "Another photo (other side, label, close-up) or a hint for the AI? Then press Finish.": "Noch ein Foto (andere Seite, Etikett, Nahaufnahme) oder ein Hinweis für die KI? Dann auf „Fertigstellen“ tippen.",
+ "Take a photo or describe what you have, then press Finish.": "Mache ein Foto oder beschreibe, was du hast, und tippe dann auf „Fertigstellen“.",
+ "Hint for the AI (optional)": "Hinweis für die KI (optional)",
+ "Finish": "Fertigstellen",
+ "e.g. 20 pieces, goes to the workshop, belongs to the 3D printer": "z. B. 20 Stück, kommt in die Werkstatt, gehört zum 3D-Drucker"
 }

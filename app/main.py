@@ -876,6 +876,20 @@ def identify_page(c: Ctx = Depends(ctx)):
     return c.render("identify.html")
 
 
+@app.get("/assistant")
+def assistant_page(c: Ctx = Depends(ctx)):
+    return c.render("assistant.html", pending_photo="")
+
+
+@app.post("/assistant")
+def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), pending_photo: str = Form("")):
+    """First step of the AI assistant: collect photos and a hint, the AI runs on "Finish" (/identify)."""
+    names = [n.strip() for n in pending_photo.split(",")
+             if PHOTO_NAME.match(n.strip()) and (db.PHOTO_DIR / n.strip()).is_file()]
+    names += [n for n, _d, _t in _store_photos(photo)]
+    return c.render("assistant.html", pending_photo=",".join(names))
+
+
 @app.post("/identify")
 def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), text: str = Form(""),
              pending_photo: str = Form(""), kind: str = Form(""), name: str = Form(""),
