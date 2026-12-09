@@ -83,3 +83,12 @@
   <button class="primary">{{ _("Search") }}</button>
 </form>
 {% endmacro %}
+
+{# Switch between the three inventory views, with the number of containers and things. #}
+{% macro invseg(_, active, counts) %}
+<div class="seg">
+  <a class="{{ 'on' if active == 'thing' }}" href="/inventory">{{ _("By thing") }} ({{ counts.thing }})</a>
+  <a class="{{ 'on' if active == 'container' }}" href="/inventory?by=container">{{ _("By container") }} ({{ counts.container }})</a>
+  <a class="{{ 'on' if active == 'place' }}" href="/inventory?by=place">{{ _("By place") }}</a>
+</div>
+{% endmacro %}

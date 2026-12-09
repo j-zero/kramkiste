@@ -424,11 +424,15 @@ def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
 @app.get("/inventory")
 def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = "", tag: str = ""):
     """The whole tree of places, boxes and things (by place), or a flat list of things (by thing)."""
-    if by == "thing":
-        return things(c, everything, tag)
+    if by == "place":
+        return c.render("inventory.html", counts=_inv_counts(c), **_tree(c, everything, False))
     if by == "container":
         return containers(c, everything)
-    return c.render("inventory.html", **_tree(c, everything, False))
+    return things(c, everything, tag)          # the list of things is the default view
+
+
+def _inv_counts(c: Ctx) -> dict:
+    return {k: c.con.execute("SELECT COUNT(*) FROM item WHERE kind=?", (k,)).fetchone()[0] for k in ("container", "thing")}
 
 
 def containers(c: Ctx, everything: int = 0):
@@ -450,7 +454,7 @@ def containers(c: Ctx, everything: int = 0):
         d["codes"] = db.codes_of(c.con, r["id"])
         d["compartments"] = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0]
         items.append(d)
-    return c.render("containers.html", items=items)
+    return c.render("containers.html", items=items, counts=_inv_counts(c))
 
 
 def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):
@@ -468,7 +472,7 @@ def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):
         d = db._hit(c.con, r)
         d["image"] = None
         items.append(d)
-    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con))
+    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c))
 
 
 @app.get("/things")

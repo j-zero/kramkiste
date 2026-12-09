@@ -293,7 +293,7 @@ def test_path_aware_search_and_inventory(client):
     assert "zqthing 10k" in names("cellar zq shelf zq4")             # found by the places above it
     assert "zqthing 10k" not in names("cellar zq other")
     assert names("shelf zq4")[0] == "Shelf zq4"                       # the place itself comes first
-    page = client.get("/inventory").text
+    page = client.get("/inventory?by=place").text
     assert "Cellar zq" in page and "zqthing 10k" in page and 'href="/inventory"' in page
 
 
@@ -720,10 +720,13 @@ def test_add_and_remove_things_in_the_compartment_list(client):
 
 
 def test_inventory_switch_marks_the_active_view(client):
-    by_thing = client.get("/inventory?by=thing").text
-    assert 'class="on" href="/inventory?by=thing"' in by_thing and 'class="" href="/inventory"' in by_thing
-    by_place = client.get("/inventory").text
-    assert 'class="on" href="/inventory"' in by_place and 'class="" href="/inventory?by=thing"' in by_place
+    con = db.connect(); db.create(con, "thing", "Swthing"); db.create(con, "container", "Swbox"); db.create(con, "container", "Swbox 2"); con.commit(); con.close()
+    by_thing = client.get("/inventory").text                    # the list of things is the default
+    assert 'class="on" href="/inventory">By thing (1)</a>' in by_thing and 'class="" href="/inventory?by=place"' in by_thing
+    assert "By container (2)" in by_thing and "Swthing" in by_thing
+    by_place = client.get("/inventory?by=place").text
+    assert 'class="on" href="/inventory?by=place"' in by_place and 'class="" href="/inventory">By thing (1)</a>' in by_place
+    assert 'class="on" href="/inventory?by=container">By container (2)</a>' in client.get("/inventory?by=container").text
 
 
 def test_change_the_place_of_a_thing(client):
@@ -919,5 +922,5 @@ def test_inventory_by_container(client):
     page = client.get("/inventory?by=container").text
     assert "Kbox" in page and "Kshelf" in page and "Kscrew" in page and code in page and "Kempty" in page and "empty" in page
     assert 'class="on" href="/inventory?by=container"' in page
-    for url in ("/inventory", "/inventory?by=thing"):
+    for url in ("/inventory", "/inventory?by=place"):
         assert 'href="/inventory?by=container"' in client.get(url).text
