@@ -69,7 +69,8 @@ class Ctx:
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
             "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "kind_label": KIND_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
-            "msg": self.request.query_params.get("msg", ""), **data,
+            "msg": self.request.query_params.get("msg", ""),
+            "vtemplates": db.templates(self.con), **data,
         })
 
     def redirect(self, url: str, msg: str = "") -> Response:
@@ -457,7 +458,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
-        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), known_tags=[t for t, _n in db.all_tags(c.con)],
+        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
@@ -488,11 +489,14 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), tags: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
     kind = kind if kind in db.KINDS else "thing"
+    if not name.strip() and tplvalues.strip() and not description.strip():
+        # Template chosen, no name: "Potentiometer B 10k 16mm" from the template and its values.
+        name = " ".join([tplname.strip(), *[v for _n, v in db.parse_props(tplvalues)]]).strip()
     if not name.strip():
         # The name is optional: the first line of the description becomes the name (a long first
         # line is shortened and the description stays complete).
@@ -524,6 +528,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     if draft:
         c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
     db.add_tags(c.con, new_id, db.parse_tags(tags))
+    db.set_props(c.con, new_id, db.parse_props(values) + db.parse_props(tplvalues))
     for stored in _store_photos(photo):
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
@@ -635,6 +640,9 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     db.update(c.con, item_id, kind, name, description, quantity)
     if getattr(found, "tags", None):
         db.add_tags(c.con, item_id, db.parse_tags(", ".join(found.tags)))
+    if getattr(found, "values", None):
+        existing = {p["name"] for p in db.props_of(c.con, item_id)}
+        db.set_props(c.con, item_id, [(n, v) for n, v in db.parse_props(found.values) if n not in existing])
     if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         nodes = outline.parse(found.contents)
@@ -700,6 +708,54 @@ def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
         c.con.execute("UPDATE item SET parent_id=?, quantity=? WHERE id=?", (nxt["parent_id"], nxt["quantity"], item_id))
         parent_id = nxt["parent_id"]
     c.con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id))
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.get("/templates")
+def templates_page(c: Ctx = Depends(ctx), edit: int = 0):
+    if not db.setting(c.con, "templates_seeded"):
+        db.set_setting(c.con, "templates_seeded", "1")
+        if not db.templates(c.con):
+            t = c.t
+            for name, lines in (
+                (t("Potentiometer"), [t("Resistance") + ": 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Curve") + ": A | B | C | W",
+                                      t("Diameter") + ": 9 mm | 16 mm | 24 mm", t("Shaft") + ": " + t("straight") + " | " + t("knurled"),
+                                      t("Mounting") + ": " + t("PCB") + " | " + t("Solder lug"), t("Channels") + ": Mono | Stereo"]),
+                (t("Resistor"), [t("Value") + ": 100 Ω | 1 kΩ | 10 kΩ | 100 kΩ | 1 MΩ", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
+                                 t("Power") + ": 1/8 W | 1/4 W | 1/2 W | 1 W", t("Tolerance") + ": 1 % | 5 %"]),
+            ):
+                c.con.execute("INSERT INTO vtemplate(name,fields) VALUES(?,?)", (name, "\n".join(lines)))
+    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None))
+
+
+@app.post("/templates")
+def templates_save(c: Ctx = Depends(ctx), name: str = Form(""), fields: str = Form("")):
+    if not name.strip():
+        return c.redirect("/templates", "A name is required.")
+    c.con.execute("INSERT INTO vtemplate(name,fields) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET fields=excluded.fields",
+                  (name.strip(), fields.strip()))
+    return c.redirect("/templates", "Saved.")
+
+
+@app.post("/templates/{tid}/delete")
+def templates_delete(tid: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM vtemplate WHERE id=?", (tid,))
+    return c.redirect("/templates")
+
+
+@app.post("/i/{item_id}/props")
+def props_add(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), value: str = Form(""), values: str = Form(""),
+              tplvalues: str = Form("")):
+    _get_item(c, item_id)
+    pairs = db.parse_props(values) + db.parse_props(tplvalues) + ([(" ".join(name.split()), value.strip())] if name.strip() and value.strip() else [])
+    db.set_props(c.con, item_id, pairs)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/props/remove")
+def props_remove(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")):
+    _get_item(c, item_id)
+    db.remove_prop(c.con, item_id, name)
     return c.redirect(f"/i/{item_id}")
 
 
@@ -1105,7 +1161,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
              pending_photo: str = Form(""), kind: str = Form(""), name: str = Form(""),
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
-             collection_id: str = Form(""), code: str = Form(""), tags: str = Form("")):
+             collection_id: str = Form(""), code: str = Form(""), tags: str = Form(""), values: str = Form("")):
     """Photos and/or what the user has typed -> prefilled "new item" form plus matching items already
     in the inventory. The AI only fills what is still empty; the user's own entries stay."""
     stored = _store_photos(photo)
@@ -1122,7 +1178,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
     note = (text or description).strip()
     if not images and not note:
         return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    form = {"name": name, "description": description, "quantity": quantity, "contents": contents, "tags": tags,
+    form = {"name": name, "description": description, "quantity": quantity, "contents": contents, "tags": tags, "values": values,
             "compartments": compartments, "visible_text": "", "collection_id": collection_id}
     new_kind = kind if kind in db.KINDS else "thing"
     candidates, verdict, error = [], None, ""
@@ -1147,6 +1203,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                     form["contents"], form["compartments"] = found.contents, found.compartments or ""
                 form["visible_text"] = found.visible_text
                 fill("tags", ", ".join(found.tags))
+                fill("values", "\n".join(found.values))
                 # Only things are checked against the inventory. Boxes, places and compartments are
                 # often there many times over (15 identical boxes), asking would only be in the way.
                 if new_kind == "thing":

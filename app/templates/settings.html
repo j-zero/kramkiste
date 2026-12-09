@@ -11,6 +11,9 @@
 </form>
 <form method="post" action="/logout"><button>{{ _("Sign out") }}</button></form>
 
+<h2>{{ _("Values") }}</h2>
+<p><a class="button" href="/templates">{{ _("Value templates") }}</a></p>
+
 <h2>{{ _("AI") }}</h2>
 <p>{% if ai %}{{ _("AI is set up (model {model}).", model=ai_model) }}{% else %}{{ _("AI is not set up. Everything works without it; to enable it, set ANTHROPIC_API_KEY for the container.") }}{% endif %}</p>
 

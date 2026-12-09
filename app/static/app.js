@@ -530,3 +530,45 @@ document.querySelectorAll("[data-stepper]").forEach((form) => {
     form.querySelector(".unit").textContent = o.dataset.unit || "";
   });
 });
+
+// Value templates: pick a template, get one field per value with suggestions; the filled ones are sent as lines.
+document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
+  const data = JSON.parse(box.dataset.templates);
+  const select = box.querySelector("select");
+  const wrap = box.querySelector(".tpl-fields");
+  const hidden = box.querySelector("input[type=hidden]");
+  const inputs = [];
+  const serialize = () => { box.querySelector("input[name=tplname]").value = select.selectedOptions[0]?.textContent || ""; hidden.value = inputs.filter(([, i]) => i.value.trim()).map(([name, i]) => `${name}: ${i.value.trim()}`).join("\n"); };
+  select.addEventListener("change", () => {
+    wrap.replaceChildren();
+    inputs.length = 0;
+    hidden.value = "";
+    const template = data.find((t) => String(t.id) === select.value);
+    if (!template) return;
+    template.fields.forEach((f, i) => {
+      const label = document.createElement("label");
+      label.textContent = f.name;
+      const input = document.createElement("input");
+      input.autocomplete = "off";
+      input.setAttribute("list", `tpl-${n}-${i}`);
+      const list = document.createElement("datalist");
+      list.id = `tpl-${n}-${i}`;
+      f.options.forEach((o) => { const opt = document.createElement("option"); opt.value = o; list.append(opt); });
+      input.addEventListener("input", serialize);
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      f.options.forEach((o) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "tag";
+        chip.textContent = o;
+        chip.addEventListener("click", () => { input.value = input.value === o ? "" : o; serialize(); chips.querySelectorAll(".tag").forEach((c) => c.classList.toggle("on", c.textContent === input.value)); });
+        chips.append(chip);
+      });
+      input.addEventListener("input", () => chips.querySelectorAll(".tag").forEach((c) => c.classList.toggle("on", c.textContent === input.value)));
+      label.append(input, chips, list);
+      wrap.append(label);
+      inputs.push([f.name, input]);
+    });
+  });
+});

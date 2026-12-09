@@ -43,6 +43,7 @@ class Recognition(BaseModel):
     visible_text: str
     search_terms: list[str]
     tags: list[str]
+    values: list[str]
 
 
 class Match(BaseModel):
@@ -142,7 +143,9 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "") ->
         "- search_terms: 3 to 8 single words or values someone would have used when storing "
         "the same or a similar item, including synonyms\n"
         "- tags: 1 to 4 short lowercase keywords for filtering (category, use, material, for example "
-        "'electronics', 'fastener', '3d printing'); no part numbers\n\n"
+        "'electronics', 'fastener', '3d printing'); no part numbers\n"
+        "- values: measurable or readable properties as 'Name: value' strings (for example "
+        "'Resistance: 10 kOhm', 'Length: 20 mm', 'Thread: M4'); only what is visible or printed, empty list if none\n\n"
         f"{OUTLINE_RULES}\n\n"
         f"Write name, description, contents and search_terms in {language}. Say only what the photos "
         "support; if unsure what the object is, describe it plainly instead of guessing a part number."

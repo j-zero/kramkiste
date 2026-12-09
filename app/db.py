@@ -50,6 +50,15 @@ CREATE TABLE IF NOT EXISTS stock(
   quantity TEXT NOT NULL DEFAULT '',
   PRIMARY KEY(item_id, parent_id));
 CREATE INDEX IF NOT EXISTS stock_parent ON stock(parent_id);
+CREATE TABLE IF NOT EXISTS vtemplate(
+  id INTEGER PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  fields TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS prop(
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY(item_id, name));
 CREATE TABLE IF NOT EXISTS tag(
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
   tag TEXT NOT NULL,
@@ -220,11 +229,64 @@ def parse_tags(text: str) -> list[str]:
     return out
 
 
+def _extra_text(con, item_id: int) -> str:
+    """Tags and values as search text."""
+    return " ".join(tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
+
+
 def refresh_search(con, item_id: int) -> None:
     it = con.execute("SELECT name,description,quantity FROM item WHERE id=?", (item_id,)).fetchone()
     if it:
         con.execute("UPDATE item SET search=? WHERE id=?",
-                    (_search_text(it["name"], it["description"], it["quantity"], " ".join(tags_of(con, item_id))), item_id))
+                    (_search_text(it["name"], it["description"], it["quantity"], _extra_text(con, item_id)), item_id))
+
+
+# ----------------------------------------------------------------------- values
+
+def props_of(con, item_id: int) -> list[dict]:
+    return [dict(r) for r in con.execute("SELECT name, value FROM prop WHERE item_id=? ORDER BY rowid", (item_id,))]
+
+
+def all_prop_names(con) -> list[str]:
+    return [r[0] for r in con.execute("SELECT name FROM prop GROUP BY name ORDER BY COUNT(*) DESC, name")]
+
+
+def parse_props(text) -> list[tuple[str, str]]:
+    """"Resistance: 10 kOhm" per line (or separated by ;). Lines without a colon are ignored."""
+    if isinstance(text, (list, tuple)):
+        text = "\n".join(text)
+    out = []
+    for line in re.split(r"[\n;]+", text or ""):
+        name, sep, value = line.partition(":")
+        name, value = " ".join(name.split())[:60], " ".join(value.split())[:200]
+        if sep and name and value:
+            out.append((name, value))
+    return out
+
+
+def set_props(con, item_id: int, pairs: list[tuple[str, str]]) -> None:
+    for name, value in pairs:
+        con.execute("INSERT INTO prop(item_id,name,value) VALUES(?,?,?) "
+                    "ON CONFLICT(item_id,name) DO UPDATE SET value=excluded.value", (item_id, name, value))
+    refresh_search(con, item_id)
+
+
+def templates(con) -> list[dict]:
+    """Value templates: a name and fields; a field line is "Name" or "Name: option | option" (suggestions)."""
+    out = []
+    for r in con.execute("SELECT id, name, fields FROM vtemplate ORDER BY name COLLATE NOCASE"):
+        fields = []
+        for line in r["fields"].splitlines():
+            name, _sep, opts = line.partition(":")
+            if name.strip():
+                fields.append({"name": name.strip(), "options": [o.strip() for o in opts.split("|") if o.strip()]})
+        out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"]})
+    return out
+
+
+def remove_prop(con, item_id: int, name: str) -> None:
+    con.execute("DELETE FROM prop WHERE item_id=? AND name=?", (item_id, name))
+    refresh_search(con, item_id)
 
 
 def add_tags(con, item_id: int, tags: list[str]) -> None:
@@ -358,7 +420,7 @@ def update(con, item_id: int, kind: str, name: str, description: str, quantity: 
         "UPDATE item SET kind=?, name=?, description=?, quantity=?, search=?, "
         "updated=CURRENT_TIMESTAMP WHERE id=?",
         (kind if kind in KINDS else "thing", name, description.strip(), quantity.strip(),
-         _search_text(name, description, quantity, " ".join(tags_of(con, item_id))), item_id),
+         _search_text(name, description, quantity, _extra_text(con, item_id)), item_id),
     )
 
 

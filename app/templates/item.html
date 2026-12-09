@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, photo_input, icon_ai with context %}
+{% from "_macros.html" import row, picker, photo_input, icon_ai, tplbox with context %}
 {% block title %}{{ item.name }} – {{ app_name }}{% endblock %}
 {% block content %}
 <p class="crumbs">
@@ -54,6 +54,20 @@
     <button>{{ _("Add place") }}</button>
   </form>
 </details>
+{% endif %}
+{% if item.kind == "thing" or props %}
+<div class="props">
+  {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> <strong>{{ p.value }}</strong><button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
+  <form method="post" action="/i/{{ item.id }}/props" class="prop-add">
+    <input name="name" list="known-props" placeholder="{{ _('Name') }}" size="9" autocomplete="off">
+    <input name="value" placeholder="{{ _('Value') }}" size="9" autocomplete="off">
+    <button title="{{ _('Add value') }}">+</button>
+    <datalist id="known-props">{% for n in known_props %}<option value="{{ n }}">{% endfor %}</datalist>
+  </form>
+  {% if vtemplates %}<details class="prop-tpl"><summary>{{ _("From a template") }}</summary>
+    <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_) }}<button>{{ _("Save") }}</button></form>
+  </details>{% endif %}
+</div>
 {% endif %}
 <div class="tagbar">
   {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="inline"><input type="hidden" name="tag" value="{{ t }}"><a class="tag" href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="icon-btn del" title="{{ _('Remove tag') }}">×</button></form>{% endfor %}

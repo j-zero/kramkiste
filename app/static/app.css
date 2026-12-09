@@ -208,3 +208,9 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .stock-row { display: flex; gap: .5rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .stock-row form.inline { display: inline-flex; gap: .3rem; }
 .stock-row input { width: 5rem; }
+
+.props { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: .6rem 0; }
+.props .prop { display: inline-flex; gap: .3rem; align-items: baseline; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .2rem .6rem; }
+.props .prop-add { display: inline-flex; gap: .3rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .3rem; }
+.chips .tag { cursor: pointer; font: inherit; }

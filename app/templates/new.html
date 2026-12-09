@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, kind_select, photo_input, icon_ai with context %}
+{% from "_macros.html" import row, picker, kind_select, photo_input, icon_ai, tplbox with context %}
 {% block content %}
 <h1>{{ _("New place") if kind == "place" else _("New item") }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
@@ -44,6 +44,8 @@
   </label>
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   <label>{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" placeholder="{{ _('comma separated, e.g. electronics, 3d printing') }}" autocomplete="off"></label>
+  {{ tplbox(_) }}
+  <label>{{ _("Values") }}<textarea name="values" rows="2" placeholder="{{ _('one per line, e.g. Resistance: 10 kOhm') }}">{{ form.values }}</textarea></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <details {{ "open" if kind != "thing" or form.contents or form.compartments }}>
