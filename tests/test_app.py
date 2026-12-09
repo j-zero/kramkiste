@@ -1070,3 +1070,16 @@ def test_compartment_page_shows_contents_first(client):
     con = db.connect(); place = db.create(con, "place", "Cfplace"); db.create(con, "thing", "Cf other", place); con.commit(); con.close()
     page = client.get(f"/i/{place}").text
     assert "More about this" not in page and page.index("tagbar") < page.index("<h2>Contents</h2>")
+
+
+def test_web_addresses_are_values_shown_as_links(client):
+    con = db.connect(); thing = db.create(con, "thing", "Urlthing"); con.commit(); con.close()
+    url = "https://www.example.com/docs/parts/ne555.pdf?rev=3"
+    client.post(f"/i/{thing}/props", data={"name": "Datasheet", "value": url, "unit": "V"})
+    client.post(f"/i/{thing}/props", data={"value": "https://shop.example.org/item/42"})
+    client.post(f"/i/{thing}/props", data={"name": "https://example.net/recipe"})           # pasted into the name field
+    props = {p["name"]: p["value"] for p in db.props_of(db.connect(), thing)}
+    assert props == {"Datasheet": url, "Web link": "https://shop.example.org/item/42", "Web link 2": "https://example.net/recipe"}
+    page = client.get(f"/i/{thing}").text
+    assert f'href="{url}" target="_blank" rel="noopener noreferrer"' in page and "example.com/…/ne555.pdf ↗" in page
+    assert db.parse_props("https://example.com/a\nManual: https://example.com/" + "x" * 400)[1][1].endswith("x" * 400)

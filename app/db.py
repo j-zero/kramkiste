@@ -335,14 +335,21 @@ def all_prop_names(con) -> list[str]:
     return [r[0] for r in con.execute("SELECT name FROM prop GROUP BY name ORDER BY COUNT(*) DESC, name")]
 
 
+URL = re.compile(r"^https?://\S+$", re.IGNORECASE)
+
+
 def parse_props(text) -> list[tuple[str, str]]:
     """"Resistance: 10 kOhm" per line (or separated by ;). Lines without a colon are ignored."""
     if isinstance(text, (list, tuple)):
         text = "\n".join(text)
     out = []
     for line in re.split(r"[\n;]+", text or ""):
+        if URL.match(line.strip()):                     # a bare address: a link without a name of its own
+            out.append(("Link", line.strip()[:1000]))
+            continue
         name, sep, value = line.partition(":")
-        name, value = " ".join(name.split())[:60], " ".join(value.split())[:200]
+        name, value = " ".join(name.split())[:60], " ".join(value.split())
+        value = value[:1000 if URL.match(value) else 200]
         if sep and name and value:
             out.append((name, value))
     return out

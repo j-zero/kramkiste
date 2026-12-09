@@ -100,6 +100,18 @@ async def log_requests(request: Request, call_next):
 templates = Jinja2Templates(directory=HERE / "templates")
 
 
+def _url_short(value: str) -> str:
+    """A web address as short link text: host and the end of the path."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(value)
+    tail = parts.path.rstrip("/").rsplit("/", 1)[-1]
+    return (parts.netloc.removeprefix("www.") + ("/…/" + tail if tail and "/" in parts.path.strip("/") else "/" + tail if tail else ""))[:48]
+
+
+templates.env.filters["urlshort"] = _url_short
+templates.env.tests["url"] = lambda value: bool(db.URL.match(str(value or "")))
+
+
 # ------------------------------------------------------------- request context
 
 class Redirect(Exception):
@@ -1084,7 +1096,17 @@ def _use_template(c: Ctx, item_id: int, template_name: str, values: list[str], f
 @app.post("/i/{item_id}/props")
 def props_add(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), value: str = Form(""), values: str = Form(""),
               tplvalues: str = Form(""), tplid: str = Form(""), unit: str = Form("")):
-    if unit.strip() and value.strip() and not value.strip().endswith(unit.strip()):
+    link = db.URL.match(value.strip()) or (db.URL.match(name.strip()) and not value.strip())
+    if link:                                    # a web address as a value: datasheet, shop, recipe
+        if not value.strip():
+            name, value = "", name
+        taken = {p["name"].casefold() for p in db.props_of(c.con, item_id)}
+        typed = " ".join(name.split())
+        name, n = typed or c.t("Web link"), 1
+        while not typed and name.casefold() in taken:          # several links without a name: Link, Link 2, …
+            n += 1
+            name = f"{c.t('Web link')} {n}"
+    elif unit.strip() and value.strip() and not value.strip().endswith(unit.strip()):
         value = f"{value.strip()} {unit.strip()}"
     it = _get_item(c, item_id)
     if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
