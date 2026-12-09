@@ -281,10 +281,6 @@ form.stack, details > form.stack, .narrow { max-width: 46rem; }
 main.wide form.stack { max-width: none; }
 @media (min-width: 1100px) {
   main { padding: 1rem 2rem; }
-  #thing-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); }
-  #thing-list > p { grid-column: 1 / -1; }
-  #thing-list .thing-item { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
-  #thing-list .row { border-top: 0; }
   nav.tiles { max-width: none; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 }
 /* Tabs in the header: icons with a tooltip, the current one is filled */
@@ -509,3 +505,4 @@ body.moving main, body.moving .tree-root { padding-bottom: 6rem; }
 .shelfgrid .cell.slot { background: none; }
 .shelfgrid .cell.drop-over { border: 2px solid var(--accent); }
 .compgrid-wrap.editing .shelfgrid .cell.slot:hover { background: var(--bg); }
+#thing-list .thing-item + .thing-item { border-top: 1px solid var(--line); }
