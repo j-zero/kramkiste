@@ -1480,9 +1480,9 @@ def categories_delete(cid: int, c: Ctx = Depends(ctx)):
 
 @app.post("/i/{item_id}/collection")
 def set_item_collection(item_id: int, c: Ctx = Depends(ctx), collection_id: str = Form("")):
-    it = _get_item(c, item_id)
-    if not it["parent_id"]:
-        db.set_collection(c.con, item_id, int(collection_id) if collection_id.isdigit() else None)
+    """The collection of an item and everything in it; things put in later take it over."""
+    _get_item(c, item_id)
+    db.set_collection(c.con, item_id, int(collection_id) if collection_id.isdigit() else None)
     return c.redirect(f"/i/{item_id}")
 
 

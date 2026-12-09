@@ -366,10 +366,11 @@
   </form>
 </details>
 
-{% if not item.parent_id and collections %}
+{% if collections %}
 <details>
-  <summary>{{ _("Collection") }}</summary>
+  <summary>{{ _("Collection") }}{% for col in collections if col.id == item.collection_id %}: {{ col.name }}{% endfor %}</summary>
   <form method="post" action="/i/{{ item.id }}/collection" class="stack">
+    {% if item.kind != "thing" %}<p class="muted">{{ _("Applies to everything in here, also to what is put in later.") }}</p>{% endif %}
     <select name="collection_id">
       <option value="">{{ _("Without collection") }}</option>
       {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if col.id == item.collection_id }}>{{ col.name }}</option>{% endfor %}

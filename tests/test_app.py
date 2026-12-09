@@ -1458,3 +1458,19 @@ def test_things_have_free_categories(client):
     client.post(f"/categories/{cid}/rename", data={"name": "Widerstände"})   # same name: both join
     assert db.category_of(db.connect(), t) == "Widerstände" and "Bauteile" not in {c["name"] for c in db.categories(db.connect())}
     assert "Widerstände" in client.get("/categories").text
+
+
+def test_collection_can_be_set_below_the_top(client):
+    con = db.connect()
+    house = db.create(con, "place", "Zzhaus"); cellar = db.create(con, "place", "Zzkeller", house)
+    freezer = db.create(con, "place", "Zzgefrier", cellar); peas = db.create(con, "thing", "Zzerbsen", freezer)
+    cid = con.execute("INSERT INTO collection(name) VALUES('Zznahrung')").lastrowid
+    con.commit()
+    assert "Zznahrung" in client.get(f"/i/{cellar}").text
+    client.post(f"/i/{cellar}/collection", data={"collection_id": str(cid)})
+    con = db.connect()
+    got = {r[0]: r[1] for r in con.execute("SELECT id, collection_id FROM item WHERE id IN (?,?,?,?)", (house, cellar, freezer, peas))}
+    assert got == {house: None, cellar: cid, freezer: cid, peas: cid}
+    new = db.create(con, "thing", "Zzbohnen", freezer)                 # put in later: takes it over
+    assert con.execute("SELECT collection_id FROM item WHERE id=?", (new,)).fetchone()[0] == cid
+    con.rollback()
