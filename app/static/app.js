@@ -962,3 +962,39 @@ document.querySelectorAll("[data-cell-rename]").forEach((cell) => {
     input.select();
   });
 });
+
+// Variable grid: in "Change the grid" a tap selects a compartment (two at most); the buttons merge two that form
+// a rectangle, let two of the same size change places, or split a merged one.
+document.querySelectorAll("[data-layout]").forEach((wrap) => {
+  const toggle = wrap.querySelector("[data-layout-toggle]");
+  const form = wrap.querySelector(".layout-tools");
+  const selected = [];
+  const sync = () => {
+    wrap.querySelectorAll(".cell").forEach((c) => c.classList.toggle("picked", selected.includes(c)));
+    form.elements.a.value = selected[0] ? selected[0].dataset.id : "";
+    form.elements.b.value = selected[1] ? selected[1].dataset.id : "";
+    const [merge, swap, split] = form.querySelectorAll("button");
+    merge.disabled = swap.disabled = selected.length !== 2;
+    split.disabled = !(selected.length === 1 && Number(selected[0].dataset.span) > 1);
+  };
+  const setMode = (on) => {
+    wrap.classList.toggle("editing", on);
+    form.hidden = !on;
+    toggle.textContent = on ? toggle.dataset.on : toggle.dataset.off;
+    selected.length = 0;
+    sync();
+  };
+  toggle.addEventListener("click", () => setMode(!wrap.classList.contains("editing")));
+  wrap.querySelector(".compgrid").addEventListener("click", (e) => {
+    if (!wrap.classList.contains("editing")) return;
+    const cell = e.target.closest(".cell");
+    if (!cell) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const at = selected.indexOf(cell);
+    if (at >= 0) selected.splice(at, 1);
+    else { if (selected.length === 2) selected.shift(); selected.push(cell); }
+    sync();
+  }, true);
+  if (new URLSearchParams(location.search).get("layout")) setMode(true);
+});

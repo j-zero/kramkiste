@@ -178,7 +178,8 @@ class Ctx:
     def redirect(self, url: str, msg: str = "") -> Response:
         self.con.commit()
         if msg:
-            url += ("&" if "?" in url else "?") + "msg=" + quote(msg)
+            url, _hash, fragment = url.partition("#")           # the message belongs before a #fragment
+            url += ("&" if "?" in url else "?") + "msg=" + quote(msg) + (f"#{fragment}" if fragment else "")
         return RedirectResponse(url, status_code=303)
 
     def base_url(self) -> str:
@@ -617,7 +618,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
-        grid=db.grid_of(it, sum(1 for k in kids if k["kind"] == "compartment")),
+        layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]),
         proposal=_proposal(it), pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
         codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
@@ -1200,11 +1201,69 @@ def _ai_grid(found) -> str:
 
 
 @app.post("/i/{item_id}/grid")
-def set_grid(item_id: int, c: Ctx = Depends(ctx), grid: str = Form("")):
-    """Columns x rows of the compartments ("8x4"); empty removes the grid view."""
-    _get_item(c, item_id)
-    db.set_grid(c.con, item_id, grid)
+def set_grid(item_id: int, c: Ctx = Depends(ctx), grid: str = Form(""), rotate: str = Form("")):
+    """Columns x rows of the compartments ("8x4"); empty removes the grid view. A new size starts a fresh
+    layout (merged compartments stay, but everything is placed in order again); rotate keeps the layout."""
+    it = _get_item(c, item_id)
+    comps = [k for k in db.children(c.con, item_id) if k["kind"] == "compartment"]
+    lay = db.grid_layout(it, comps)
+    if rotate and lay:
+        db.save_layout(c.con, item_id, lay["rows"], lay["cols"], {i: (r, col, h, w) for i, (col, r, w, h) in lay["cells"].items()})
+    else:
+        db.set_grid(c.con, item_id, grid)
+        c.con.execute("UPDATE item SET cell='' WHERE parent_id=? AND kind='compartment'", (item_id,))
     return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/layout")
+def edit_layout(item_id: int, c: Ctx = Depends(ctx), action: str = Form(""), a: str = Form(""), b: str = Form("")):
+    """Change the grid of a container: merge two compartments that together form a rectangle, split a merged
+    one into single compartments again, or let two compartments of the same size change places."""
+    it = _get_item(c, item_id)
+    back = f"/i/{item_id}?layout=1#grid"
+    comps = [k for k in db.children(c.con, item_id) if k["kind"] == "compartment"]
+    lay = db.grid_layout(it, comps)
+    if not lay:
+        return c.redirect(f"/i/{item_id}")
+    cells = lay["cells"]
+    names = {k["id"]: k["name"] for k in comps}
+    first = int(a) if a.isdigit() and int(a) in cells else None
+    second = int(b) if b.isdigit() and int(b) in cells and b != a else None
+    word = c.t("Compartment")
+    if action == "split" and first:
+        x, y, w, h = cells[first]
+        if w * h == 1:
+            return c.redirect(back, "This compartment is not merged, so there is nothing to split.")
+        numbers = [int(m.group(1)) for m in (re.match(r"^\D*(\d+)$", n.strip()) for n in names.values()) if m]
+        n = 0
+        cells[first] = (x, y, 1, 1)
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                if (xx, yy) != (x, y):
+                    n += 1
+                    while n in numbers:             # numbers that became free by merging are used again
+                        n += 1
+                    cells[db.create(c.con, "compartment", f"{word} {n}", item_id)] = (xx, yy, 1, 1)
+    elif action == "merge" and first and second:
+        (ax, ay, aw, ah), (bx, by, bw, bh) = cells[first], cells[second]
+        x0, y0, x1, y1 = min(ax, bx), min(ay, by), max(ax + aw, bx + bw), max(ay + ah, by + bh)
+        if (x1 - x0) * (y1 - y0) != aw * ah + bw * bh:
+            return c.redirect(back, "Only compartments that lie next to each other and together form a rectangle can be merged.")
+        generic = re.compile(rf"^{re.escape(word)} \d+$", re.IGNORECASE)
+        if generic.match(names[first]) and not generic.match(names[second]):       # keep the name that says something
+            row = db.item(c.con, first)
+            db.update(c.con, first, row["kind"], names[second], row["description"], row["quantity"])
+        db.merge_into(c.con, first, second)
+        del cells[second]
+        cells[first] = (x0, y0, x1 - x0, y1 - y0)
+    elif action == "swap" and first and second:
+        if cells[first][2:] != cells[second][2:]:
+            return c.redirect(back, "Only compartments of the same size can change places.")
+        cells[first], cells[second] = cells[second][:2] + cells[first][2:], cells[first][:2] + cells[second][2:]
+    else:
+        return c.redirect(back)
+    db.save_layout(c.con, item_id, lay["cols"], lay["rows"], cells)
+    return c.redirect(back)
 
 
 @app.post("/i/{item_id}/move")

@@ -386,3 +386,11 @@ dialog.lightbox .lightbox-close { position: fixed; top: .6rem; right: .6rem; wid
 .compgrid .cell input { flex: 1; min-width: 0; width: 100%; margin: .2rem; font-size: .82rem; text-align: center; }
 details.meta-more { margin-top: 1.2rem; }
 details.meta-more > .meta-body { padding: .6rem 0 0 .8rem; border-left: 2px solid var(--line); margin-top: .5rem; }
+/* Variable grid */
+.compgrid { grid-auto-rows: minmax(3.4rem, auto); }
+.layout-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .5rem; }
+.layout-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.layout-tools[hidden] { display: none; }
+.compgrid-wrap.editing .cell { cursor: pointer; }
+.compgrid-wrap.editing .cell-edit { display: none; }
+.compgrid-wrap.editing .cell.picked { border: 2px solid var(--accent); background: var(--card); }

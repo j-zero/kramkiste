@@ -1083,3 +1083,38 @@ def test_web_addresses_are_values_shown_as_links(client):
     page = client.get(f"/i/{thing}").text
     assert f'href="{url}" target="_blank" rel="noopener noreferrer"' in page and "example.com/…/ne555.pdf ↗" in page
     assert db.parse_props("https://example.com/a\nManual: https://example.com/" + "x" * 400)[1][1].endswith("x" * 400)
+
+
+def test_variable_grid_merge_split_swap(client):
+    client.post("/new", data={"kind": "container", "name": "Vgbox", "compartments": "6", "grid": "3x2", "rows_mode": "1", "contents": ""})
+    con = db.connect(); box = con.execute("SELECT id FROM item WHERE name='Vgbox'").fetchone()[0]
+    ids = [r[0] for r in con.execute("SELECT id FROM item WHERE parent_id=? ORDER BY pos, id", (box,))]
+    db.update(con, ids[1], "compartment", "Vg screws", "", ""); thing = db.create(con, "thing", "Vg nut", ids[1], "", "7"); con.commit(); con.close()
+    lay = lambda: {r["id"]: r["cell"] for r in db.connect().execute("SELECT id, cell FROM item WHERE parent_id=? AND kind='compartment'", (box,))}
+    # 1 and 2 lie next to each other: one compartment two wide; it takes the telling name and the contents
+    client.post(f"/i/{box}/layout", data={"action": "merge", "a": str(ids[0]), "b": str(ids[1])})
+    con = db.connect()
+    assert lay()[ids[0]] == "1,1,2,1" and ids[1] not in lay() and db.item(con, ids[0])["name"] == "Vg screws" and db.item(con, thing)["parent_id"] == ids[0]
+    assert "grid-column: 1 / span 2; grid-row: 1 / span 1;" in client.get(f"/i/{box}").text
+    # the wide one and compartment 6 (bottom right) do not form a rectangle
+    r = client.post(f"/i/{box}/layout", data={"action": "merge", "a": str(ids[0]), "b": str(ids[5])}, follow_redirects=False)
+    assert "rectangle" in r.headers["location"].replace("+", " ").replace("%20", " ") and len(lay()) == 5
+    # same size: 3 and 4 change places; different size is refused
+    client.post(f"/i/{box}/layout", data={"action": "swap", "a": str(ids[2]), "b": str(ids[3])})
+    assert lay()[ids[2]] == "1,2,1,1" and lay()[ids[3]] == "3,1,1,1"
+    client.post(f"/i/{box}/layout", data={"action": "swap", "a": str(ids[0]), "b": str(ids[3])})
+    assert lay()[ids[0]] == "1,1,2,1"
+    # the wide one and the two below it form a 2x2 only together: merge 4+5 first (1x2 wide), then both
+    client.post(f"/i/{box}/layout", data={"action": "merge", "a": str(ids[2]), "b": str(ids[4])})
+    client.post(f"/i/{box}/layout", data={"action": "merge", "a": str(ids[0]), "b": str(ids[2])})
+    assert lay()[ids[0]] == "1,1,2,2" and len(lay()) == 3
+    # split: four single compartments again, the contents stay in the first
+    client.post(f"/i/{box}/layout", data={"action": "split", "a": str(ids[0])})
+    cells = lay()
+    assert sorted(cells.values()) == ["1,1,1,1", "1,2,1,1", "2,1,1,1", "2,2,1,1", "3,1,1,1", "3,2,1,1"] and db.item(db.connect(), thing)["parent_id"] == ids[0]
+    # rotate keeps the layout, a new size starts over
+    client.post(f"/i/{box}/layout", data={"action": "merge", "a": str(ids[3]), "b": str(ids[5])})
+    client.post(f"/i/{box}/grid", data={"rotate": "1"})
+    assert lay()[ids[3]] == "1,3,2,1" and db.item(db.connect(), box)["grid"] == "2x3"
+    client.post(f"/i/{box}/grid", data={"grid": "5x1"})
+    assert set(lay().values()) == {""} and "grid-template-columns: repeat(5," in client.get(f"/i/{box}").text

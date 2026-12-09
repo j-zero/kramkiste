@@ -144,13 +144,26 @@
     <button name="action" value="discard">{{ _("Discard") }}</button></form>
 </div>
 {% endif %}
-{% if grid %}
-<h2>{{ _("Compartments") }} <small class="muted">{{ grid[0] }} × {{ grid[1] }} · {{ _("pieces / different things") }}</small></h2>
-<div class="compgrid-wrap"><div class="compgrid" style="grid-template-columns: repeat({{ grid[0] }}, minmax(4.2rem, 1fr));">
-  {% for k in children if k.kind == "compartment" %}{% set inside = grandkids.get(k.id, []) %}
-  <div class="cell{{ ' empty' if not inside }}" data-cell-rename="/i/{{ k.id }}/rename"><button type="button" class="cell-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button><a href="/i/{{ k.id }}" title="{{ k.name }}{% if inside %}: {{ inside|map(attribute='name')|join(', ') }}{% endif %}"><span>{{ k.name }}</span>{% if inside %}<small title="{{ _('pieces / different things') }}">{{ pieces[k.id] }}/{{ inside|length }}</small>{% endif %}</a></div>
+{% set grid = (layout.cols, layout.rows) if layout else none %}
+{% if layout %}
+<h2 id="grid">{{ _("Compartments") }} <small class="muted">{{ grid[0] }} × {{ grid[1] }} · {{ _("pieces / different things") }}</small></h2>
+<div class="compgrid-wrap" data-layout>
+  <div class="compgrid" style="grid-template-columns: repeat({{ grid[0] }}, minmax(4.2rem, 1fr));">
+  {% for k in children if k.kind == "compartment" %}{% set inside = grandkids.get(k.id, []) %}{% set cell = layout.cells[k.id] %}
+  <div class="cell{{ ' empty' if not inside }}" data-id="{{ k.id }}" data-span="{{ cell[2] * cell[3] }}" style="grid-column: {{ cell[0] }} / span {{ cell[2] }}; grid-row: {{ cell[1] }} / span {{ cell[3] }};" data-cell-rename="/i/{{ k.id }}/rename"><button type="button" class="cell-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button><a href="/i/{{ k.id }}" title="{{ k.name }}{% if inside %}: {{ inside|map(attribute='name')|join(', ') }}{% endif %}"><span>{{ k.name }}</span>{% if inside %}<small title="{{ _('pieces / different things') }}">{{ pieces[k.id] }}/{{ inside|length }}</small>{% endif %}</a></div>
   {% endfor %}
-</div></div>
+  </div>
+  <div class="layout-bar">
+    <button type="button" data-layout-toggle data-on="{{ _('Done') }}" data-off="{{ _('Change the grid') }}">{{ _("Change the grid") }}</button>
+    <form method="post" action="/i/{{ item.id }}/layout" class="layout-tools" hidden>
+      <input type="hidden" name="a"><input type="hidden" name="b">
+      <span class="muted" data-layout-hint>{{ _("Tap one or two compartments.") }}</span>
+      <button name="action" value="merge" disabled>{{ _("Merge") }}</button>
+      <button name="action" value="swap" disabled>{{ _("Swap places") }}</button>
+      <button name="action" value="split" disabled>{{ _("Split") }}</button>
+    </form>
+  </div>
+</div>
 {% endif %}
 {% if item.kind != "thing" and compartment_count > 1 %}
 <details class="gridset">
@@ -158,8 +171,9 @@
   <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">
     <label>{{ _("Grid (columns x rows)") }} <input name="grid" value="{% if grid %}{{ grid[0] }}x{{ grid[1] }}{% endif %}" placeholder="8x4" size="6" autocomplete="off"></label>
     <button>{{ _("Save") }}</button>
-    {% if grid %}<button name="grid" value="{{ grid[1] }}x{{ grid[0] }}">{{ _("Rotate") }}</button>{% endif %}
+    {% if grid %}<button name="rotate" value="1">{{ _("Rotate") }}</button>{% endif %}
   </form>
+  <p class="muted">{{ _("A new size places all compartments in order again. Merged compartments are changed with Change the grid.") }}</p>
 </details>
 {% endif %}
 

@@ -142,6 +142,7 @@ def init() -> None:
                                ("item", "min_quantity", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "grid", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "proposal", "TEXT NOT NULL DEFAULT ''"),
+                               ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
@@ -231,6 +232,59 @@ def grid_of(item, compartments: int) -> tuple[int, int] | None:
         if int(m.group(1)) * int(m.group(2)) == compartments:
             return int(m.group(1)), int(m.group(2))
     return None
+
+
+def _cell(text) -> tuple[int, int, int, int] | None:
+    try:
+        c, r, w, h = (int(x) for x in (text or "").split(","))
+    except ValueError:
+        return None
+    return (c, r, w, h) if min(c, r, w, h) >= 1 else None
+
+
+def grid_layout(item, comps: list) -> dict | None:
+    """Where every compartment sits in the grid of its container: {cols, rows, cells: {id: (col, row, width, height)}}.
+    A compartment keeps the cell stored for it (merged ones span several); all others fill the free cells in order."""
+    size = grid_of(item, len(comps))
+    if not size:
+        return None
+    cols, rows = size
+    cells: dict[int, tuple[int, int, int, int]] = {}
+    used: set[tuple[int, int]] = set()
+    for k in comps:
+        cell = _cell(k["cell"])
+        if not cell or cell[0] + cell[2] - 1 > cols:
+            continue
+        area = {(x, y) for x in range(cell[0], cell[0] + cell[2]) for y in range(cell[1], cell[1] + cell[3])}
+        if not area & used:
+            cells[k["id"]] = cell
+            used |= area
+    x, y = 1, 1
+    for k in comps:
+        if k["id"] in cells:
+            continue
+        while (x, y) in used:
+            x, y = (x + 1, y) if x < cols else (1, y + 1)
+        cells[k["id"]] = (x, y, 1, 1)
+        used.add((x, y))
+    return {"cols": cols, "rows": max(y for _x, y in used) if used else rows, "cells": cells}
+
+
+def save_layout(con, item_id: int, cols: int, rows: int, cells: dict) -> None:
+    """Store the grid and every compartment's cell; the list order follows the grid (row by row)."""
+    con.execute("UPDATE item SET grid=? WHERE id=?", (f"{cols}x{rows}", item_id))
+    for pos, (cid, (c, r, w, h)) in enumerate(sorted(cells.items(), key=lambda kv: (kv[1][1], kv[1][0])), 1):
+        con.execute("UPDATE item SET cell=?, pos=? WHERE id=?", (f"{c},{r},{w},{h}", pos, cid))
+
+
+def merge_into(con, keep: int, gone: int) -> None:
+    """Two compartments become one: everything in the second moves into the first, the second goes to the trash."""
+    for r in con.execute("SELECT id FROM item WHERE parent_id=?", (gone,)).fetchall():
+        move(con, r["id"], keep)
+    for r in con.execute("SELECT item_id, quantity FROM stock WHERE parent_id=?", (gone,)).fetchall():
+        con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (r["item_id"], gone))
+        add_stock(con, r["item_id"], keep, r["quantity"])
+    delete(con, gone)
 
 
 def set_grid(con, item_id: int, text) -> None:
