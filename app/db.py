@@ -994,6 +994,64 @@ def low_stock(con) -> list[dict]:
     return out
 
 
+_CHANGE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)[^→]*→\s*(\d+(?:[.,]\d+)?)")
+
+
+def consumption(con, days: int = 90) -> dict[int, dict]:
+    """How fast things are taken out, from the logged quantity changes (−/+ buttons, "took out") of the last
+    days: {item_id: {taken, days, events}}. Additions are not counted; days run from the first change seen."""
+    out: dict[int, dict] = {}
+    rows = con.execute("SELECT item_id, detail, julianday('now') - julianday(ts) AS age FROM log "
+                       "WHERE action='quantity' AND item_id IS NOT NULL AND ts >= datetime('now', ?) ORDER BY id",
+                       (f"-{int(days)} days",)).fetchall()
+    for r in rows:
+        m = _CHANGE.match(r["detail"] or "")
+        if not m:
+            continue
+        old, new = (float(g.replace(",", ".")) for g in m.groups())
+        entry = out.setdefault(r["item_id"], {"taken": 0.0, "days": r["age"], "events": 0})
+        entry["days"] = max(entry["days"], r["age"])
+        if new < old:
+            entry["taken"] += old - new
+            entry["events"] += 1
+    return out
+
+
+def shopping_list(con, horizon: int = 30, user_id: int | None = None) -> list[dict]:
+    """The shopping list, per collection: things below their minimum (with how many are missing) and things
+    that will get there within `horizon` days if they are taken out as fast as so far.
+    [{name, low: [...], soon: [...]}]"""
+    rates = consumption(con)
+    hidden = {r[0] for r in con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (user_id,))} if user_id else set()
+    names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM collection")}
+    groups: dict = {}
+    for r in con.execute("SELECT * FROM item WHERE kind='thing' AND draft=0 ORDER BY name COLLATE NOCASE"):
+        if r["collection_id"] in hidden:
+            continue
+        parts = [r["quantity"], *[s[0] for s in con.execute("SELECT quantity FROM stock WHERE item_id=?", (r["id"],))]]
+        total = sum(number(q) or 0.0 for q in parts)
+        limit = number(r["min_quantity"]) if r["min_quantity"] else None
+        rate = rates.get(r["id"])
+        per_day = rate["taken"] / max(rate["days"], 7.0) if rate and rate["events"] >= 2 and rate["taken"] > 0 else 0.0
+        entry = None
+        if limit is not None and total < limit:
+            entry = ("low", {"missing": _fmt_number(limit - total)})
+        elif per_day > 0:
+            left = (total - (limit or 0.0)) / per_day
+            if left <= horizon:
+                entry = ("soon", {"days": max(0, round(left)), "until": "minimum" if limit else "empty",
+                                  "taken": _fmt_number(rate["taken"]), "span": max(1, round(rate["days"]))})
+        if not entry:
+            continue
+        d = _hit(con, r)
+        d.update(entry[1], total=_fmt_number(total), minimum=r["min_quantity"])
+        group = groups.setdefault(r["collection_id"], {"name": names.get(r["collection_id"], ""), "low": [], "soon": []})
+        group[entry[0]].append(d)
+    for g in groups.values():
+        g["soon"].sort(key=lambda d: d["days"])
+    return sorted(groups.values(), key=lambda g: (g["name"] == "", g["name"].casefold()))
+
+
 def set_mark(con, photo_id: int, item_id: int, x: float, y: float) -> None:
     """Where an item is on a photo (x, y from 0 to 1, from the top left). One mark per item and photo."""
     x, y = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)

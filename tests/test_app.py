@@ -838,7 +838,7 @@ def test_quick_adjust_minimum_history_trash_and_export(client):
     r = client.post(f"/i/{thing}/adjust", data={"direction": "-", "place": str(box)}, headers={"X-Fetch": "1"})
     assert r.json() == {"quantity": "4"}
     client.post(f"/i/{thing}/min", data={"value": "10"})
-    assert "Wscrew" in client.get("/low").text and "4 / 10" in client.get("/low").text and "Running low" in client.get("/").text
+    assert "Wscrew" in client.get("/low").text and "6 missing" in client.get("/low").text and "Running low" in client.get("/").text
     client.post(f"/i/{thing}/min", data={"value": "2"})
     assert "Wscrew" not in client.get("/low").text
     history = client.get("/history").text
@@ -1404,3 +1404,23 @@ def test_choose_what_to_create(client):
     client.post("/assistant", data={"text": "Irgendwas", "kind": ""})
     row = db.connect().execute("SELECT kind, kindset FROM item WHERE draft=1 ORDER BY id DESC LIMIT 1").fetchone()
     assert (row["kind"], row["kindset"]) == ("thing", 0)                    # the AI may still decide
+
+
+def test_shopping_list_per_collection_with_forecast(client):
+    con = db.connect()
+    col = con.execute("INSERT INTO collection(name) VALUES('Werkstatt S')").lastrowid
+    box = db.create(con, "container", "Kasten S", None, "", "", col)
+    low = db.create(con, "thing", "Mutter S", box, "", "3"); con.execute("UPDATE item SET min_quantity='10' WHERE id=?", (low,))
+    fast = db.create(con, "thing", "Kabelbinder S", box, "", "50")
+    calm = db.create(con, "thing", "Schraube S", box, "", "500")
+    for age, old, new in ((28, 100, 80), (14, 80, 65), (1, 65, 50)):            # 50 taken out in 28 days
+        con.execute("INSERT INTO log(ts,item_id,name,action,detail) VALUES(datetime('now', ?),?,?,'quantity',?)", (f"-{age} days", fast, "Kabelbinder S", f"{old} → {new}"))
+    con.execute("INSERT INTO log(ts,item_id,name,action,detail) VALUES(datetime('now','-20 days'),?,?,'quantity','510 → 500')", (calm, "Schraube S"))
+    con.commit()
+    groups = {g["name"]: g for g in db.shopping_list(con)}
+    g = groups["Werkstatt S"]
+    assert [(i["name"], i["missing"]) for i in g["low"]] == [("Mutter S", "7")]
+    assert [i["name"] for i in g["soon"]] == ["Kabelbinder S"] and g["soon"][0]["days"] == 28 and g["soon"][0]["until"] == "empty"
+    con.close()
+    page = client.get("/low").text
+    assert "Shopping list" in page and "Werkstatt S" in page and "7 missing" in page and "empty in about 28 days" in page and "Schraube S" not in page

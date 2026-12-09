@@ -1993,7 +1993,8 @@ def set_minimum(item_id: int, c: Ctx = Depends(ctx), value: str = Form("")):
 
 @app.get("/low")
 def low_page(c: Ctx = Depends(ctx)):
-    return c.render("low.html", low=db.low_stock(c.con))
+    """The shopping list: per collection what is below its minimum and what will be soon."""
+    return c.render("low.html", groups=db.shopping_list(c.con, user_id=c.user["id"]))
 
 
 @app.get("/history")

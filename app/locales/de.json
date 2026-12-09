@@ -525,5 +525,16 @@
  "On the photo of {name}": "Auf dem Foto von {name}",
  "{box} on the photo of {name}": "{box} auf dem Foto von {name}",
  "Let the AI decide": "KI entscheidet",
- "The AI recognises what it is and names it.": "Die KI erkennt, was es ist, und benennt es."
+ "The AI recognises what it is and names it.": "Die KI erkennt, was es ist, und benennt es.",
+ "Shopping list": "Einkaufszettel",
+ "Below the minimum": "Unter dem Mindestbestand",
+ "Running low soon": "Geht bald zur Neige",
+ "{n} missing": "{n} fehlen",
+ "{have} in stock, minimum {min}": "{have} da, Mindestbestand {min}",
+ "minimum in about {n} days": "Mindestbestand in ca. {n} Tagen",
+ "empty in about {n} days": "leer in ca. {n} Tagen",
+ "{have} in stock, {taken} taken out in {days} days": "{have} da, {taken} entnommen in {days} Tagen",
+ "Per collection: what is below its minimum, and what will be within 30 days if it is taken out as fast as so far. The pace comes from the − buttons of the last 90 days.": "Pro Sammlung: was unter dem Mindestbestand ist, und was es in 30 Tagen sein wird, wenn weiter so schnell entnommen wird. Das Tempo kommt aus den Entnahmen (−) der letzten 90 Tage.",
+ "Nothing to buy: everything is above its minimum, and nothing is running out quickly.": "Nichts zu kaufen: Alles liegt über dem Mindestbestand, und nichts geht schnell zur Neige.",
+ "Set the minimum on the page of a thing.": "Den Mindestbestand stellst du auf der Seite eines Dings ein."
 }

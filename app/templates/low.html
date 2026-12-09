@@ -1,7 +1,21 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row with context %}
 {% block content %}
-<h1>{{ _("Running low") }} <small class="muted">{{ low|length }}</small></h1>
-<p class="muted">{{ _("Things below their minimum, shown as stock / minimum. Set the minimum on the page of a thing.") }}</p>
-<div class="list">{% for i in low %}{{ row(i, true) }}{% else %}<p class="muted">{{ _("Everything is above its minimum.") }}</p>{% endfor %}</div>
+<h1>{{ _("Shopping list") }}</h1>
+<p class="muted">{{ _("Per collection: what is below its minimum, and what will be within 30 days if it is taken out as fast as so far. The pace comes from the − buttons of the last 90 days.") }}</p>
+{% for g in groups %}
+<section class="shop-group">
+  <h2>{{ g.name or _("Without collection") }}</h2>
+  {% if g.low %}<h3>{{ _("Below the minimum") }}</h3>
+  <div class="list">{% for i in g.low %}<a class="row" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
+    <strong>{{ i.name }}</strong> <span class="pill shop-need">{{ _("{n} missing", n=i.missing) }}</span>
+    <small>{{ _("{have} in stock, minimum {min}", have=i.total, min=i.minimum) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a>{% endfor %}</div>{% endif %}
+  {% if g.soon %}<h3>{{ _("Running low soon") }}</h3>
+  <div class="list">{% for i in g.soon %}<a class="row" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
+    <strong>{{ i.name }}</strong> <span class="pill">{% if i.until == "minimum" %}{{ _("minimum in about {n} days", n=i.days) }}{% else %}{{ _("empty in about {n} days", n=i.days) }}{% endif %}</span>
+    <small>{{ _("{have} in stock, {taken} taken out in {days} days", have=i.total, taken=i.taken, days=i.span) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a>{% endfor %}</div>{% endif %}
+</section>
+{% else %}
+<p class="muted">{{ _("Nothing to buy: everything is above its minimum, and nothing is running out quickly.") }}</p>
+{% endfor %}
+<p class="muted">{{ _("Set the minimum on the page of a thing.") }}</p>
 {% endblock %}

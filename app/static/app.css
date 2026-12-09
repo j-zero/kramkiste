@@ -561,3 +561,8 @@ small.error[hidden] { display: none; }
 /* one choice: round like a radio button */
 .kindpick .tag.check::before { border-radius: 50%; }
 .kindpick .tag.check.on::before { content: ""; background: radial-gradient(circle, currentColor 0 38%, transparent 42%); }
+/* Shopping list */
+.shop-group { margin-bottom: 1.4rem; }
+.shop-group h3 { font-size: .95rem; color: var(--muted); margin: .8rem 0 .3rem; }
+.pill.shop-need { border-color: var(--accent); color: var(--accent); }
+.shop-group .pill { white-space: nowrap; }
