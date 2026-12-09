@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from fastapi.templating import Jinja2Templates
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from . import ai, db, i18n, labels, outline, units, version
 
@@ -2534,18 +2534,37 @@ def ask_page(c: Ctx = Depends(ctx), q: str = ""):
         lines = []
         for r in rows:
             h = db._hit(c.con, r)
-            where = " + ".join(x for x in [h["path"], *h.get("also", [])] if x)
+            # where it lies, with ids, so the answer can link boxes, compartments and places
+            parents = [r["parent_id"], *[s[0] for s in c.con.execute("SELECT parent_id FROM stock WHERE item_id=?", (r["id"],))]]
+            where = " + ".join(" › ".join(f"{p['name']}#{p['id']}" for p in reversed(db.path(c.con, pid))) for pid in parents if pid)
             values = ", ".join(f"{p['name']} {p['value']}" for p in db.props_of(c.con, r["id"]))
             stock = "; ".join(f"{s['parent_id']}: {s['quantity'] or '?'} @ {s['path']}" for s in db.stocks(c.con, r["id"])) if r["kind"] == "thing" else ""
             lines.append(f"{r['id']} | {r['kind']} | {r['name']} | {h['quantity']} | {where} | {values} | {', '.join(db.tags_of(c.con, r['id']))} | {stock}")
         try:
             result = ai.answer(q, "\n".join(lines), i18n.ai_language(c.locale))
-            answer = result.answer
+            answer = _linked_answer(c, result.answer)
             hits = [db._hit(c.con, it) for it in (db.item(c.con, i) for i in result.item_ids[:8]) if it]
             bookings = [b for b in (_booking(c, x.item_id, x.place_id, x.delta) for x in result.bookings[:10]) if b]
         except ai.AIError as e:
             error = c.t(str(e))
     return c.render("ask.html", q=q, answer=answer, hits=hits, error=error, bookings=bookings)
+
+
+_ANSWER_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(#(\d+)\)")
+
+
+def _linked_answer(c: Ctx, text: str) -> Markup:
+    """The AI's answer with "[name](#id)" made into links to the items; everything else stays plain text."""
+    out, last = [], 0
+    for m in _ANSWER_LINK.finditer(text):
+        out.append(escape(text[last:m.start()]))
+        if db.item(c.con, int(m.group(2))):
+            out.append(Markup('<a href="/i/{}">{}</a>').format(int(m.group(2)), m.group(1)))
+        else:
+            out.append(escape(m.group(1)))
+        last = m.end()
+    out.append(escape(text[last:]))
+    return Markup("").join(out)
 
 
 def _booking(c: Ctx, item_id: int, place_id: int, delta: float) -> dict | None:

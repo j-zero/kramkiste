@@ -1812,3 +1812,20 @@ def test_photo_crop_keeps_the_whole_picture(client):
     assert p["file"] == whole and p["original"] == ""
     m = db.connect().execute("SELECT x, y FROM photo_mark WHERE photo_id=? AND item_id=?", (pid, box)).fetchone()
     assert (round(m["x"], 3), round(m["y"], 3)) == (0.6, 0.6)
+
+
+def test_ai_answer_links_items(client, monkeypatch):
+    from app import ai
+    con = db.connect()
+    box = db.create(con, "container", "Zzlinkkiste"); thing = db.create(con, "thing", "Zzlinkding", box)
+    con.commit()
+    seen = {}
+    def fake(q, listing, lang):
+        seen["listing"] = listing
+        return ai.Answer(answer=f"Ja: [Zzlinkding](#{thing}) in [Zzlinkkiste](#{box}), nicht [weg](#999999) <script>x</script>", item_ids=[thing])
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "answer", fake)
+    page = client.get("/ask", params={"q": "wo ist zzlinkding"}).text
+    assert f'<a href="/i/{thing}">Zzlinkding</a>' in page and f'<a href="/i/{box}">Zzlinkkiste</a>' in page
+    assert "weg" in page and 'href="/i/999999"' not in page and "<script>x" not in page
+    assert f"Zzlinkkiste#{box}" in seen["listing"]

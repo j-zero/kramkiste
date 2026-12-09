@@ -12,8 +12,8 @@
 <form method="post" action="/ask/book" class="stack bookings">
   <input type="hidden" name="bookings" value="{{ bookings|tojson|forceescape }}">
   <div class="list">{% for b in bookings %}
-    <div class="row booking"><span class="grow"><strong>{{ ("−" if b.delta < 0 else "+") ~ b.amount }} {{ b.name }}</strong>
-      <small>{{ b.path or _("no place") }}</small></span>
+    <div class="row booking"><span class="grow"><strong>{{ ("−" if b.delta < 0 else "+") ~ b.amount }} <a href="/i/{{ b.item_id }}">{{ b.name }}</a></strong>
+      <small>{% if b.place_id %}<a href="/i/{{ b.place_id }}">{{ b.path }}</a>{% else %}{{ _("no place") }}{% endif %}</small></span>
       <span class="pill">{{ b.before }} → {{ b.after }}</span></div>{% endfor %}
   </div>
   <div class="actions"><button class="primary" autofocus>{{ _("Book") }}</button> <a class="button" href="/ask">{{ _("Cancel") }}</a></div>

@@ -249,6 +249,8 @@ def answer(question: str, listing: str, language: str) -> Answer:
         "quantity, or 0 if it has only one place; never guess when several things fit equally well: then no "
         "booking, ask in the answer which one is meant. For plain questions: no bookings\n"
         "- with bookings, answer says in one short sentence what will be booked\n"
+        "- every item, box, compartment or place you mention in answer is written as a link [its name](#id) with its "
+        "id from the list, e.g. [Potentiometer 10 kΩ](#11) in [Fach 1](#40); paths are lists of 'name#id'\n"
         "- answer: short and direct, with place and quantity where they matter; if nothing fits, say so plainly "
         "and mention the closest thing if there is one\n"
         "- item_ids: ids of the items the answer is about, most relevant first, at most 8; empty if none\n"
