@@ -15,6 +15,8 @@ EFFORT = os.environ.get("AI_EFFORT", "low")
 OUTLINE_RULES = """Outline notation for contents (plain text):
 - one line per compartment or thing; two spaces of indentation mean "is inside the line above"
 - "Compartment 3: thing a; thing b" puts things into a compartment on one line
+- a compartment that carries a label or inscription is written "Compartment 3 = text of the label": the label becomes
+  its name. Do not list things for a labelled compartment: the label already says what belongs there
 - a leading quantity is written as "5x name"
 - never list compartments that are empty or unknown: they are covered by the "compartments" count
 Use the user's language for the compartment word and all names."""
@@ -53,6 +55,8 @@ class Recognition(BaseModel):
     values: list[str]
     template: str = ""
     parts: list[Part] = []
+    columns: int = 0
+    rows: int = 0
 
 
 class Answer(BaseModel):
@@ -148,6 +152,8 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
         "cables'), not just 'box'; for mixed contents use a short general term\n"
         "- description: further details you can actually see (markings, colour, dimensions)\n"
         "- quantity: a count if several identical pieces are visible, otherwise empty\n"
+        "- columns, rows: if the compartments form a regular grid, the number of columns and rows as seen in the photo "
+        "(columns times rows equals compartments; number the compartments row by row from the top left); otherwise 0 and 0\n"
         "- compartments: total number of compartments of a container (count the visible ones), 0 if none; "
         "the app numbers them 1..N, so never list empty compartments in contents\n"
         "- contents: only for container or place: what can be seen inside or on it, in the outline "
@@ -161,7 +167,8 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
         "'electronics', 'fastener', '3d printing'); no part numbers\n"
         "- values: measurable or readable properties as 'Name: value' strings (for example "
         "'Resistance: 10 kOhm', 'Length: 20 mm', 'Thread: M4'); only what is visible or printed, empty list if none\n\n"
-        "Rules for contents: an empty compartment is never listed and never gets a thing such as 'empty'; every "
+        "Rules for contents: a compartment with a readable label (sticker, handwriting, embossed text) is listed as "
+        "'Compartment N = label' without things, also when it is empty; an unlabelled empty compartment is never listed and never gets a thing such as 'empty'; every "
         "compartment appears once (two compartments never share a name: add its position if labels repeat); write a "
         "count only for pieces you can actually count.\n"
         "- template: if the object itself fits one of the templates listed below, its name exactly as listed, otherwise "

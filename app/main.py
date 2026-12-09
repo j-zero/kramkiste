@@ -605,6 +605,8 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
+        grid=db.grid_of(it, sum(1 for k in kids if k["kind"] == "compartment")),
+        proposal=_proposal(it),
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
         codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
@@ -653,10 +655,10 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
     kind = kind if kind in db.KINDS else "thing"
     parent = _resolve_target(c, parent_id, parent_text)
-    typed = {"name": name, "description": description, "quantity": quantity, "contents": contents, "compartments": compartments,
+    typed = {"name": name, "description": description, "quantity": quantity, "contents": contents, "compartments": compartments, "grid": grid,
              "tags": tags, "collection_id": collection_id, "objects": objects, "tplid": int(tplid) if tplid.isdigit() else 0,
              "values": values, "tplcurrent": dict(db.parse_props(tplvalues))}
 
@@ -697,6 +699,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
                        int(collection_id) if collection_id.isdigit() else None)
     if compartments.isdigit():
         db.create_tree(c.con, outline.empty_compartments(int(compartments), c.t("Compartment")), new_id)
+    if kind != "thing":
+        db.set_grid(c.con, new_id, grid)
     db.create_tree(c.con, outline.parse_rows(contents) if rows_mode else outline.parse(contents), new_id, bool(rows_mode))
     if objects.strip():
         db.create_tree(c.con, outline.parse_things(objects), new_id, True)
@@ -848,18 +852,23 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
             parts.append(c.t("Template: {name}", name=found.template))
     if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
-        nodes = outline.parse(found.contents)
+        # Structure only: compartments and their labels. Things the AI believes to see are kept as a proposal
+        # and are made with a button on the item page, so a wrong guess does not litter the inventory.
+        nodes = outline.parse(outline.labels_only(found.contents))
         if found.compartments > 0 and not existing:
             nodes = outline.numbered_compartments(nodes, found.compartments, c.t("Compartment"))
+            if _ai_grid(found) and not it["grid"]:
+                db.set_grid(c.con, item_id, _ai_grid(found))
         if nodes:
             db.create_tree(c.con, nodes, item_id)
-            parts.append(c.t("Contents added."))
-            inside = db.descendant_ids(c.con, item_id)
-            for part in getattr(found, "parts", None) or []:
-                marks = ",".join("?" * len(inside))
-                for row in c.con.execute(f"SELECT id FROM item WHERE kind='thing' AND vtemplate_id IS NULL AND name=? COLLATE NOCASE "
-                                         f"AND id IN ({marks})", (part.name.strip(), *inside)).fetchall():
-                    _use_template(c, row["id"], part.template, part.values, True)
+            parts.append(c.t("Compartments added."))
+        seen = outline.count_things(outline.parse(found.contents))
+        if seen:
+            c.con.execute("UPDATE item SET proposal=? WHERE id=?", (json.dumps({
+                "contents": found.contents, "things": seen,
+                "parts": [{"name": p.name, "template": p.template, "values": list(p.values)} for p in getattr(found, "parts", None) or []],
+            }, ensure_ascii=False), item_id))
+            parts.append(c.t("{n} things recognised: check them below and add them with the button.", n=seen))
     return c.redirect(after, " ".join(parts) or c.t("Photo added." if stored else "Saved."))
 
 
@@ -1120,6 +1129,60 @@ def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay:
         c.con.commit()
         return JSONResponse({"ok": True})
     return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] and not stay else f"/i/{item_id}")
+
+
+def _proposal(it) -> dict | None:
+    try:
+        data = json.loads(it["proposal"] or "{}")
+    except ValueError:
+        return None
+    return data if data.get("contents") else None
+
+
+@app.post("/i/{item_id}/proposal")
+def use_proposal(item_id: int, c: Ctx = Depends(ctx), action: str = Form("")):
+    """The things the AI recognised in a container: "apply" makes them (in their compartments), anything else drops them."""
+    it = _get_item(c, item_id)
+    try:
+        data = json.loads(it["proposal"] or "{}")
+    except ValueError:
+        data = {}
+    c.con.execute("UPDATE item SET proposal='' WHERE id=?", (item_id,))
+    if action != "apply" or not data.get("contents"):
+        return c.redirect(f"/i/{item_id}")
+    comps = [k for k in db.children(c.con, item_id) if k["kind"] == "compartment"]
+    for n in outline.parse(data["contents"]):
+        target = None
+        if n["kind"] != "thing":
+            m = re.match(r"^\D*(\d+)$", n["name"].strip())
+            number = n.get("number") or (int(m.group(1)) if m else 0)
+            target = (next((k for k in comps if k["name"].casefold() == n["name"].casefold()), None)
+                      or (comps[number - 1] if 1 <= number <= len(comps) else None))
+        if target:
+            db.create_tree(c.con, n["children"], target["id"], True)
+        else:
+            db.create_tree(c.con, [n], item_id, True)
+    inside = db.descendant_ids(c.con, item_id)
+    for part in data.get("parts") or []:
+        marks = ",".join("?" * len(inside))
+        for row in c.con.execute(f"SELECT id FROM item WHERE kind='thing' AND vtemplate_id IS NULL AND name=? COLLATE NOCASE "
+                                 f"AND id IN ({marks})", (str(part.get("name", "")).strip(), *inside)).fetchall():
+            _use_template(c, row["id"], part.get("template", ""), part.get("values") or [], True)
+    return c.redirect(f"/i/{item_id}", c.t("Things added."))
+
+
+def _ai_grid(found) -> str:
+    """The grid the AI saw ("8x4"), only when it matches the number of compartments."""
+    cols, rows = getattr(found, "columns", 0) or 0, getattr(found, "rows", 0) or 0
+    return db.norm_grid(f"{cols}x{rows}") if cols > 0 and rows > 0 and cols * rows == found.compartments else ""
+
+
+@app.post("/i/{item_id}/grid")
+def set_grid(item_id: int, c: Ctx = Depends(ctx), grid: str = Form("")):
+    """Columns x rows of the compartments ("8x4"); empty removes the grid view."""
+    _get_item(c, item_id)
+    db.set_grid(c.con, item_id, grid)
+    return c.redirect(f"/i/{item_id}")
 
 
 @app.post("/i/{item_id}/move")
@@ -1753,7 +1816,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), tags: str = Form(""), values: str = Form(""),
-             tplid: str = Form(""), tplvalues: str = Form("")):
+             tplid: str = Form(""), tplvalues: str = Form(""), grid: str = Form("")):
     """Photos and/or what the user has typed -> prefilled "new item" form plus matching items already
     in the inventory. The AI only fills what is still empty; the user's own entries stay."""
     stored = _store_photos(photo)
@@ -1771,7 +1834,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
     if not images and not note:
         return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     form = {"name": name, "description": description, "quantity": quantity, "contents": contents, "tags": tags, "values": values,
-            "compartments": compartments, "visible_text": "", "collection_id": collection_id,
+            "compartments": compartments, "visible_text": "", "collection_id": collection_id, "grid": grid,
             "tplid": int(tplid) if tplid.isdigit() else 0, "tplcurrent": dict(db.parse_props(tplvalues))}
     new_kind = kind if kind in db.KINDS else "thing"
     candidates, verdict, error = [], None, ""
@@ -1793,7 +1856,10 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 if new_kind == "thing":
                     fill("quantity", found.quantity)
                 if not contents.strip() and not compartments.strip():
-                    form["contents"], form["compartments"] = found.contents, found.compartments or ""
+                    form["contents"], form["compartments"] = outline.labels_only(found.contents), found.compartments or ""
+                    if outline.count_things(outline.parse(found.contents)):
+                        form["proposal"], form["proposal_count"] = found.contents, outline.count_things(outline.parse(found.contents))
+                    form["grid"] = form["grid"] or _ai_grid(found)
                 form["visible_text"] = found.visible_text
                 fill("tags", ", ".join(found.tags))
                 tpl = db.template_by_name(c.con, getattr(found, "template", "")) if new_kind == "thing" else None
@@ -1824,7 +1890,10 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 if new_kind == "thing":
                     fill("quantity", result.quantity)
                 if not contents.strip() and not compartments.strip():
-                    form["contents"], form["compartments"] = result.contents, result.compartments or ""
+                    form["contents"], form["compartments"] = outline.labels_only(result.contents), result.compartments or ""
+                    if outline.count_things(outline.parse(result.contents)):
+                        form["proposal"], form["proposal_count"] = result.contents, outline.count_things(outline.parse(result.contents))
+                    form["grid"] = form["grid"] or _ai_grid(result)
                 fill("description", result.description)
         except ai.AIError as e:
             error = c.t(str(e))

@@ -353,3 +353,24 @@ header nav.tabs a.on-wide { background: var(--accent); color: var(--bg); }
   header nav.tabs .more a { width: auto; height: 2.8rem; justify-content: flex-start; gap: .7rem; padding: 0 .8rem; }
   header nav.tabs .more .lbl { display: inline; }
 }
+/* Abstract view of a container: its compartments as a grid, like looking into the box */
+.compgrid-wrap { overflow-x: auto; margin-bottom: .6rem; }
+.compgrid { display: grid; gap: .3rem; padding: .4rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.compgrid a { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3.4rem; padding: .3rem .35rem;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: .82rem; line-height: 1.15; overflow-wrap: anywhere; }
+.compgrid a:hover { border-color: var(--accent); }
+.compgrid a.empty { color: var(--muted); border-style: dashed; }
+.compgrid a small { position: absolute; top: .1rem; right: .25rem; font-size: .68rem; color: var(--accent); }
+details.gridset { margin-bottom: 1rem; }
+details.gridset .inline-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-top: .5rem; }
+.banner.proposal { align-items: flex-start; }
+.banner.proposal pre { margin: .4rem 0 0; white-space: pre-wrap; font-size: .85rem; max-height: 14rem; overflow: auto; }
+.banner.proposal form { display: flex; flex-direction: column; gap: .4rem; }
+/* Photo overlay */
+dialog.lightbox { border: 0; padding: 0; background: none; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh;
+  display: none; align-items: center; justify-content: center; cursor: zoom-out; }
+dialog.lightbox[open] { display: flex; }
+dialog.lightbox::backdrop { background: rgba(0, 0, 0, .88); }
+dialog.lightbox img { max-width: 96vw; max-height: 94vh; object-fit: contain; border-radius: 6px; }
+dialog.lightbox .lightbox-close { position: fixed; top: .6rem; right: .6rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; font-size: 1.4rem;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); padding: 0; }

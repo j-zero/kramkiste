@@ -47,8 +47,24 @@ def _leaf(text: str) -> dict:
     return {"kind": guess_kind(text), "name": text, "quantity": "", "children": []}
 
 
+LABELLED = re.compile(r"^(\D*?)(\d+)\s*=\s*([^:]+?)\s*(?::(.*))?$")
+
+
+def labelled(text: str) -> dict | None:
+    """"Compartment 3 = M3 screws": compartment number 3 carries a label, which becomes its name.
+    Nothing is put into it unless things follow after a colon."""
+    m = LABELLED.match(text.strip())
+    if not m:
+        return None
+    return {"kind": "compartment", "name": m.group(3).strip(), "quantity": "", "number": int(m.group(2)),
+            "children": parse_things(m.group(4) or "")}
+
+
 def _line(text: str) -> dict:
     """"Compartment 3: pot 10k; pot 20k" becomes a compartment holding two things."""
+    node = labelled(text)
+    if node and guess_kind(text) == "compartment":
+        return node
     head, sep, rest = text.partition(":")
     if sep and rest.strip() and guess_kind(head) != "thing":
         return {"kind": guess_kind(head), "name": head.strip(), "quantity": "",
@@ -93,8 +109,9 @@ def numbered_compartments(nodes: list[dict], total: int, word: str) -> list[dict
     others: list[dict] = []
     for n in nodes:
         m = re.match(r"^\D*(\d+)$", n["name"].strip())
-        if m and 1 <= int(m.group(1)) <= total and int(m.group(1)) not in by_number:
-            by_number[int(m.group(1))] = n
+        number = n.get("number") or (int(m.group(1)) if m else 0)
+        if 1 <= number <= total and number not in by_number:
+            by_number[number] = n
         else:
             others.append(n)
     empty = lambda i: {"kind": "compartment", "name": f"{word} {i}", "quantity": "", "children": []}
@@ -111,7 +128,7 @@ def parse_rows(text: str) -> list[dict]:
         line = raw.strip().lstrip("-*• ").strip()
         if raw[0] != " " or not rows:
             head, _sep, rest = line.partition(":")
-            rows.append({"kind": "compartment", "name": head.strip(), "quantity": "", "children": parse_things(rest)})
+            rows.append(labelled(line) or {"kind": "compartment", "name": head.strip(), "quantity": "", "children": parse_things(rest)})
         else:
             rows[-1]["children"] += parse_things(line)
     return rows
@@ -128,3 +145,18 @@ def parse_things(text: str) -> list[dict]:
         out.append({"kind": "thing", "name": (m.group(2) if m else part).strip(),
                     "quantity": m.group(1) if m else "", "children": []})
     return out
+
+
+def labels_only(text: str) -> str:
+    """The structure of recognised contents without the things: only the labelled compartments stay
+    ("Compartment 3 = M3 screws"). Numbered compartments come from the count."""
+    out = []
+    for raw in (text or "").splitlines():
+        m = LABELLED.match(raw.strip().lstrip("-*• ").strip()) if raw[:1] not in (" ", "\t") else None
+        if m:
+            out.append(f"{m.group(1)}{m.group(2)} = {m.group(3).strip()}")
+    return "\n".join(out)
+
+
+def count_things(nodes: list[dict]) -> int:
+    return sum(1 if n["kind"] == "thing" else count_things(n["children"]) for n in nodes)

@@ -54,8 +54,13 @@
     <summary>{{ _("Compartments and contents") }}</summary>
     <div class="comp-editor" data-comp-editor data-placeholder="{{ _('Add object') }}" data-word="{{ _('Compartment') }}" data-start="0" data-total="{{ form.compartments }}">
       <label>{{ _("Compartments in total") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric"></label>
+      <label>{{ _("Grid (columns x rows)") }}<input name="grid" value="{{ form.get('grid', '') }}" placeholder="8x4" size="6" autocomplete="off"></label>
       <div class="comp-rows"></div>
       <button type="button" class="comp-add">{{ _("Add row") }}</button>
+      {% if form.get("proposal") %}
+      <button type="button" data-fill-things>{{ _("Fill in the {n} recognised things", n=form.proposal_count) }}</button>
+      <textarea class="proposal" hidden>{{ form.proposal }}</textarea>
+      {% endif %}
       <textarea name="contents" hidden>{{ form.contents }}</textarea>
       <input type="hidden" name="rows_mode" value="1">
     </div>

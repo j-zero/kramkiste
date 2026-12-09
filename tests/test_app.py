@@ -509,6 +509,12 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
     con.commit()
     client.post(f"/i/{generic}/recognize", files=[jpg])
     client.post(f"/i/{named}/recognize", files=[jpg])
+    # things the AI saw are only proposed; the button makes them
+    assert db.connect().execute("SELECT COUNT(*) FROM item WHERE kind='thing' AND name='M3 screws'").fetchone()[0] == 0
+    assert "Add these things" in client.get(f"/i/{generic}").text
+    client.post(f"/i/{generic}/proposal", data={"action": "apply"})
+    client.post(f"/i/{named}/proposal", data={"action": "discard"})
+    assert "Add these things" not in client.get(f"/i/{generic}").text and "Add these things" not in client.get(f"/i/{named}").text
     names = {r["id"]: r["name"] for r in db.connect().execute("SELECT id,name FROM item WHERE id IN (?,?)", (generic, named))}
     assert names[generic] == "M3 screws" and names[named] == "Grandpa's box"
     kids = [r["name"] for r in db.connect().execute("SELECT name FROM item WHERE parent_id=? ORDER BY id", (generic,))]
@@ -900,6 +906,7 @@ def test_object_from_template_links_and_ai_uses_templates(client, monkeypatch):
                               parts=[ai.Part(name="Vvfound pot", template="vvpot", values=["Resistance: 100k", "Curve: A"])])
     monkeypatch.setattr(ai, "recognize", fake)
     client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    client.post(f"/i/{box}/proposal", data={"action": "apply"})
     found = db.connect().execute("SELECT * FROM item WHERE name='Vvpoti A100k'").fetchone()
     assert "Vvpot" in seen["templates"] and found is not None and found["vtemplate_id"] == tid and found["quantity"] == "3"
 
@@ -1000,3 +1007,46 @@ def test_rename_in_place_answers_without_a_page(client):
     r = client.post(f"/i/{comp}/rename", data={"name": "Oben links"}, headers={"X-Fetch": "1"})
     assert r.status_code == 200 and r.json() == {"ok": True}
     assert db.connect().execute("SELECT name FROM item WHERE id=?", (comp,)).fetchone()[0] == "Oben links"
+
+
+def test_labelled_compartments_take_the_label_as_name():
+    from app import outline
+    nodes = outline.numbered_compartments(outline.parse("Fach 2 = M3 Schrauben\nFach 4: 5x Mutter M3\nFach 1 = Dioden: 3x 1N4148"), 4, "Fach")
+    assert [n["name"] for n in nodes] == ["Dioden", "M3 Schrauben", "Fach 3", "Fach 4"]
+    assert all(n["kind"] == "compartment" for n in nodes) and nodes[1]["children"] == []       # the label is the name, no thing is made
+    assert nodes[0]["children"][0]["name"] == "1N4148" and nodes[3]["children"][0]["quantity"] == "5"
+    assert outline.parse_rows("Fach 2 = LEDs rot")[0]["name"] == "LEDs rot"
+
+
+def test_container_shows_its_compartments_as_a_grid(client):
+    r = client.post("/new", data={"kind": "container", "name": "Gridbox", "compartments": "8", "grid": "4 x 2", "rows_mode": "1", "contents": ""}, follow_redirects=False)
+    con = db.connect(); box = con.execute("SELECT id, grid FROM item WHERE name='Gridbox'").fetchone(); con.close()
+    assert box["grid"] == "4x2"
+    page = client.get(f"/i/{box['id']}").text
+    assert "grid-template-columns: repeat(4," in page and page.count('class="empty"') == 8
+    client.post(f"/i/{box['id']}/grid", data={"grid": "2x4"})
+    assert "grid-template-columns: repeat(2," in client.get(f"/i/{box['id']}").text
+    client.post(f"/i/{box['id']}/grid", data={"grid": ""})
+    assert "compgrid" not in client.get(f"/i/{box['id']}").text
+    con = db.connect(); con.execute("UPDATE item SET description='Sortierkasten 2x4 Fächer, 120 x 80 mm' WHERE id=?", (box["id"],)); con.commit(); con.close()
+    assert "grid-template-columns: repeat(2," in client.get(f"/i/{box['id']}").text        # found in the description
+    assert db.norm_grid("8×4") == "8x4" and db.norm_grid("abc") == "" and db.norm_grid("99x99") == ""
+
+
+def test_ai_takes_labels_as_compartment_names_and_only_proposes_things(client, monkeypatch):
+    from app import ai
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="container", compartments=4, columns=2, rows=2, contents="Compartment 1 = Diodes\nCompartment 3: 5x Lbl nut M3", name="Lblbox",
+        description="", quantity="", visible_text="", search_terms=[], tags=[], values=[]))
+    con = db.connect(); box = db.create(con, "container", "Container"); con.commit(); con.close()
+    client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    con = db.connect()
+    assert [r["name"] for r in con.execute("SELECT name FROM item WHERE parent_id=? ORDER BY pos, id", (box,))] == ["Diodes", "Compartment 2", "Compartment 3", "Compartment 4"]
+    assert con.execute("SELECT grid FROM item WHERE id=?", (box,)).fetchone()[0] == "2x2"
+    assert con.execute("SELECT COUNT(*) FROM item WHERE name='Lbl nut M3'").fetchone()[0] == 0
+    con.close()
+    client.post(f"/i/{box}/proposal", data={"action": "apply"})
+    con = db.connect(); nut = con.execute("SELECT * FROM item WHERE name='Lbl nut M3'").fetchone()
+    assert nut["quantity"] == "5" and con.execute("SELECT name FROM item WHERE id=?", (nut["parent_id"],)).fetchone()[0] == "Compartment 3"
+    assert con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (box,)).fetchone()[0] == 4      # no doubled compartments

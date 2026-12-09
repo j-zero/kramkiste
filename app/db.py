@@ -140,6 +140,8 @@ def init() -> None:
     for table, column, ddl in (("item", "vtemplate_id", "INTEGER"), ("item", "autoname", "INTEGER NOT NULL DEFAULT 0"),
                                ("vtemplate", "pattern", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "min_quantity", "TEXT NOT NULL DEFAULT ''"),
+                               ("item", "grid", "TEXT NOT NULL DEFAULT ''"),
+                               ("item", "proposal", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
@@ -203,6 +205,36 @@ def instance_aliases(con) -> list[str]:
         if value and code_valid(value) and value != own and value not in out:
             out.append(value)
     return out
+
+
+GRID = re.compile(r"(?<![\d.,])(\d{1,2})\s*[x×*]\s*(\d{1,2})(?![\d.,]|\s*mm|\s*cm)", re.IGNORECASE)
+
+
+def norm_grid(text) -> str:
+    """"8 x 4" -> "8x4" (columns x rows, at most 20 each); anything else -> ""."""
+    m = GRID.fullmatch((text or "").strip())
+    if not m or not (1 <= int(m.group(1)) <= 20 and 1 <= int(m.group(2)) <= 20):
+        return ""
+    return f"{int(m.group(1))}x{int(m.group(2))}"
+
+
+def grid_of(item, compartments: int) -> tuple[int, int] | None:
+    """Columns and rows of a container's compartments: what was stored, otherwise an "8x4" in its name or
+    description that matches the number of compartments."""
+    if compartments < 2:
+        return None
+    stored = norm_grid(item["grid"])
+    if stored:
+        cols, rows = map(int, stored.split("x"))
+        return cols, max(rows, -(-compartments // cols))
+    for m in GRID.finditer(f"{item['name']} {item['description']}"):
+        if int(m.group(1)) * int(m.group(2)) == compartments:
+            return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def set_grid(con, item_id: int, text) -> None:
+    con.execute("UPDATE item SET grid=? WHERE id=?", (norm_grid(text), item_id))
 
 
 def norm_code(text: str) -> str:

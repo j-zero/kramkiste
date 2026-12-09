@@ -130,6 +130,33 @@
 </div>
 {% endif %}
 
+{% if proposal %}
+<div class="banner proposal">
+  <div class="grow"><strong>{{ _("The AI recognised {n} things in here.", n=proposal.things) }}</strong>
+    <pre>{{ proposal.contents }}</pre></div>
+  <form method="post" action="/i/{{ item.id }}/proposal"><button class="primary" name="action" value="apply">{{ _("Add these things") }}</button>
+    <button name="action" value="discard">{{ _("Discard") }}</button></form>
+</div>
+{% endif %}
+{% if grid %}
+<h2>{{ _("Compartments") }} <small class="muted">{{ grid[0] }} × {{ grid[1] }}</small></h2>
+<div class="compgrid-wrap"><div class="compgrid" style="grid-template-columns: repeat({{ grid[0] }}, minmax(4.2rem, 1fr));">
+  {% for k in children if k.kind == "compartment" %}{% set inside = grandkids.get(k.id, []) %}
+  <a href="/i/{{ k.id }}" class="{{ 'empty' if not inside }}" title="{{ k.name }}{% if inside %}: {{ inside|map(attribute='name')|join(', ') }}{% endif %}"><span>{{ k.name }}</span>{% if inside %}<small>{{ inside|length }}</small>{% endif %}</a>
+  {% endfor %}
+</div></div>
+{% endif %}
+{% if item.kind != "thing" and compartment_count > 1 %}
+<details class="gridset">
+  <summary>{{ _("Grid view") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">
+    <label>{{ _("Grid (columns x rows)") }} <input name="grid" value="{% if grid %}{{ grid[0] }}x{{ grid[1] }}{% endif %}" placeholder="8x4" size="6" autocomplete="off"></label>
+    <button>{{ _("Save") }}</button>
+    {% if grid %}<button name="grid" value="{{ grid[1] }}x{{ grid[0] }}">{{ _("Rotate") }}</button>{% endif %}
+  </form>
+</details>
+{% endif %}
+
 {% if children %}
 <h2>{{ _("Contents") }}</h2>
 <div class="list">

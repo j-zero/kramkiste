@@ -237,7 +237,10 @@ document.querySelectorAll("[data-comp-editor]").forEach((box) => {
       const line = raw.trim().replace(/^[-*•]\s*/, "");
       if (indent === 0 || !rows.length) {
         const i = line.indexOf(":");
-        rows.push(i >= 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line, ""]);
+        // "Compartment 3 = label": row number 3 is named after its label
+        const lab = line.match(/^\D*?(\d+)\s*=\s*([^:]+?)\s*(?::(.*))?$/);
+        if (lab) rows.push(Object.assign([lab[2], (lab[3] || "").trim()], { number: Number(lab[1]) }));
+        else rows.push(i >= 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line, ""]);
       } else {
         const last = rows[rows.length - 1];
         last[1] = last[1] ? `${last[1]}; ${line}` : line;
@@ -250,7 +253,8 @@ document.querySelectorAll("[data-comp-editor]").forEach((box) => {
       const others = [];
       for (const r of rows) {
         const m = r[0].match(/^\D*(\d+)$/);
-        if (m && Number(m[1]) >= 1 && Number(m[1]) <= n && !byNumber.has(Number(m[1]))) byNumber.set(Number(m[1]), r);
+        const number = r.number || (m ? Number(m[1]) : 0);
+        if (number >= 1 && number <= n && !byNumber.has(number)) byNumber.set(number, r);
         else others.push(r);
       }
       for (let i = 1; i <= n; i++) addRow(...(byNumber.get(i) || [numbered(start + i), ""]));
@@ -871,3 +875,42 @@ document.querySelectorAll("[data-burger]").forEach((button) => {
     if (!e.target.closest(".more")) { nav.classList.remove("open"); button.setAttribute("aria-expanded", "false"); }
   });
 });
+
+// "Fill in the recognised things": the AI's guess of the contents goes into the compartment editor only on request.
+document.querySelectorAll("[data-fill-things]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const box = button.closest("[data-comp-editor]");
+    box.load(box.querySelector("textarea.proposal").value, box.querySelector(".comp-total").value);
+    box.querySelector(".comp-total").dispatchEvent(new Event("input"));
+    button.hidden = true;
+  });
+});
+
+// Photos open in an overlay on the same page; a tap, the × or Escape closes it, arrows go through the photos.
+(() => {
+  const isPhoto = (a) => a && /^\/media\//.test(a.getAttribute("href") || "") && a.querySelector("img");
+  let dialog, image, links = [], index = 0;
+  const show = (i) => { index = (i + links.length) % links.length; image.src = links[index].getAttribute("href"); };
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest("a");
+    if (!isPhoto(link) || e.ctrlKey || e.metaKey || e.shiftKey || typeof HTMLDialogElement === "undefined") return;
+    e.preventDefault();
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.className = "lightbox";
+      image = document.createElement("img");
+      const close = Object.assign(document.createElement("button"), { type: "button", className: "lightbox-close", textContent: "×" });
+      close.setAttribute("aria-label", "Close");
+      dialog.append(image, close);
+      dialog.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight") show(index + 1);
+        if (ev.key === "ArrowLeft") show(index - 1);
+      });
+      document.body.append(dialog);
+    }
+    links = [...document.querySelectorAll("a")].filter(isPhoto);
+    show(Math.max(0, links.indexOf(link)));
+    dialog.showModal();
+  });
+})();
