@@ -936,10 +936,13 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 if not contents.strip() and not compartments.strip():
                     form["contents"], form["compartments"] = found.contents, found.compartments or ""
                 form["visible_text"] = found.visible_text
-                # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
-                exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
-                candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
-                                      if h["id"] not in {e["id"] for e in exact}]
+                # Only things are checked against the inventory. Boxes, places and compartments are
+                # often there many times over (15 identical boxes), asking would only be in the way.
+                if new_kind == "thing":
+                    # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
+                    exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
+                    candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
+                                          if h["id"] not in {e["id"] for e in exact}]
                 if candidates:
                     m = ai.match(found, candidates, language)
                     verdict = {"verdict": m.verdict, "item_id": m.item_id, "reason": m.reason}

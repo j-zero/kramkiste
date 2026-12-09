@@ -418,3 +418,26 @@ def test_assistant_step_collects_photos_then_finishes(client, monkeypatch):
     both = ",".join(dict.fromkeys(re.findall(r'/media/([0-9a-f]{32}\.jpg)', page)))
     done = client.post("/identify", data={"pending_photo": both, "text": "20 pieces, workshop"}).text
     assert seen == {"n": 2, "text": "20 pieces, workshop"} and "Gadget" in done
+
+
+def test_no_duplicate_question_for_boxes(client, monkeypatch):
+    from app import ai, db
+    con = db.connect()
+    db.create(con, "container", "Zzbox grey", None, "", "")
+    db.create(con, "thing", "Zzwasher M4", None, "", "")
+    con.commit()
+    asked = []
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "match", lambda f, c, l: asked.append(1) or ai.Match(verdict="same", item_id=c[0]["id"], reason="x"))
+    jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
+
+    def recognise(kind, name):
+        monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
+            kind=kind, compartments=0, contents="", name=name, description="", quantity="", visible_text="", search_terms=[name]))
+
+    recognise("container", "Zzbox grey")
+    page = client.post("/identify", files=[jpg]).text
+    assert "Already in the inventory?" not in page and "Schon im Inventar?" not in page and not asked
+    recognise("thing", "Zzwasher M4")
+    page = client.post("/identify", files=[jpg]).text
+    assert "Already in the inventory?" in page and asked
