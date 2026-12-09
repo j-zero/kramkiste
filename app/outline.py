@@ -16,12 +16,17 @@ import re
 
 # Leading words that decide the kind of a line. Add words for further languages here.
 WORDS = {
-    "compartment": ("compartment", "slot", "drawer", "tray", "fach", "schublade", "lade", "einsatz"),
+    "compartment": ("compartment", "slot", "drawer", "tray", "fach", "schublade", "lade", "einsatz",
+                    "regalboden", "regaletage", "boden"),
     "container": ("box", "bag", "bin", "case", "jar", "crate", "pouch", "organizer",
                   "kiste", "tüte", "tuete", "beutel", "kasten", "sortierkasten", "sortimentskasten",
                   "dose", "schachtel", "karton", "glas", "eimer", "koffer", "tasche", "sack"),
     "place": ("room", "shelf", "rack", "cabinet", "cupboard", "basement", "workshop", "garage",
               "attic", "freezer", "fridge", "kitchen", "desk", "wall",
+              "building", "house", "shed", "floor", "level", "storey",
+              "gebäude", "gebaeude", "haus", "wohnhaus", "gartenhaus", "gartenhäuschen", "gartenhaeuschen",
+              "schuppen", "etage", "stockwerk", "geschoss", "ebene", "erdgeschoss", "obergeschoss",
+              "untergeschoss", "dachgeschoss",
               "raum", "regal", "schrank", "keller", "werkstatt", "dachboden", "zimmer", "küche",
               "gefrierschrank", "kühlschrank", "kommode", "werkbank", "wand"),
 }

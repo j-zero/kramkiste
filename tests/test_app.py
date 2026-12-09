@@ -165,3 +165,12 @@ def test_footer_shows_version(client):
     from app import version
     page = client.get("/").text
     assert "<footer>" in page and version.VERSION in page
+
+
+def test_building_tree_outline():
+    from app import outline
+    tree = outline.parse("Etage 1\n  Raum 3\n    Regal 4\n      Regalboden 2\n        Kiste 1 von links\n"
+                         "          Fach 5: Potis 10k; Potis 20k\nGartenhäuschen\n  Regal links")
+    kinds = lambda n: [n["kind"]] + [k for c in n["children"] for k in kinds(c)]
+    assert kinds(tree[0]) == ["place", "place", "place", "compartment", "container", "compartment", "thing", "thing"]
+    assert [n["kind"] for n in tree] == ["place", "place"] and tree[1]["children"][0]["kind"] == "place"
