@@ -966,8 +966,9 @@ def _like(word: str) -> str:
 
 def search(con, text: str, user_id: int | None = None, everything: bool = False,
            storage_only: bool = False, limit: int = 60, kinds: tuple | None = None) -> list[dict]:
-    """Every word must occur in the item itself (name, description, quantity) or in one of the
-    places above it, so "room 3 shelf 4" finds the shelf and everything stored on it. Codes match too."""
+    """Every word must occur in the item itself (name, description, quantity, tags, values) or in one of the
+    places above it, and at least one in the item itself: "shelf 4 screws" finds the screws on shelf 4,
+    "shelf 4" the shelf. Codes match too."""
     words = _words(text)
     if not words:
         return []
@@ -980,6 +981,13 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
         ids = found if ids is None else ids & found
         if not ids:
             break
+    if ids:
+        # A place above may supply some of the words ("shelf 4 screws"), but at least one word has to be in
+        # the item itself: otherwise a box whose description mentions "20k" would list everything inside it.
+        own = set()
+        for w in words:
+            own |= {r[0] for r in con.execute("SELECT id FROM item WHERE search LIKE ? ESCAPE '\\'", (_like(w),))}
+        ids &= own
     code = norm_code(text)
     if code_valid(code):
         ids = (ids or set()) | {r[0] for r in con.execute(

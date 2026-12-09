@@ -558,8 +558,9 @@ def test_thing_in_several_places_and_tags(client):
     assert "Zzbeutel" in page and "140" in page                       # both places, summed quantity
     assert "Zzpoti 10k" in client.get(f"/i/{a}").text and "Zzpoti 10k" in client.get(f"/i/{b}").text
     assert "100" in client.get(f"/i/{b}").text                         # the quantity lying there
-    hits = db.search(db.connect(), "zzbeutel", None, True)
+    hits = db.search(db.connect(), "zzbeutel zzpoti", None, True)
     assert any(h["id"] == t for h in hits)                             # found through its second place
+    assert not any(h["id"] == t for h in db.search(db.connect(), "zzbeutel", None, True))      # the bag alone does not list its contents
     client.post(f"/i/{t}/adjust", data={"amount": "30", "direction": "-", "place": str(b)})
     assert db.connect().execute("SELECT quantity FROM stock WHERE item_id=?", (t,)).fetchone()[0] == "70"
     assert db.item(db.connect(), t)["quantity"] == "40"
@@ -1152,3 +1153,13 @@ def test_things_get_the_tags_of_their_template(client):
     client.post("/templates", data={"tid": str(tid), "name": "Tgpot", "kind": "thing", "fields": "Resistance: 10k | 100k", "pattern": "Tgpot {Resistance}", "tags": "poti, audio"})
     con = db.connect()
     assert sorted(db.tags_of(con, made)) == ["audio", "own", "poti"] and sorted(db.tags_of(con, loose)) == ["audio", "poti"]
+
+
+def test_search_needs_a_word_in_the_item_itself(client):
+    con = db.connect()
+    box = db.create(con, "container", "Sqbox", None, "labels read B10K A10K B20K A20K")
+    c10 = db.create(con, "compartment", "B10K", box); c20 = db.create(con, "compartment", "B20K", box)
+    p10 = db.create(con, "thing", "Sqpot 10k lin", c10); p20 = db.create(con, "thing", "Sqpot 20k lin", c20); con.commit()
+    found = {h["id"] for h in db.search(con, "20k", None, True)}
+    assert found == {box, c20, p20}                                      # not everything in a box that mentions 20k
+    assert {h["id"] for h in db.search(con, "sqbox sqpot", None, True)} == {p10, p20}       # the place narrows, the thing matches
