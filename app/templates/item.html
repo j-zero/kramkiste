@@ -179,7 +179,33 @@
   </div>
 </div>
 {% endif %}
-{% if item.kind != "thing" and compartment_count > 1 %}
+{% if shelf %}
+<h2 id="shelf">{{ _("Shelf view") }} <small class="muted">{{ shelf.cols }} × {{ shelf.rows }}</small></h2>
+<div class="compgrid-wrap" data-shelf>
+  <form method="post" action="/i/{{ item.id }}/shelf" hidden><input name="a"><input name="x"><input name="y"></form>
+  <div class="compgrid shelfgrid" style="grid-template-columns: repeat({{ shelf.cols }}, minmax(4.2rem, 1fr));">
+  {% for k in children if k.id in shelf.cells %}{% set cell = shelf.cells[k.id] %}
+  <div class="cell" draggable="true" data-id="{{ k.id }}" data-x="{{ cell[0] }}" data-y="{{ cell[1] }}" style="grid-column: {{ cell[0] }}; grid-row: {{ cell[1] }};"><a href="/i/{{ k.id }}" draggable="false" title="{{ k.name }}"><span><span class="icon">{{ kind_icon[k.kind] }}</span> {{ k.name }}</span>{% if k.child_count %}<small>{{ k.child_count }}</small>{% endif %}</a></div>
+  {% endfor %}
+  {% for f in shelf.free %}<div class="cell empty slot" data-x="{{ f[0] }}" data-y="{{ f[1] }}" style="grid-column: {{ f[0] }}; grid-row: {{ f[1] }};"></div>{% endfor %}
+  </div>
+  <div class="layout-bar">
+    <button type="button" data-shelf-toggle data-on="{{ _('Done') }}" data-off="{{ _('Rearrange') }}">{{ _("Rearrange") }}</button>
+    <span class="muted" data-shelf-hint hidden>{{ _("Tap a box, then the slot where it belongs. Two boxes change places.") }}</span>
+  </div>
+</div>
+{% endif %}
+{% if item.kind == "place" %}
+<details class="gridset">
+  <summary>{{ _("Set up the shelf view") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">
+    <label>{{ _("Slots (columns x rows)") }} <input name="grid" value="{% if shelf %}{{ shelf.cols }}x{{ shelf.rows }}{% endif %}" placeholder="4x5" size="6" autocomplete="off"></label>
+    <button>{{ _("Save") }}</button>
+  </form>
+  <p class="muted">{{ _("Shows the boxes and places in here as a shelf with slots that can be rearranged. A new size places everything in order again; empty removes the view.") }}</p>
+</details>
+{% endif %}
+{% if item.kind not in ("thing", "place") and compartment_count > 1 %}
 <details class="gridset">
   <summary>{{ _("Grid view") }}</summary>
   <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">

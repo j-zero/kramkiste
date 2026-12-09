@@ -615,7 +615,8 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
-        layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]),
+        layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
+        shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
         proposal=_proposal(it), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
         copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
@@ -1236,6 +1237,10 @@ def set_grid(item_id: int, c: Ctx = Depends(ctx), grid: str = Form(""), rotate: 
     """Columns x rows of the compartments ("8x4"); empty removes the grid view. A new size starts a fresh
     layout (merged compartments stay, but everything is placed in order again); rotate keeps the layout."""
     it = _get_item(c, item_id)
+    if it["kind"] == "place":                       # a shelf: slots for boxes; a new size places them in order again
+        db.set_grid(c.con, item_id, grid)
+        c.con.execute("UPDATE item SET cell='' WHERE parent_id=? AND kind != 'thing'", (item_id,))
+        return c.redirect(f"/i/{item_id}")
     comps = [k for k in db.children(c.con, item_id) if k["kind"] == "compartment"]
     lay = db.grid_layout(it, comps)
     if rotate and lay:
@@ -1294,6 +1299,25 @@ def edit_layout(item_id: int, c: Ctx = Depends(ctx), action: str = Form(""), a: 
     else:
         return c.redirect(back)
     db.save_layout(c.con, item_id, lay["cols"], lay["rows"], cells)
+    return c.redirect(back)
+
+
+@app.post("/i/{item_id}/shelf")
+def arrange_shelf(item_id: int, c: Ctx = Depends(ctx), a: str = Form(""), x: str = Form(""), y: str = Form("")):
+    """Shelf view of a place: put box a into the slot (x, y). A box that stands there changes places with it."""
+    it = _get_item(c, item_id)
+    lay = db.shelf_layout(it, [k for k in db.children(c.con, item_id) if k["kind"] != "thing"])
+    back = f"/i/{item_id}#shelf"
+    if not lay or not (a.isdigit() and int(a) in lay["cells"] and x.isdigit() and y.isdigit()):
+        return c.redirect(back)
+    cells, slot = lay["cells"], (int(x), int(y))
+    if not (1 <= slot[0] <= lay["cols"] and 1 <= slot[1] <= lay["rows"]):
+        return c.redirect(back)
+    other = next((i for i, cell in cells.items() if cell[:2] == slot), None)
+    if other:
+        cells[other] = cells[int(a)]
+    cells[int(a)] = (*slot, 1, 1)
+    db.save_layout(c.con, item_id, lay["cols"], max(lay["rows"], int(db.norm_grid(it["grid"]).split("x")[1])), cells)
     return c.redirect(back)
 
 

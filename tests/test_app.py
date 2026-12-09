@@ -1285,3 +1285,20 @@ def test_thing_page_shows_container_code_and_photo_on_top(client):
     client.post(f"/i/{nut}/photo", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
     page = client.get(f"/i/{nut}").text
     assert page.index('class="main-photo"') < page.index('class="stepper"')
+
+
+def test_shelf_view_of_a_place(client):
+    con = db.connect(); shelf = db.create(con, "place", "Regal S")
+    a, b = db.create(con, "container", "Box SA", shelf), db.create(con, "container", "Box SB", shelf); db.create(con, "thing", "Lose S", shelf)
+    con.commit(); con.close()
+    assert 'id="shelf"' not in client.get(f"/i/{shelf}").text and "Slots (columns x rows)" in client.get(f"/i/{shelf}").text
+    client.post(f"/i/{shelf}/grid", data={"grid": "2x3"})
+    page = client.get(f"/i/{shelf}").text
+    assert 'id="shelf"' in page and page.count('class="cell empty slot"') == 4 and "Lose S</span>" not in page.split('id="shelf"')[1].split("layout-bar")[0]
+    cell = lambda i: db.connect().execute("SELECT cell FROM item WHERE id=?", (i,)).fetchone()[0]
+    client.post(f"/i/{shelf}/shelf", data={"a": str(a), "x": "2", "y": "3"})          # into a free slot
+    assert cell(a) == "2,3,1,1" and cell(b) == "2,1,1,1"
+    client.post(f"/i/{shelf}/shelf", data={"a": str(a), "x": "2", "y": "1"})          # onto another box: they swap
+    assert cell(a) == "2,1,1,1" and cell(b) == "2,3,1,1"
+    client.post(f"/i/{shelf}/shelf", data={"a": str(a), "x": "9", "y": "9"})          # outside: nothing happens
+    assert cell(a) == "2,1,1,1"

@@ -502,3 +502,10 @@ details.tree[open] > summary.tree-row::before { content: "▾"; }
 .tree-tools { flex: none; }
 .move-bar { position: fixed; top: auto; left: .6rem; right: .6rem; bottom: .6rem; margin: 0; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
 body.moving main, body.moving .tree-root { padding-bottom: 6rem; }
+/* Shelf view of a place */
+.shelfgrid .cell[draggable] { cursor: grab; }
+.shelfgrid .cell a { padding: .5rem .35rem; }
+.shelfgrid .cell a .icon { color: var(--muted); }
+.shelfgrid .cell.slot { background: none; }
+.shelfgrid .cell.drop-over { border: 2px solid var(--accent); }
+.compgrid-wrap.editing .shelfgrid .cell.slot:hover { background: var(--bg); }

@@ -244,13 +244,29 @@ def _cell(text) -> tuple[int, int, int, int] | None:
     return (c, r, w, h) if min(c, r, w, h) >= 1 else None
 
 
-def grid_layout(item, comps: list) -> dict | None:
+def shelf_layout(item, boxes: list) -> dict | None:
+    """A place as a shelf: its boxes and places in a grid of slots (columns x rows, set by hand). Free slots stay
+    visible; more rows are added if the boxes do not fit."""
+    stored = norm_grid(item["grid"])
+    if item["kind"] != "place" or not stored:
+        return None
+    cols, rows = map(int, stored.split("x"))
+    lay = grid_layout(item, boxes, (cols, max(rows, -(-len(boxes) // cols)))) or {"cols": cols, "rows": rows, "cells": {}}
+    lay["rows"] = max(rows, lay["rows"])
+    taken = {(c, r) for c, r, _w, _h in lay["cells"].values()}
+    lay["free"] = [(c, r) for r in range(1, lay["rows"] + 1) for c in range(1, cols + 1) if (c, r) not in taken]
+    return lay
+
+
+def grid_layout(item, comps: list, size: tuple[int, int] | None = None) -> dict | None:
     """Where every compartment sits in the grid of its container: {cols, rows, cells: {id: (col, row, width, height)}}.
     A compartment keeps the cell stored for it (merged ones span several); all others fill the free cells in order."""
-    size = grid_of(item, len(comps))
+    size = size or grid_of(item, len(comps))
     if not size:
         return None
     cols, rows = size
+    if size and not comps:
+        return {"cols": cols, "rows": rows, "cells": {}}
     cells: dict[int, tuple[int, int, int, int]] = {}
     used: set[tuple[int, int]] = set()
     for k in comps:

@@ -1156,3 +1156,50 @@ document.querySelectorAll("[data-existing-add]").forEach((button) => button.addE
     if (qty && !qty.value.trim()) qty.focus(); else form.requestSubmit(form.querySelector("button.primary"));
   });
 }));
+
+// Shelf view of a place: boxes stand in slots. Drag a box onto a slot or another box, or switch on
+// "Rearrange" and tap the box, then the slot.
+document.querySelectorAll("[data-shelf]").forEach((wrap) => {
+  const form = wrap.querySelector("form");
+  const toggle = wrap.querySelector("[data-shelf-toggle]");
+  const hint = wrap.querySelector("[data-shelf-hint]");
+  let picked = null;
+  const put = (box, slot) => {
+    if (!box || !slot || box === slot) return;
+    form.elements.a.value = box.dataset.id;
+    form.elements.x.value = slot.dataset.x;
+    form.elements.y.value = slot.dataset.y;
+    sessionStorage.setItem("kk-shelf-edit", wrap.classList.contains("editing") ? location.pathname : "");
+    form.submit();
+  };
+  const setMode = (on) => {
+    wrap.classList.toggle("editing", on);
+    hint.hidden = !on;
+    toggle.textContent = on ? toggle.dataset.on : toggle.dataset.off;
+    picked?.classList.remove("picked");
+    picked = null;
+  };
+  toggle.addEventListener("click", () => setMode(!wrap.classList.contains("editing")));
+  wrap.querySelector(".compgrid").addEventListener("click", (e) => {
+    if (!wrap.classList.contains("editing")) return;
+    const cell = e.target.closest(".cell");
+    if (!cell) return;
+    e.preventDefault();
+    if (!picked) { if (cell.dataset.id) { picked = cell; cell.classList.add("picked"); } return; }
+    if (cell === picked) { picked.classList.remove("picked"); picked = null; return; }
+    put(picked, cell);
+  }, true);
+  let dragged = null;
+  wrap.addEventListener("dragstart", (e) => { dragged = e.target.closest?.(".cell[data-id]"); if (dragged) e.dataTransfer.effectAllowed = "move"; });
+  wrap.addEventListener("dragover", (e) => {
+    const cell = e.target.closest?.(".cell");
+    wrap.querySelectorAll(".drop-over").forEach((c) => c.classList.remove("drop-over"));
+    if (!dragged || !cell || cell === dragged) return;
+    e.preventDefault();
+    cell.classList.add("drop-over");
+  });
+  wrap.addEventListener("drop", (e) => { const cell = e.target.closest?.(".cell"); if (dragged && cell) { e.preventDefault(); put(dragged, cell); } });
+  wrap.addEventListener("dragend", () => { dragged = null; wrap.querySelectorAll(".drop-over").forEach((c) => c.classList.remove("drop-over")); });
+  if (sessionStorage.getItem("kk-shelf-edit") === location.pathname) setMode(true);   // keep rearranging after a move
+  sessionStorage.removeItem("kk-shelf-edit");
+});
