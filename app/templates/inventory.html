@@ -13,6 +13,7 @@
 {% block content %}
 <h1>{{ _("Places") if places_only else _("Inventory") }}</h1>
 {% if not places_only %}{{ invseg(_, "place", counts) }}
+<p><a class="button" href="/places">{{ _("Add places") }}</a></p>
 {% endif %}
 {{ searchbar(_) }}
 <div class="actions">

@@ -302,7 +302,7 @@ def test_places_tab(client):
     cellar = db.create(con, "place", "Cellar zq"); shelf = db.create(con, "place", "Shelf zq4", cellar)
     box = db.create(con, "container", "Box zqbox", shelf); db.create(con, "thing", "zqthing 10k", box); con.commit(); con.close()
     page = client.get("/places").text
-    assert 'href="/places"' in page and "Cellar zq" in page and "Shelf zq4" in page
+    assert 'href="/places"' in client.get("/inventory?by=place").text and "Cellar zq" in page and "Shelf zq4" in page
     assert "Box zqbox" not in page and "zqthing" not in page          # places only
 
 
@@ -928,8 +928,10 @@ def test_inventory_by_container(client):
 
 def test_header_tabs_are_icons_and_mark_the_current_page(client):
     page = client.get("/templates").text
-    assert 'href="/templates" data-tip="Templates" aria-label="Templates" class="on" aria-current="page"' in page
-    assert 'href="/inventory" data-tip="Inventory" aria-label="Inventory">' in page
+    assert 'href="/templates" data-tip="Templates" aria-label="Templates" class=" on" aria-current="page"' in page
+    assert 'href="/inventory" data-tip="Inventory" aria-label="Inventory" class="">' in page
+    assert "data-burger" in page and 'class="phone-only"' in page and 'href="/places" data-tip' not in page      # phone: burger menu; Places is part of Inventory
+    assert 'class="on-wide"' in client.get("/assistant").text
     assert page.count('aria-current="page"') == 1 and "<h1>Inventory</h1>" in client.get("/inventory").text
 
 

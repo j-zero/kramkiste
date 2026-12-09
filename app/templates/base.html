@@ -14,14 +14,20 @@
   <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}
   {% set here = request.url.path %}
+  {% macro tab(href, label, ico, starts, cls="") %}<a href="{{ href }}" data-tip="{{ label }}" aria-label="{{ label }}" class="{{ cls }}{% for st in starts if here.startswith(st) %}{% if loop.first %} on{% endif %}{% endfor %}"{% for st in starts if here.startswith(st) %}{% if loop.first %} aria-current="page"{% endif %}{% endfor %}>{% if ico == "camera" %}{{ icon_ai(22, ai) }}{% else %}{{ icon(ico, 22) }}{% endif %}<span class="lbl">{{ label }}</span></a>{% endmacro %}
   <nav class="tabs">
-    {% for href, label, ico, starts in [("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things"]), ("/scan", _("Scan"), "scan", ["/scan", "/c/"]),
-                                        ("/assistant", _("Photo"), "camera", ["/assistant", "/drafts"]), ("/new", _("New"), "plus", ["/new"]),
-                                        ("/places", _("Places"), "home", ["/places"]), ("/templates", _("Templates"), "copy", ["/templates"]),
-                                        ("/labels", _("Labels"), "tag", ["/labels"]), ("/collections", _("Collections"), "folder", ["/collections"]),
-                                        ("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/low"])] %}
-    <a href="{{ href }}" data-tip="{{ label }}" aria-label="{{ label }}"{% for st in starts if here.startswith(st) %}{% if loop.first %} class="on" aria-current="page"{% endif %}{% endfor %}>{% if ico == "camera" %}{{ icon_ai(22, ai) }}{% else %}{{ icon(ico, 22) }}{% endif %}</a>
-    {% endfor %}
+    {{ tab("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things", "/places"]) }}
+    {{ tab("/scan", _("Scan"), "scan", ["/scan", "/c/"]) }}
+    {# Photo is its own tab on the phone only; on wide screens it is part of New #}
+    {{ tab("/assistant", _("Photo"), "camera", ["/assistant", "/drafts"], "phone-only") }}
+    {{ tab("/new", _("New"), "plus", ["/new"], "on-wide" if here.startswith("/assistant") or here.startswith("/drafts") else "") }}
+    <button type="button" class="burger" aria-label="{{ _('Menu') }}" aria-expanded="false" data-burger><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <div class="more">
+      {{ tab("/templates", _("Templates"), "copy", ["/templates"]) }}
+      {{ tab("/labels", _("Labels"), "tag", ["/labels"]) }}
+      {{ tab("/collections", _("Collections"), "folder", ["/collections"]) }}
+      {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/low"]) }}
+    </div>
   </nav>
   {% endif %}
 </header>

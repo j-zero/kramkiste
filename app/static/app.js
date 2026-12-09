@@ -838,3 +838,16 @@ function unitValue(value, unit) {
   if (!unit || !value || value.endsWith(unit)) return value;
   return /\d/.test(value) ? `${value} ${unit}` : `${value}${unit}`;
 }
+
+// Burger menu in the header (phone): opens the rarely used tabs; a tap elsewhere closes it.
+document.querySelectorAll("[data-burger]").forEach((button) => {
+  const nav = button.closest("nav");
+  button.classList.toggle("has-on", !!nav.querySelector(".more a.on"));
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    button.setAttribute("aria-expanded", String(nav.classList.toggle("open")));
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".more")) { nav.classList.remove("open"); button.setAttribute("aria-expanded", "false"); }
+  });
+});
