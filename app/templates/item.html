@@ -34,6 +34,8 @@
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
 </div>
 {% endif %}
+{# Everything about the item itself. A compartment shows its contents first; this part follows below. #}
+{% set meta %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
 {% if item.kind != "thing" %}
 <form method="post" action="/series/start" class="series-start"><input type="hidden" name="item_id" value="{{ item.id }}">
@@ -129,6 +131,8 @@
   {% endfor %}
 </div>
 {% endif %}
+{% endset %}
+{% if item.kind != 'compartment' %}{{ meta }}{% endif %}
 
 {% if proposal %}
 <div class="banner proposal">
@@ -230,7 +234,7 @@
     </div>
   </form>
 </details>
-
+{% set rest %}
 
 <details>
   <summary>{{ _("Photos") }}</summary>
@@ -300,6 +304,16 @@
 </details>
 {% endif %}
 
+{% endset %}
+{% if item.kind == 'compartment' %}
+<details class="meta-more">
+  <summary>{{ _("More about this compartment") }}</summary>
+  <div class="meta-body">
+  {{ meta }}
+  {{ rest }}
+  </div>
+</details>
+{% else %}{{ rest }}{% endif %}
 <div class="actions">
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
   <form method="post" action="/i/{{ item.id }}/delete"

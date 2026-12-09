@@ -1058,3 +1058,12 @@ def test_grid_cell_shows_pieces_and_kinds(client):
     db.create(con, "thing", "Pc pot 10k", a, "", "12"); db.create(con, "thing", "Pc pot 100k", a, "", "3 Stk"); db.create(con, "thing", "Pc knob", a)
     con.commit(); con.close()
     assert ">16/3</small>" in client.get(f"/i/{box}").text        # 12 + 3 + one without a number, three different things
+
+
+def test_compartment_page_shows_contents_first(client):
+    con = db.connect(); box = db.create(con, "container", "Cfbox"); comp = db.create(con, "compartment", "Cffach", box, "cf description text")
+    db.create(con, "thing", "Cf thing", comp); con.commit(); con.close()
+    page = client.get(f"/i/{comp}").text
+    assert page.index("<h2>Contents</h2>") < page.index("More about this compartment") < page.index("cf description text") < page.index("Code and label")
+    page = client.get(f"/i/{box}").text
+    assert "More about this compartment" not in page and page.index("tagbar") < page.index("<h2>Contents</h2>")

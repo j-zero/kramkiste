@@ -384,3 +384,5 @@ dialog.lightbox .lightbox-close { position: fixed; top: .6rem; right: .6rem; wid
   color: var(--muted); font-size: .8rem; line-height: 1; cursor: pointer; }
 .compgrid .cell-edit:hover { color: var(--accent); }
 .compgrid .cell input { flex: 1; min-width: 0; width: 100%; margin: .2rem; font-size: .82rem; text-align: center; }
+details.meta-more { margin-top: 1.2rem; }
+details.meta-more > .meta-body { padding: .6rem 0 0 .8rem; border-left: 2px solid var(--line); margin-top: .5rem; }
