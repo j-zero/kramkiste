@@ -8,10 +8,11 @@
   <label class="check"><input type="checkbox" name="with_name" value="1" checked> {{ _("Print the name next to the code") }}</label>
   {% else %}
   <label class="check"><input type="radio" name="source" value="new" checked> {{ _("New blank labels") }}</label>
-  <label>{{ _("How many") }}<input name="count" type="number" min="1" max="2000" value="32" inputmode="numeric"></label>
   {% if free %}
-  <label class="check"><input type="radio" name="source" value="free"> {{ _("Print the {n} codes that are not in use again", n=free) }}</label>
+  <label class="check"><input type="radio" name="source" value="free"> {{ _("Use the {n} unused codes first, new ones fill up the page", n=free) }}</label>
   {% endif %}
+  <label>{{ _("Pages") }}<input name="pages" type="number" min="1" max="50" value="1" inputmode="numeric"></label>
+  <label>{{ _("Or an exact number of labels (optional)") }}<input name="count" type="number" min="1" max="5000" inputmode="numeric"></label>
   {% endif %}
   <fieldset class="choices">
     <legend>{{ _("Layout") }}</legend>
@@ -37,6 +38,12 @@
   <button class="primary">{{ _("Create PDF") }}</button>
 </form>
 <p class="muted">{{ _("Print at 100 % (no fit to page). The QR codes contain kramkiste://ID/CODE and are opened by the Kramkiste app or its scan page.") }}</p>
+
+{% if free %}
+<form method="post" action="/labels/unused/delete" data-confirm="{{ _('Delete the {n} unused codes? Labels already printed with them stop working.', n=free) }}">
+  <button class="danger">{{ _("Delete the {n} unused codes", n=free) }}</button>
+</form>
+{% endif %}
 
 <h2>{{ _("Label formats") }}</h2>
 <div class="list">

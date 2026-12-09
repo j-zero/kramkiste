@@ -92,8 +92,6 @@
  "Labels for": "Etiketten für",
  "Print the name next to the code": "Namen neben den Code drucken",
  "New blank labels": "Neue leere Etiketten",
- "How many": "Wie viele",
- "Print the {n} codes that are not in use again": "Die {n} unbenutzten Codes erneut drucken",
  "Label format": "Etikettenformat",
  "Positions already used on the first sheet": "Schon benutzte Plätze auf dem ersten Bogen",
  "Create PDF": "PDF erzeugen",
@@ -183,5 +181,11 @@
  "Add another photo": "Weiteres Foto aufnehmen",
  "Choose from gallery": "Aus der Galerie wählen",
  "Add photos": "Fotos hinzufügen",
- "Note for the AI (optional)": "Hinweis für die KI (optional)"
+ "Note for the AI (optional)": "Hinweis für die KI (optional)",
+ "Use the {n} unused codes first, new ones fill up the page": "Zuerst die {n} unbenutzten Codes verwenden, neue füllen die Seite auf",
+ "Pages": "Seiten",
+ "Or an exact number of labels (optional)": "Oder eine genaue Anzahl Etiketten (optional)",
+ "{n} unused codes deleted.": "{n} unbenutzte Codes gelöscht.",
+ "Delete the {n} unused codes? Labels already printed with them stop working.": "Die {n} unbenutzten Codes löschen? Damit bereits gedruckte Etiketten funktionieren dann nicht mehr.",
+ "Delete the {n} unused codes": "Die {n} unbenutzten Codes löschen"
 }

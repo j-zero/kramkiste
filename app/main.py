@@ -560,7 +560,7 @@ def labels_page(c: Ctx = Depends(ctx), item: int = 0, children: int = 0, edit: i
 
 
 @app.post("/labels/pdf")
-def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: int = Form(0),
+def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: str = Form(""), pages: str = Form("1"),
                skip: int = Form(0), items: str = Form(""), source: str = Form("new"),
                with_name: str = Form(""), layout: str = Form("notes"), mark: str = Form("k")):
     fmt = c.con.execute("SELECT * FROM label_format WHERE id=?", (format_id,)).fetchone()
@@ -573,17 +573,32 @@ def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: int = Form
             it = db.item(c.con, i)
             if it:
                 pairs.append((db.ensure_code(c.con, i), it["name"] if with_name else ""))
-    elif source == "free":
-        pairs = [(r["code"], "") for r in c.con.execute(
-            "SELECT code FROM code WHERE item_id IS NULL ORDER BY created, code")]
     else:
-        pairs = [(code, "") for code in db.new_codes(c.con, max(1, min(count, 2000)))]
+        # No exact number given: fill whole pages, taking the used positions on the first sheet into account.
+        size = labels.per_page(fmt, layout)
+        if count.strip().isdigit() and int(count) > 0:
+            wanted = int(count)
+        else:
+            n_pages = int(pages) if pages.strip().isdigit() and int(pages) > 0 else 1
+            wanted = max(1, n_pages * size - max(0, skip) % size)
+        wanted = min(wanted, 5000)
+        if source == "free":
+            # Unused codes first (they were generated before but never attached), new ones fill up.
+            pairs = [(r["code"], "") for r in c.con.execute(
+                "SELECT code FROM code WHERE item_id IS NULL ORDER BY created, code LIMIT ?", (wanted,))]
+        pairs += [(code, "") for code in db.new_codes(c.con, wanted - len(pairs))]
     if not pairs:
         return c.redirect("/labels", "There is nothing to print.")
     pdf = labels.sheet_pdf(fmt, pairs, db.instance_id(c.con), skip, layout, mark == "k")
     c.con.commit()
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": 'inline; filename="labels.pdf"'})
+
+
+@app.post("/labels/unused/delete")
+def delete_unused_codes(c: Ctx = Depends(ctx)):
+    n = c.con.execute("DELETE FROM code WHERE item_id IS NULL").rowcount
+    return c.redirect("/labels", c.t("{n} unused codes deleted.", n=n))
 
 
 @app.post("/labels/format")

@@ -198,6 +198,12 @@ def pack(fmt, layout: str) -> dict:
     return f
 
 
+def per_page(fmt, layout: str) -> int:
+    """Labels on one sheet for this format and layout (compact and QR-only are packed tighter)."""
+    f = pack(fmt, layout if layout in LAYOUTS else "notes")
+    return f["cols"] * f["rows"]
+
+
 def sheet_pdf(fmt, labels: list[tuple[str, str]], instance: str, skip: int = 0,
               layout: str = "notes", mark: bool = True) -> bytes:
     """fmt: a label_format row. labels: (code, name) pairs. skip: used positions on the first sheet.

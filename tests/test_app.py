@@ -126,7 +126,7 @@ def test_label_layouts_and_mark(client):
     for layout in ("notes", "compact", "qr"):
         for mark in ("k", ""):
             for fmt in ("1", "3", "7"):  # square, wide sheet, single wide label
-                r = client.post("/labels/pdf", data={"format_id": fmt, "count": "5", "source": "new",
+                r = client.post("/labels/pdf", data={"format_id": fmt, "count": "5", "pages": "1", "source": "new",
                                                      "layout": layout, "mark": mark})
                 assert r.content.startswith(b"%PDF"), (layout, mark, fmt)
     page = client.get("/labels").text
@@ -231,3 +231,26 @@ def test_multiple_photos(client, monkeypatch):
     shelf = int(r.headers["location"].rsplit("/", 1)[1])
     client.post(f"/i/{shelf}/photo", files=two)
     assert con.execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (shelf,)).fetchone()[0] == 4
+
+
+def test_label_pages_and_unused_codes(client):
+    import re
+    from app import db, labels
+    con = db.connect()
+    pages = lambda pdf: len(re.findall(rb"/Type\s*/Page[^s]", pdf))
+    fmt = con.execute("SELECT * FROM label_format WHERE id=1").fetchone()
+    size = labels.per_page(fmt, "notes")
+    assert size == 32 and labels.per_page(fmt, "qr") == 117
+    before = con.execute("SELECT COUNT(*) FROM code").fetchone()[0]
+    r = client.post("/labels/pdf", data={"format_id": "1", "pages": "2", "source": "new", "layout": "notes"})
+    assert pages(r.content) == 2
+    assert db.connect().execute("SELECT COUNT(*) FROM code").fetchone()[0] == before + 64
+    # with positions already used the first page has fewer labels
+    r = client.post("/labels/pdf", data={"format_id": "1", "pages": "1", "skip": "10", "source": "new", "layout": "notes"})
+    assert db.connect().execute("SELECT COUNT(*) FROM code").fetchone()[0] == before + 64 + 22
+    # unused codes come first and fill up
+    free = db.connect().execute("SELECT COUNT(*) FROM code WHERE item_id IS NULL").fetchone()[0]
+    client.post("/labels/pdf", data={"format_id": "1", "pages": "1", "source": "free", "layout": "qr"})
+    assert db.connect().execute("SELECT COUNT(*) FROM code").fetchone()[0] == before + 64 + 22 + max(0, 117 - free)
+    client.post("/labels/unused/delete")
+    assert db.connect().execute("SELECT COUNT(*) FROM code WHERE item_id IS NULL").fetchone()[0] == 0
