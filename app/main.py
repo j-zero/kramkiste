@@ -296,8 +296,12 @@ def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
     rows = c.con.execute("SELECT id,parent_id,kind,name,quantity,collection_id FROM item ORDER BY pos,id").fetchall()
     hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
     by_parent: dict = {}
+    by_id = {r["id"]: r for r in rows}
     for r in rows:
         by_parent.setdefault(r["parent_id"], []).append(r)
+    for s in c.con.execute("SELECT item_id, parent_id, quantity FROM stock"):    # also lies here
+        if s["item_id"] in by_id:
+            by_parent.setdefault(s["parent_id"], []).append({**dict(by_id[s["item_id"]]), "quantity": s["quantity"]})
 
     def build(r, depth=0):
         kids = [build(k, depth + 1) for k in by_parent.get(r["id"], [])] if depth < 30 else []
@@ -318,26 +322,29 @@ def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
 
 
 @app.get("/inventory")
-def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = ""):
+def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = "", tag: str = ""):
     """The whole tree of places, boxes and things (by place), or a flat list of things (by thing)."""
     if by == "thing":
-        return things(c, everything)
+        return things(c, everything, tag)
     return c.render("inventory.html", **_tree(c, everything, False))
 
 
-def things(c: Ctx = Depends(ctx), everything: int = 0):
+def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):
     """Flat list of every thing with its place, filtered on the page."""
-    rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
+    if tag:
+        rows = c.con.execute("SELECT i.* FROM item i JOIN tag t ON t.item_id=i.id WHERE i.kind='thing' AND t.tag=? "
+                             "ORDER BY i.name COLLATE NOCASE", (tag,)).fetchall()
+    else:
+        rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
     if not everything:
         hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
         rows = [r for r in rows if r["collection_id"] not in hidden]
     items = []
     for r in rows:
-        d = dict(r)
-        d["path"] = db.path_text(c.con, r["id"])
+        d = db._hit(c.con, r)
         d["image"] = None
         items.append(d)
-    return c.render("things.html", items=items)
+    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con))
 
 
 @app.get("/things")
@@ -443,13 +450,15 @@ def _get_item(c: Ctx, item_id: int):
 @app.get("/i/{item_id}")
 def item_page(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)
+    stocks = db.stocks(c.con, item_id) if it["kind"] == "thing" else []
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["child_count"]}
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
-        codes=db.codes_of(c.con, item_id),
+        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), known_tags=[t for t, _n in db.all_tags(c.con)],
+        stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
@@ -479,7 +488,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), tags: str = Form(""), photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
@@ -514,6 +523,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         db.assign_code(c.con, code, new_id)
     if draft:
         c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
+    db.add_tags(c.con, new_id, db.parse_tags(tags))
     for stored in _store_photos(photo):
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
@@ -526,7 +536,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
 
 
 @app.post("/i/{item_id}/adjust")
-def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), direction: str = Form("+")):
+def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), direction: str = Form("+"), place: str = Form("")):
     it = _get_item(c, item_id)
     try:
         value = abs(float(amount.strip().replace(",", ".")))
@@ -534,7 +544,8 @@ def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), di
         value = 0.0
     if value <= 0:
         return c.redirect(f"/i/{item_id}", "Enter a number greater than zero.")
-    result = db.adjust_quantity(c.con, item_id, value if direction == "+" else -value)
+    sp = int(place) if place.isdigit() and int(place) != (it["parent_id"] or 0) else None
+    result = db.adjust_quantity(c.con, item_id, value if direction == "+" else -value, sp)
     if result is None:
         return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
     old, new = result
@@ -622,6 +633,8 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     if name != it["name"]:
         parts.append(c.t("Named: {name}", name=name))
     db.update(c.con, item_id, kind, name, description, quantity)
+    if getattr(found, "tags", None):
+        db.add_tags(c.con, item_id, db.parse_tags(", ".join(found.tags)))
     if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         nodes = outline.parse(found.contents)
@@ -631,6 +644,77 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
             db.create_tree(c.con, nodes, item_id)
             parts.append(c.t("Contents added."))
     return c.redirect(after, " ".join(parts) or c.t("Photo added."))
+
+
+@app.post("/i/{item_id}/count")
+def set_count(item_id: int, c: Ctx = Depends(ctx), value: str = Form(""), place: str = Form("")):
+    """The stepper shows the total in the middle; +/- and typing set the new total for one place."""
+    it = _get_item(c, item_id)
+    try:
+        new = max(0.0, float(value.strip().replace(",", ".")))
+    except ValueError:
+        return c.redirect(f"/i/{item_id}", "Enter a number greater than zero.")
+    sp = int(place) if place.isdigit() and int(place) != (it["parent_id"] or 0) else None
+    q = (c.con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (item_id, sp)).fetchone()["quantity"]
+         if sp else it["quantity"])
+    m = db._NUMBER.match(q or "")
+    current = float(m.group(1).replace(",", ".")) if m else 0.0
+    if new == current:
+        return c.redirect(f"/i/{item_id}")
+    result = db.adjust_quantity(c.con, item_id, new - current, sp)
+    if result is None:
+        return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
+    return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=result[0] or "0", new=result[1]))
+
+
+@app.post("/i/{item_id}/stock/add")
+def stock_add(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""), target_text: str = Form(""),
+              quantity: str = Form("")):
+    """The same thing also lies in another place (with its own quantity)."""
+    _get_item(c, item_id)
+    target = _resolve_target(c, target_id, target_text)
+    if not target:
+        return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
+    error = db.add_stock(c.con, item_id, target, quantity)
+    return c.redirect(f"/i/{item_id}", error or "Place added.")
+
+
+@app.post("/i/{item_id}/stock/{parent_id}/set")
+def stock_set(item_id: int, parent_id: int, c: Ctx = Depends(ctx), quantity: str = Form("")):
+    it = _get_item(c, item_id)
+    if parent_id == it["parent_id"]:
+        db.update(c.con, item_id, it["kind"], it["name"], it["description"], quantity)
+    else:
+        c.con.execute("UPDATE stock SET quantity=? WHERE item_id=? AND parent_id=?", (quantity.strip(), item_id, parent_id))
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/stock/{parent_id}/remove")
+def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
+    it = _get_item(c, item_id)
+    if parent_id == it["parent_id"]:
+        # The first place goes away: the next one takes over.
+        nxt = c.con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid LIMIT 1", (item_id,)).fetchone()
+        if not nxt:
+            return c.redirect(f"/i/{item_id}", "A thing needs at least one place. Use Move to change it.")
+        c.con.execute("UPDATE item SET parent_id=?, quantity=? WHERE id=?", (nxt["parent_id"], nxt["quantity"], item_id))
+        parent_id = nxt["parent_id"]
+    c.con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id))
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/tags")
+def tags_add(item_id: int, c: Ctx = Depends(ctx), tags: str = Form("")):
+    _get_item(c, item_id)
+    db.add_tags(c.con, item_id, db.parse_tags(tags))
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/tags/remove")
+def tags_remove(item_id: int, c: Ctx = Depends(ctx), tag: str = Form("")):
+    _get_item(c, item_id)
+    db.remove_tag(c.con, item_id, tag)
+    return c.redirect(f"/i/{item_id}")
 
 
 @app.post("/i/{item_id}/rename")
@@ -1021,7 +1105,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
              pending_photo: str = Form(""), kind: str = Form(""), name: str = Form(""),
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
-             collection_id: str = Form(""), code: str = Form("")):
+             collection_id: str = Form(""), code: str = Form(""), tags: str = Form("")):
     """Photos and/or what the user has typed -> prefilled "new item" form plus matching items already
     in the inventory. The AI only fills what is still empty; the user's own entries stay."""
     stored = _store_photos(photo)
@@ -1038,7 +1122,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
     note = (text or description).strip()
     if not images and not note:
         return c.redirect("/new", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    form = {"name": name, "description": description, "quantity": quantity, "contents": contents,
+    form = {"name": name, "description": description, "quantity": quantity, "contents": contents, "tags": tags,
             "compartments": compartments, "visible_text": "", "collection_id": collection_id}
     new_kind = kind if kind in db.KINDS else "thing"
     candidates, verdict, error = [], None, ""
@@ -1062,6 +1146,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 if not contents.strip() and not compartments.strip():
                     form["contents"], form["compartments"] = found.contents, found.compartments or ""
                 form["visible_text"] = found.visible_text
+                fill("tags", ", ".join(found.tags))
                 # Only things are checked against the inventory. Boxes, places and compartments are
                 # often there many times over (15 identical boxes), asking would only be in the way.
                 if new_kind == "thing":

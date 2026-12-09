@@ -42,6 +42,7 @@ class Recognition(BaseModel):
     quantity: str
     visible_text: str
     search_terms: list[str]
+    tags: list[str]
 
 
 class Match(BaseModel):
@@ -139,7 +140,9 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "") ->
         "part numbers, dates); empty if none. If the photos mainly show a label, also use that "
         "text as the name.\n"
         "- search_terms: 3 to 8 single words or values someone would have used when storing "
-        "the same or a similar item, including synonyms\n\n"
+        "the same or a similar item, including synonyms\n"
+        "- tags: 1 to 4 short lowercase keywords for filtering (category, use, material, for example "
+        "'electronics', 'fastener', '3d printing'); no part numbers\n\n"
         f"{OUTLINE_RULES}\n\n"
         f"Write name, description, contents and search_terms in {language}. Say only what the photos "
         "support; if unsure what the object is, describe it plainly instead of guessing a part number."

@@ -7,7 +7,7 @@
   {% for p in path %} › <a href="/i/{{ p.id }}">{{ p.name }}</a>{% endfor %}
 </p>
 <div class="title">
-  <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if item.quantity %} <span class="pill">{{ item.quantity }}</span>{% endif %}</h1>
+  <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if total %} <span class="pill">{{ total }}</span>{% endif %}</h1>
   <button type="button" class="icon-btn edit title-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
   <form method="post" action="/i/{{ item.id }}/favorite">
     <button class="star {{ 'on' if favorite }}" title="{{ _('Favorite') }}">{{ "★" if favorite else "☆" }}</button>
@@ -20,11 +20,12 @@
   <button type="button" class="cancel">{{ _("Cancel") }}</button>
 </form>
 {% if item.kind == "thing" %}
-<form method="post" action="/i/{{ item.id }}/adjust" class="stepper">
-  <button name="direction" value="-" class="out" title="{{ _('Took out') }}">−</button>
-  <input name="amount" value="1" type="text" inputmode="decimal" aria-label="{{ _('Amount') }}">
-  <button name="direction" value="+" class="in" title="{{ _('Added') }}">+</button>
-  <span class="muted">{{ _("− took out · + added") }}</span>
+<form method="post" action="/i/{{ item.id }}/count" class="stepper" data-stepper>
+  {% if stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in stocks %}<option value="{{ s.parent_id }}" data-num="{{ s.num }}" data-unit="{{ s.unit }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
+  <button type="button" class="out" data-step="-1" title="{{ _('Took out') }}" aria-label="−1">−</button>
+  <input name="value" value="{{ stocks[0].num if stocks else '0' }}" type="text" inputmode="decimal" aria-label="{{ _('Quantity') }}">
+  <button type="button" class="in" data-step="1" title="{{ _('Added') }}" aria-label="+1">+</button>
+  <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
 {% endif %}
 {% if item.draft %}
@@ -34,6 +35,33 @@
 </div>
 {% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
+{% if item.kind == "thing" %}
+<h2>{{ _("Lies in") }}</h2>
+<div class="list stocks">
+  {% for s in stocks %}
+  <div class="stock-row">
+    <a class="grow" href="{{ '/i/%d' % s.parent_id if s.parent_id else '#' }}">{{ s.path or _("Top level") }}</a>
+    <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline"><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}"><button title="{{ _('Save') }}">✓</button></form>
+    {% if stocks|length > 1 %}<form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/remove" class="inline"><button class="icon-btn del" title="{{ _('Remove this place') }}">×</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<details>
+  <summary>{{ _("Also lies somewhere else") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/stock/add" class="stack">
+    {{ picker(_, "target_id", "target_text", _("Place"), 1) }}
+    <label>{{ _("Quantity there") }}<input name="quantity" inputmode="decimal"></label>
+    <button>{{ _("Add place") }}</button>
+  </form>
+</details>
+{% endif %}
+<div class="tagbar">
+  {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="inline"><input type="hidden" name="tag" value="{{ t }}"><a class="tag" href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="icon-btn del" title="{{ _('Remove tag') }}">×</button></form>{% endfor %}
+  <form method="post" action="/i/{{ item.id }}/tags" class="inline">
+    <input name="tags" list="known-tags" placeholder="{{ _('+ Tag') }}" size="10" autocomplete="off">
+    <datalist id="known-tags">{% for t in known_tags %}<option value="{{ t }}">{% endfor %}</datalist>
+  </form>
+</div>
 {% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
 {% if ai and item.kind != "thing" %}
 <form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">

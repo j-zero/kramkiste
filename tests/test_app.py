@@ -192,7 +192,7 @@ def test_adjust_quantity(client):
     r = client.post(f"/i/{thing}/adjust", data={"amount": "3", "direction": "+"})
     assert r.status_code == 303 and "0%20pcs" in r.headers["location"] or "3" in r.headers["location"]
     assert "3 pcs" in client.get(f"/i/{thing}").text
-    assert 'class="stepper"' in client.get(f"/i/{thing}").text
+    assert 'class="stepper"' in client.get(f"/i/{thing}").text and "data-stepper" in client.get(f"/i/{thing}").text
     assert client.post(f"/i/{thing}/adjust", data={"amount": "x", "direction": "-"}).status_code == 303
 
 
@@ -206,7 +206,7 @@ def test_multiple_photos(client, monkeypatch):
     def fake_recognize(images, language, text=""):
         seen["n"], seen["text"] = len(images), text
         return ai.Recognition(kind="container", compartments=8, contents="Compartment 1: pot 10k", name="Pot box", description="blue",
-                              quantity="", visible_text="POTS", search_terms=["pot"])
+                              quantity="", visible_text="POTS", search_terms=["pot"], tags=[])
 
     monkeypatch.setattr(ai, "enabled", lambda: True)
     monkeypatch.setattr(ai, "recognize", fake_recognize)
@@ -386,7 +386,7 @@ def test_identify_keeps_what_the_user_entered(client, monkeypatch):
     monkeypatch.setattr(ai, "enabled", lambda: True)
     monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
         kind="container", compartments=4, contents="Compartment 2: screws", name="AI box", description="AI says blue",
-        quantity="", visible_text="", search_terms=["box"]))
+        quantity="", visible_text="", search_terms=["box"], tags=[]))
     monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="new", item_id=0, reason="x"))
     jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
     page = client.post("/identify", files=[jpg]).text                           # fresh: AI fills everything
@@ -413,7 +413,7 @@ def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
     def fake(images, language, text=""):
         seen["n"], seen["text"] = len(images), text
         return ai.Recognition(kind="thing", compartments=0, contents="", name="Gadget", description="blue",
-                              quantity="20", visible_text="", search_terms=["gadget"])
+                              quantity="20", visible_text="", search_terms=["gadget"], tags=[])
 
     monkeypatch.setattr(ai, "recognize", fake)
     r = client.post(f"/i/{item_id}/recognize", data={"finish": "1", "text": "20 pieces"}, files=[jpg("b.jpg")], follow_redirects=False)
@@ -444,7 +444,7 @@ def test_no_duplicate_question_for_boxes(client, monkeypatch):
 
     def recognise(kind, name):
         monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
-            kind=kind, compartments=0, contents="", name=name, description="", quantity="", visible_text="", search_terms=[name]))
+            kind=kind, compartments=0, contents="", name=name, description="", quantity="", visible_text="", search_terms=[name], tags=[]))
 
     recognise("container", "Zzbox grey")
     page = client.post("/identify", files=[jpg]).text
@@ -460,7 +460,7 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
     monkeypatch.setattr(ai, "enabled", lambda: True)
     monkeypatch.setattr(ai, "recognize", lambda images, language, text="": ai.Recognition(
         kind="container", compartments=3, contents="Compartment 2: M3 screws", name="M3 screws", description="",
-        quantity="", visible_text="", search_terms=["screws"]))
+        quantity="", visible_text="", search_terms=["screws"], tags=[]))
     jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
     # a free code and its kind go into the draft the assistant creates from the first photo
     page = client.post("/assistant", data={"kind": "container", "code": "QQ77"}, files=[jpg]).text
@@ -504,3 +504,49 @@ def test_things_list(client):
     page = client.get("/inventory?by=thing").text
     assert "By thing" in page and "/inventory?by=thing" in client.get("/things", follow_redirects=False).headers["location"]
     assert "Zzpoti" in page and "Kiste" in page and "Kiste</strong>" not in page
+
+
+def test_thing_in_several_places_and_tags(client):
+    from app import db
+    con = db.connect()
+    a = db.create(con, "container", "Zzsortierkasten", None, "", ""); b = db.create(con, "container", "Zzbeutel", None, "", "")
+    t = db.create(con, "thing", "Zzpoti 10k", a, "", "40"); con.commit()
+    client.post(f"/i/{t}/stock/add", data={"target_id": str(b), "quantity": "100"})
+    page = client.get(f"/i/{t}").text
+    assert "Zzbeutel" in page and "140" in page                       # both places, summed quantity
+    assert "Zzpoti 10k" in client.get(f"/i/{a}").text and "Zzpoti 10k" in client.get(f"/i/{b}").text
+    assert "100" in client.get(f"/i/{b}").text                         # the quantity lying there
+    hits = db.search(db.connect(), "zzbeutel", None, True)
+    assert any(h["id"] == t for h in hits)                             # found through its second place
+    client.post(f"/i/{t}/adjust", data={"amount": "30", "direction": "-", "place": str(b)})
+    assert db.connect().execute("SELECT quantity FROM stock WHERE item_id=?", (t,)).fetchone()[0] == "70"
+    assert db.item(db.connect(), t)["quantity"] == "40"
+    client.post(f"/i/{t}/tags", data={"tags": "Electronics, 3D Printing"})
+    assert db.tags_of(db.connect(), t) == ["3d printing", "electronics"]
+    assert any(h["id"] == t for h in db.search(db.connect(), "electronics", None, True))
+    assert "Zzpoti 10k" in client.get("/inventory?by=thing&tag=electronics").text
+    assert "Zzpoti 10k" not in client.get("/inventory?by=thing&tag=nothing").text
+    client.post(f"/i/{t}/tags/remove", data={"tag": "electronics"})
+    assert db.tags_of(db.connect(), t) == ["3d printing"]
+    client.post(f"/i/{t}/stock/{a}/remove")                             # first place removed: second takes over
+    assert db.item(db.connect(), t)["parent_id"] == b
+    assert "Zzpoti 10k" in client.get("/inventory").text
+
+
+def test_stepper_sets_the_total(client):
+    from app import db
+    con = db.connect(); t = db.create(con, "thing", "Zzpoti", None, "", "40 pcs"); con.commit()
+    page = client.get(f"/i/{t}").text
+    assert 'name="value" value="40"' in page
+    client.post(f"/i/{t}/count", data={"value": "37"})
+    assert db.item(db.connect(), t)["quantity"] == "37 pcs"
+    client.post(f"/i/{t}/count", data={"value": "-5"})                       # not below zero
+    assert db.item(db.connect(), t)["quantity"] == "0 pcs"
+
+
+def test_new_form_has_one_tags_field_and_saves_tags(client):
+    from app import db
+    assert client.get("/new?nocode=1").text.count('name="tags"') == 1
+    client.post("/new", data={"kind": "thing", "name": "Zzx", "tags": "Alpha, beta"})
+    t = db.connect().execute("SELECT id FROM item WHERE name='Zzx'").fetchone()[0]
+    assert db.tags_of(db.connect(), t) == ["alpha", "beta"]

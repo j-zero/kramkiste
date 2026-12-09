@@ -44,6 +44,17 @@ CREATE TABLE IF NOT EXISTS item(
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS item_parent ON item(parent_id);
+CREATE TABLE IF NOT EXISTS stock(
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  parent_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  quantity TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(item_id, parent_id));
+CREATE INDEX IF NOT EXISTS stock_parent ON stock(parent_id);
+CREATE TABLE IF NOT EXISTS tag(
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  PRIMARY KEY(item_id, tag));
+CREATE INDEX IF NOT EXISTS tag_name ON tag(tag);
 CREATE TABLE IF NOT EXISTS code(
   code TEXT PRIMARY KEY,
   item_id INTEGER REFERENCES item(id) ON DELETE SET NULL,
@@ -186,8 +197,89 @@ def assign_code(con, code: str, item_id: int) -> None:
 
 # ------------------------------------------------------------------------ items
 
-def _search_text(name: str, description: str, quantity: str) -> str:
-    return f"{name}\n{description}\n{quantity}".casefold()
+def _search_text(name: str, description: str, quantity: str, tags: str = "") -> str:
+    return f"{name}\n{description}\n{quantity}\n{tags}".casefold()
+
+
+# ------------------------------------------------------------------------- tags
+
+def tags_of(con, item_id: int) -> list[str]:
+    return [r[0] for r in con.execute("SELECT tag FROM tag WHERE item_id=? ORDER BY tag", (item_id,))]
+
+
+def all_tags(con) -> list[tuple[str, int]]:
+    return [(r[0], r[1]) for r in con.execute("SELECT tag, COUNT(*) FROM tag GROUP BY tag ORDER BY COUNT(*) DESC, tag")]
+
+
+def parse_tags(text: str) -> list[str]:
+    out = []
+    for t in re.split(r"[,;\n#]+", text or ""):
+        t = " ".join(t.split()).lower()[:40]
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def refresh_search(con, item_id: int) -> None:
+    it = con.execute("SELECT name,description,quantity FROM item WHERE id=?", (item_id,)).fetchone()
+    if it:
+        con.execute("UPDATE item SET search=? WHERE id=?",
+                    (_search_text(it["name"], it["description"], it["quantity"], " ".join(tags_of(con, item_id))), item_id))
+
+
+def add_tags(con, item_id: int, tags: list[str]) -> None:
+    for t in tags:
+        con.execute("INSERT OR IGNORE INTO tag(item_id,tag) VALUES(?,?)", (item_id, t))
+    refresh_search(con, item_id)
+
+
+def remove_tag(con, item_id: int, tag: str) -> None:
+    con.execute("DELETE FROM tag WHERE item_id=? AND tag=?", (item_id, tag))
+    refresh_search(con, item_id)
+
+
+# ------------------------------------------------- one thing in several places
+
+def stocks(con, item_id: int) -> list[dict]:
+    """Every place a thing lies in: its own place first, then the additional ones, each with a quantity."""
+    it = item(con, item_id)
+    out = []
+    out.append({"parent_id": it["parent_id"] or 0, "quantity": it["quantity"], "primary": True,
+                "path": path_text(con, it["parent_id"], True) if it["parent_id"] else ""})
+    for r in con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (item_id,)):
+        out.append({"parent_id": r["parent_id"], "quantity": r["quantity"], "primary": False,
+                    "path": path_text(con, r["parent_id"], True)})
+    for s in out:
+        m = _NUMBER.match(s["quantity"] or "")
+        s["num"] = m.group(1).replace(",", ".") if m else ("" if (s["quantity"] or "").strip() else "0")
+        s["unit"] = m.group(2).strip() if m else ""
+    return out
+
+
+def total_quantity(quantities: list[str]) -> str:
+    """Sum of the leading numbers ("40", "100 pcs"); the unit of the first one stays."""
+    total, unit, any_number = 0.0, "", False
+    for q in quantities:
+        m = _NUMBER.match((q or "").strip())
+        if m:
+            total += float(m.group(1).replace(",", "."))
+            unit = unit or m.group(2)
+            any_number = True
+    return _fmt_number(total) + unit if any_number else (quantities[0] if quantities else "")
+
+
+def add_stock(con, item_id: int, parent_id: int, quantity: str) -> str | None:
+    it = item(con, item_id)
+    if it["kind"] != "thing":
+        return "Only things can lie in several places."
+    if parent_id == it["parent_id"] or con.execute(
+            "SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id)).fetchone():
+        return "The thing is already in this place."
+    if not it["parent_id"]:                        # no place yet: this becomes its place
+        con.execute("UPDATE item SET parent_id=?, quantity=? WHERE id=?", (parent_id, quantity.strip(), item_id))
+    else:
+        con.execute("INSERT INTO stock(item_id,parent_id,quantity) VALUES(?,?,?)", (item_id, parent_id, quantity.strip()))
+    return None
 
 
 def item(con, item_id: int):
@@ -234,10 +326,13 @@ def _fmt_number(n: float) -> str:
     return str(int(n)) if n == int(n) else f"{n:.3f}".rstrip("0").rstrip(".")
 
 
-def adjust_quantity(con, item_id: int, delta: float) -> tuple[str, str] | None:
+def adjust_quantity(con, item_id: int, delta: float, stock_parent: int | None = None) -> tuple[str, str] | None:
     """Add (or, negative, take out) an amount. The quantity is text: a leading number is changed,
     anything after it ("pcs", "kg") stays. Never goes below zero. None: the quantity is not a number."""
-    row = con.execute("SELECT quantity FROM item WHERE id=?", (item_id,)).fetchone()
+    if stock_parent:
+        row = con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (item_id, stock_parent)).fetchone()
+    else:
+        row = con.execute("SELECT quantity FROM item WHERE id=?", (item_id,)).fetchone()
     old = row["quantity"].strip()
     if old:
         m = _NUMBER.match(old)
@@ -247,9 +342,11 @@ def adjust_quantity(con, item_id: int, delta: float) -> tuple[str, str] | None:
     else:
         n, rest = 0.0, ""
     new = _fmt_number(max(0.0, n + delta)) + rest
-    it = con.execute("SELECT name, description FROM item WHERE id=?", (item_id,)).fetchone()
-    con.execute("UPDATE item SET quantity=?, search=?, updated=CURRENT_TIMESTAMP WHERE id=?",
-                (new, _search_text(it["name"], it["description"], new), item_id))
+    if stock_parent:
+        con.execute("UPDATE stock SET quantity=? WHERE item_id=? AND parent_id=?", (new, item_id, stock_parent))
+        return old, new
+    con.execute("UPDATE item SET quantity=?, updated=CURRENT_TIMESTAMP WHERE id=?", (new, item_id))
+    refresh_search(con, item_id)
     return old, new
 
 
@@ -261,7 +358,7 @@ def update(con, item_id: int, kind: str, name: str, description: str, quantity: 
         "UPDATE item SET kind=?, name=?, description=?, quantity=?, search=?, "
         "updated=CURRENT_TIMESTAMP WHERE id=?",
         (kind if kind in KINDS else "thing", name, description.strip(), quantity.strip(),
-         _search_text(name, description, quantity), item_id),
+         _search_text(name, description, quantity, " ".join(tags_of(con, item_id))), item_id),
     )
 
 
@@ -321,11 +418,19 @@ def path_text(con, item_id: int | None, include_self: bool = False) -> str:
 
 
 def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
-    return con.execute(
+    rows = con.execute(
         "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image, "
         "(SELECT COUNT(*) FROM item k WHERE k.parent_id=i.id) AS child_count "
-        f"FROM item i WHERE i.parent_id IS ? {extra_sql} "
-        "ORDER BY i.pos, i.id", (item_id, *args)).fetchall()
+        f"FROM item i WHERE (i.parent_id IS ? OR i.id IN (SELECT item_id FROM stock WHERE parent_id=?)) {extra_sql} "
+        "ORDER BY i.pos, i.id", (item_id, item_id, *args)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        if item_id and r["parent_id"] != item_id:          # lies here as an additional place: its quantity here
+            s = con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (r["id"], item_id)).fetchone()
+            d["quantity"] = s["quantity"] if s else d["quantity"]
+        out.append(d)
+    return out
 
 
 # ----------------------------------------------------------------------- search
@@ -356,7 +461,8 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
     for w in words:
         found = {r[0] for r in con.execute(
             "WITH RECURSIVE d(id) AS (SELECT id FROM item WHERE search LIKE ? ESCAPE '\\' "
-            "UNION SELECT i.id FROM item i JOIN d ON i.parent_id=d.id) SELECT id FROM d", (_like(w),))}
+            "UNION SELECT i.id FROM item i JOIN d ON i.parent_id=d.id "
+            "UNION SELECT s.item_id FROM stock s JOIN d ON s.parent_id=d.id) SELECT id FROM d", (_like(w),))}
         ids = found if ids is None else ids & found
         if not ids:
             break
@@ -414,4 +520,8 @@ def similar(con, terms: list[str], limit: int = 15) -> list[dict]:
 def _hit(con, r) -> dict:
     d = dict(r)
     d["path"] = path_text(con, r["id"])
+    extra = con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (r["id"],)).fetchall()
+    if extra:
+        d["also"] = [path_text(con, e["parent_id"], True) for e in extra]
+        d["quantity"] = total_quantity([r["quantity"], *[e["quantity"] for e in extra]])
     return d

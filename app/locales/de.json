@@ -259,5 +259,19 @@
  "Edit now": "Jetzt bearbeiten",
  "Later": "Später",
  "Started on one device, finish them on another: open one and press Edit.": "Auf einem Gerät angefangen, auf einem anderen fertig machen: Eintrag öffnen und „Bearbeiten“ tippen.",
- "Save as draft": "Als Entwurf speichern"
+ "Save as draft": "Als Entwurf speichern",
+ "Tags": "Tags",
+ "comma separated, e.g. electronics, 3d printing": "durch Komma getrennt, z. B. Elektronik, 3D-Druck",
+ "Lies in": "Liegt in",
+ "Also lies somewhere else": "Liegt auch woanders",
+ "Quantity there": "Menge dort",
+ "Add place": "Ort hinzufügen",
+ "Remove this place": "Diesen Ort entfernen",
+ "No place yet.": "Noch kein Ort.",
+ "Remove tag": "Tag entfernen",
+ "+ Tag": "+ Tag",
+ "Place added.": "Ort hinzugefügt.",
+ "Only things can lie in several places.": "Nur Dinge können an mehreren Orten liegen.",
+ "The thing is already in this place.": "Das Ding liegt schon an diesem Ort.",
+ "A thing needs at least one place. Use Move to change it.": "Ein Ding braucht mindestens einen Ort. Zum Ändern „Verschieben“ benutzen."
 }

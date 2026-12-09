@@ -510,3 +510,23 @@ document.getElementById("thing-filter")?.addEventListener("input", (e) => {
   const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
   document.querySelectorAll(".thing-item").forEach((el) => { el.hidden = !words.every((w) => el.dataset.text.includes(w)); });
 });
+
+// Stepper: the middle shows the total; - and + change it by one, typing sets it. Taps are collected
+// for a moment and saved together.
+document.querySelectorAll("[data-stepper]").forEach((form) => {
+  const input = form.elements.value;
+  const place = form.elements.place;
+  let timer;
+  const save = () => { clearTimeout(timer); timer = setTimeout(() => form.requestSubmit(), 700); };
+  form.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+    const n = Math.max(0, (parseFloat(String(input.value).replace(",", ".")) || 0) + Number(b.dataset.step));
+    input.value = String(Math.round(n * 1000) / 1000);
+    save();
+  }));
+  input.addEventListener("change", save);
+  place?.addEventListener("change", () => {
+    const o = place.selectedOptions[0];
+    input.value = o.dataset.num || "0";
+    form.querySelector(".unit").textContent = o.dataset.unit || "";
+  });
+});

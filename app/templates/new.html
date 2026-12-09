@@ -43,6 +43,7 @@
     {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path, allow_top=true, remember=true) }}
   </label>
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
+  <label>{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" placeholder="{{ _('comma separated, e.g. electronics, 3d printing') }}" autocomplete="off"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <details {{ "open" if kind != "thing" or form.contents or form.compartments }}>
