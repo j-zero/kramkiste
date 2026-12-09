@@ -4,19 +4,21 @@
     <string name="setup_title">Add a Kramkiste instance</string>
     <string name="setup_hint">Address of your server</string>
     <string name="setup_connect">Connect</string>
-    <string name="setup_invalid">Please enter a valid address and the instance ID.</string>
+    <string name="setup_invalid">Please enter a valid address.</string>
     <string name="error_title">The server cannot be reached</string>
     <string name="error_retry">Try again</string>
     <string name="error_change">Change server</string>
     <string name="no_pdf_viewer">No app found to open PDF files.</string>
     <string name="save_failed">The file could not be saved.</string>
     <string name="setup_name">Name (e.g. Home, Work)</string>
-    <string name="setup_id">Instance ID</string>
-    <string name="setup_id_help">The instance ID is shown in the web app under Settings. QR codes contain only this ID and the code, never the address.</string>
+    <string name="setup_id">Instance ID (optional, read from the server)</string>
+    <string name="setup_id_help">The app reads the instance ID from the server itself. Only fill it in if that does not work. QR codes contain only the ID and the code, never the address.</string>
     <string name="unknown_instance">The code belongs to an unknown instance (%1$s). Add it here.</string>
     <string name="back">Back</string>
     <string name="instances_title">Your Kramkiste instances</string>
     <string name="instances_help">Tap to open. Long press to remove.</string>
     <string name="instance_add">Add instance</string>
     <string name="instance_removed">%1$s removed</string>
+    <string name="setup_checking">Looking for the server…</string>
+    <string name="setup_not_found">No Kramkiste server found at this address. Check the address, or enter the instance ID (web app, Settings).</string>
 </resources>

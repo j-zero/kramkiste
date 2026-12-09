@@ -304,3 +304,13 @@ def test_parent_by_name_stays_unambiguous(client):
     assert db.unique_hit(con, hits)["name"] == "House zp"
     hits = db.search(con, "house zp ground floor", None, True, storage_only=True)
     assert db.unique_hit(con, hits)["name"] == "Ground floor"
+
+
+def test_instance_info_is_public(client):
+    from fastapi.testclient import TestClient
+    from app import db
+    with TestClient(client.app, follow_redirects=False) as anonymous:   # no session cookie
+        r = anonymous.get("/instance.json")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["app"] == "kramkiste" and data["id"] == db.instance_id(db.connect())

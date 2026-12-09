@@ -44,7 +44,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -394,7 +397,7 @@ public class MainActivity extends Activity {
         EditText name = field(col, getString(R.string.setup_name), "", false, false);
         EditText address = field(col, getString(R.string.setup_hint) + "  https://kramkiste.example.org", url, true, false);
         EditText ident = field(col, getString(R.string.setup_id), id, false, true);
-        ident.setImeOptions(EditorInfo.IME_ACTION_GO);
+        address.setImeOptions(EditorInfo.IME_ACTION_GO);
         TextView message = text(error == null ? "" : error, 14, RED, false);
         col.addView(message);
         col.addView(text(getString(R.string.setup_id_help), 12, MUTED, false));
@@ -409,27 +412,74 @@ public class MainActivity extends Activity {
 
         Runnable submit = () -> {
             String normalized = normalizeUrl(address.getText().toString());
-            String ids = ident.getText().toString().trim().toUpperCase();
-            if (normalized == null || ids.isEmpty() || !ids.matches("[A-Z0-9]{3,12}")) {
+            String typed = ident.getText().toString().trim().toUpperCase();
+            if (normalized == null || (!typed.isEmpty() && !typed.matches("[A-Z0-9]{3,12}"))) {
                 message.setText(R.string.setup_invalid);
                 return;
             }
-            String label = name.getText().toString().trim();
-            List<Instance> all = instances();
-            Instance existing = find(all, ids);
-            if (existing != null) {
-                all.remove(existing);
-            }
-            all.add(new Instance(label.isEmpty() ? Uri.parse(normalized).getHost() : label, normalized, ids));
-            saveInstances(all);
-            open(find(all, ids));
+            connect.setEnabled(false);
+            message.setTextColor(MUTED);
+            message.setText(R.string.setup_checking);
+            // The server tells its own ID (/instance.json); a typed ID is the fallback.
+            new Thread(() -> {
+                String found = fetchInstanceId(normalized);
+                runOnUiThread(() -> {
+                    connect.setEnabled(true);
+                    message.setTextColor(RED);
+                    String ids = found != null ? found : typed;
+                    if (ids.isEmpty()) {
+                        message.setText(R.string.setup_not_found);
+                        return;
+                    }
+                    String label = name.getText().toString().trim();
+                    List<Instance> all = instances();
+                    Instance existing = find(all, ids);
+                    if (existing != null) {
+                        all.remove(existing);
+                    }
+                    all.add(new Instance(label.isEmpty() ? Uri.parse(normalized).getHost() : label, normalized, ids));
+                    saveInstances(all);
+                    open(find(all, ids));
+                });
+            }).start();
         };
         connect.setOnClickListener(v -> submit.run());
-        ident.setOnEditorActionListener((v, action, event) -> {
+        address.setOnEditorActionListener((v, action, event) -> {
             submit.run();
             return true;
         });
         setScreen(col);
+    }
+
+    /** Reads {"app":"kramkiste","id":"..."} from the server; null if it is not a reachable Kramkiste. */
+    private static String fetchInstanceId(String baseUrl) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(baseUrl + "/instance.json").openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setInstanceFollowRedirects(true);
+            if (conn.getResponseCode() != 200) {
+                return null;
+            }
+            try (InputStream in = conn.getInputStream()) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[1024];
+                int n;
+                while ((n = in.read(chunk)) > 0 && bytes.size() < 4096) {
+                    bytes.write(chunk, 0, n);
+                }
+                JSONObject o = new JSONObject(bytes.toString("UTF-8"));
+                String id = o.optString("id", "").trim().toUpperCase();
+                return "kramkiste".equals(o.optString("app")) && id.matches("[A-Z0-9]{3,12}") ? id : null;
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
     }
 
     private void showInstances() {

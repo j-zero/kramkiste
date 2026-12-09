@@ -4,19 +4,21 @@
     <string name="setup_title">Kramkiste-Instanz hinzufügen</string>
     <string name="setup_hint">Adresse deines Servers</string>
     <string name="setup_connect">Verbinden</string>
-    <string name="setup_invalid">Bitte gib eine gültige Adresse und die Instanz-ID ein.</string>
+    <string name="setup_invalid">Bitte gib eine gültige Adresse ein.</string>
     <string name="error_title">Der Server ist nicht erreichbar</string>
     <string name="error_retry">Erneut versuchen</string>
     <string name="error_change">Server ändern</string>
     <string name="no_pdf_viewer">Keine App zum Öffnen von PDF-Dateien gefunden.</string>
     <string name="save_failed">Die Datei konnte nicht gespeichert werden.</string>
     <string name="setup_name">Name (z. B. Zuhause, Arbeit)</string>
-    <string name="setup_id">Instanz-ID</string>
-    <string name="setup_id_help">Die Instanz-ID steht in der Web-App unter Einstellungen. QR-Codes enthalten nur diese ID und den Code, nie die Adresse.</string>
+    <string name="setup_id">Instanz-ID (optional, wird vom Server gelesen)</string>
+    <string name="setup_id_help">Die App liest die Instanz-ID selbst vom Server. Trage sie nur ein, wenn das nicht klappt. QR-Codes enthalten nur die ID und den Code, nie die Adresse.</string>
     <string name="unknown_instance">Der Code gehört zu einer unbekannten Instanz (%1$s). Füge sie hier hinzu.</string>
     <string name="back">Zurück</string>
     <string name="instances_title">Deine Kramkiste-Instanzen</string>
     <string name="instances_help">Antippen zum Öffnen. Lange drücken zum Entfernen.</string>
     <string name="instance_add">Instanz hinzufügen</string>
     <string name="instance_removed">%1$s entfernt</string>
+    <string name="setup_checking">Suche den Server…</string>
+    <string name="setup_not_found">Unter dieser Adresse wurde kein Kramkiste-Server gefunden. Prüfe die Adresse oder trage die Instanz-ID ein (Web-App, Einstellungen).</string>
 </resources>

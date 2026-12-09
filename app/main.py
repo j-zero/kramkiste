@@ -186,6 +186,19 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/instance.json")
+def instance_info():
+    """Public on purpose: the Android app reads the instance ID from the address (and could find
+    servers on the network later). It reveals nothing that is not in every printed QR code."""
+    con = db.connect()
+    try:
+        value = db.instance_id(con)
+        con.commit()
+    finally:
+        con.close()
+    return {"app": "kramkiste", "id": value, "version": version.VERSION}
+
+
 @app.get("/manifest.webmanifest")
 def manifest():
     return JSONResponse({
