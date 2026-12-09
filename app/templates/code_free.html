@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import picker with context %}
+{% block content %}
+<h1><span class="code">{{ code }}</span></h1>
+<p>{{ _("This code is not in use yet.") }}{% if not known %} {{ _("It was not printed by this system, but it can still be used.") }}{% endif %}</p>
+<p><a class="button primary" href="/new?code={{ code }}">{{ _("Create a new item with this code") }}</a></p>
+<h2>{{ _("Or stick it on something that already exists") }}</h2>
+<form method="post" action="/c/{{ code }}/assign" class="stack">
+  {{ picker(_, "target_id", "target_text", _("Name of the item"), 0) }}
+  <button>{{ _("Assign code") }}</button>
+</form>
+{% endblock %}

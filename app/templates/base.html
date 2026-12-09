@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{ user.locale[:2] if user else 'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14181c">
+<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/">{{ app_name }}</a>
+  {% if user %}
+  <nav>
+    <a href="/scan">{{ _("Scan") }}</a>
+    <a href="/identify">{{ _("Photo") }}</a>
+    <a href="/new">{{ _("New") }}</a>
+    <a href="/labels">{{ _("Labels") }}</a>
+    <a href="/collections">{{ _("Collections") }}</a>
+    <a href="/settings">{{ _("Settings") }}</a>
+  </nav>
+  {% endif %}
+</header>
+<main>
+{% if msg %}<p class="msg">{{ _(msg) }}</p>{% endif %}
+{% block content %}{% endblock %}
+</main>
+<script src="/static/app.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

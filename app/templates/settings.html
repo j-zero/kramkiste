@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Settings") }}</h1>
+<h2>{{ user.name }}</h2>
+<form method="post" action="/settings/profile" class="stack narrow">
+  <label>{{ _("Language") }}
+    <select name="locale">{% for code, name in locales.items() %}<option value="{{ code }}" {{ "selected" if code == user.locale }}>{{ name }}</option>{% endfor %}</select>
+  </label>
+  <label>{{ _("New password (leave empty to keep it)") }}<input name="password" type="password" autocomplete="new-password"></label>
+  <button class="primary">{{ _("Save") }}</button>
+</form>
+<form method="post" action="/logout"><button>{{ _("Sign out") }}</button></form>
+
+<h2>{{ _("AI") }}</h2>
+<p>{% if ai %}{{ _("AI is set up (model {model}).", model=ai_model) }}{% else %}{{ _("AI is not set up. Everything works without it; to enable it, set ANTHROPIC_API_KEY for the container.") }}{% endif %}</p>
+
+{% if user.admin %}
+<h2>{{ _("System") }}</h2>
+<form method="post" action="/settings/system" class="stack narrow">
+  <label>{{ _("Address printed into the QR codes") }}
+    <input name="base_url" value="{{ base_url }}" placeholder="{{ effective_base_url }}">
+  </label>
+  <p class="muted">{{ _("Set this before printing labels: the address is part of every printed QR code. The short code below it works with any address.") }}</p>
+  <label>{{ _("Length of new codes") }}<input name="code_length" type="number" min="3" max="8" value="{{ code_length }}"></label>
+  <button class="primary">{{ _("Save") }}</button>
+</form>
+
+<h2>{{ _("Users") }}</h2>
+<div class="list">
+  {% for u in users %}
+  <div class="row">
+    <span class="grow"><strong>{{ u.name }}</strong> <small class="muted">{{ locales.get(u.locale, u.locale) }}{% if u.admin %} · {{ _("Administrator") }}{% endif %}</small></span>
+    <form method="post" action="/settings/users/{{ u.id }}/password" class="inline">
+      <input name="password" type="password" placeholder="{{ _('New password') }}" minlength="6" required autocomplete="new-password">
+      <button class="link">{{ _("Set") }}</button>
+    </form>
+    {% if u.id != user.id %}
+    <form method="post" action="/settings/users/{{ u.id }}/delete" data-confirm="{{ _('Delete this user?') }}"><button class="link">{{ _("Delete") }}</button></form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<form method="post" action="/settings/users" class="stack narrow">
+  <h3>{{ _("Add a user") }}</h3>
+  <label>{{ _("Name") }}<input name="name" required autocomplete="off"></label>
+  <label>{{ _("Password") }}<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+  <label>{{ _("Language") }}
+    <select name="locale">{% for code, name in locales.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select>
+  </label>
+  <label class="check"><input type="checkbox" name="admin" value="1"> {{ _("Administrator") }}</label>
+  <button class="primary">{{ _("Create") }}</button>
+</form>
+{% endif %}
+{% endblock %}

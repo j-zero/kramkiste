@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Take photo") }}</h1>
+{% if ai %}
+<p>{{ _("Photograph a thing or a handwritten label. The AI suggests a name and checks whether it is already stored somewhere. Everything can be corrected before saving.") }}</p>
+{% else %}
+<p>{{ _("AI is not set up. The photo is attached to a new item and the details are filled in by hand.") }}</p>
+{% endif %}
+<form method="post" action="/identify" enctype="multipart/form-data" class="stack" data-busy="{{ _('Working…') }}">
+  <input type="file" name="photo" accept="image/*" capture="environment" data-shrink required>
+  <button class="primary">{{ _("Continue") }}</button>
+</form>
+{% endblock %}

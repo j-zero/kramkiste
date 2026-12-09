@@ -1,0 +1,25 @@
+{% macro row(i, show_path=false) %}
+<a class="row" href="/i/{{ i.id }}">
+  <span class="icon">{{ kind_icon[i.kind] }}</span>
+  <span class="grow">
+    <strong>{{ i.name }}</strong>{% if i.quantity %} <span class="pill">{{ i.quantity }}</span>{% endif %}
+    {% if show_path and i.path %}<small>{{ i.path }}</small>{% endif %}
+    {% if i.description %}<small class="muted">{{ i.description|truncate(90) }}</small>{% endif %}
+  </span>
+  {% if i.image %}<img class="thumb" src="/media/{{ i.image }}" alt="" loading="lazy">{% endif %}
+</a>
+{% endmacro %}
+
+{% macro picker(_, id_name, text_name, placeholder, storage=1, value_id="", value_text="") %}
+<div class="picker" data-storage="{{ storage }}">
+  <input type="hidden" name="{{ id_name }}" value="{{ value_id }}">
+  <input type="text" name="{{ text_name }}" value="{{ value_text }}" placeholder="{{ placeholder }}" autocomplete="off">
+  <div class="picker-list"></div>
+</div>
+{% endmacro %}
+
+{% macro kind_select(_, selected) %}
+<select name="kind">
+  {% for k in kinds %}<option value="{{ k }}" {{ "selected" if k == selected }}>{{ _(kind_label[k]) }}</option>{% endfor %}
+</select>
+{% endmacro %}

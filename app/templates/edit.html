@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kind_select with context %}
+{% block content %}
+<h1>{{ _("Edit") }}</h1>
+<form method="post" class="stack">
+  <label>{{ _("Name") }}<input name="name" value="{{ item.name }}" required></label>
+  <label>{{ _("Kind") }}{{ kind_select(_, item.kind) }}</label>
+  <label>{{ _("Quantity") }}<input name="quantity" value="{{ item.quantity }}"></label>
+  <label>{{ _("Description") }}<textarea name="description" rows="5">{{ item.description }}</textarea></label>
+  <div class="actions">
+    <button class="primary">{{ _("Save") }}</button>
+    <a class="button" href="/i/{{ item.id }}">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}

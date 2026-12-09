@@ -1,0 +1,8 @@
+fastapi>=0.115
+uvicorn>=0.30
+jinja2>=3.1
+python-multipart>=0.0.9
+reportlab>=4.2
+segno>=1.6
+# Optional AI features only need this package plus ANTHROPIC_API_KEY.
+anthropic>=2.0

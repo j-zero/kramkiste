@@ -1,0 +1,346 @@
+"""SQLite database: schema, connection and the domain logic around items."""
+from __future__ import annotations
+
+import os
+import secrets
+import sqlite3
+from pathlib import Path
+
+DATA_DIR = Path(os.environ.get("DATA_DIR", "./data")).resolve()
+PHOTO_DIR = DATA_DIR / "photos"
+DB_PATH = DATA_DIR / "kramkiste.db"
+
+# Everything is an item in one tree; the kind only changes how it is shown.
+KINDS = ("place", "container", "compartment", "thing")
+# No 0/O, 1/I/L, so codes can be read and typed by humans.
+ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, pw TEXT NOT NULL,
+  admin INTEGER NOT NULL DEFAULT 0, locale TEXT NOT NULL DEFAULT 'en');
+CREATE TABLE IF NOT EXISTS sessions(
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS collection(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL);
+CREATE TABLE IF NOT EXISTS hidden(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  collection_id INTEGER NOT NULL REFERENCES collection(id) ON DELETE CASCADE,
+  PRIMARY KEY(user_id, collection_id));
+CREATE TABLE IF NOT EXISTS item(
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('place','container','compartment','thing')),
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  quantity TEXT NOT NULL DEFAULT '',
+  search TEXT NOT NULL DEFAULT '',
+  parent_id INTEGER REFERENCES item(id) ON DELETE CASCADE,
+  collection_id INTEGER REFERENCES collection(id) ON DELETE SET NULL,
+  pos INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS item_parent ON item(parent_id);
+CREATE TABLE IF NOT EXISTS code(
+  code TEXT PRIMARY KEY,
+  item_id INTEGER REFERENCES item(id) ON DELETE SET NULL,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS code_item ON code(item_id);
+CREATE TABLE IF NOT EXISTS photo(
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  file TEXT NOT NULL,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS favorite(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  PRIMARY KEY(user_id, item_id));
+CREATE TABLE IF NOT EXISTS label_format(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  page_w REAL NOT NULL, page_h REAL NOT NULL,
+  margin_left REAL NOT NULL, margin_top REAL NOT NULL,
+  cols INTEGER NOT NULL, rows INTEGER NOT NULL,
+  width REAL NOT NULL, height REAL NOT NULL,
+  gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
+  cut_lines INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+# name, page w/h, margin left/top, cols, rows, label w/h, gap x/y, cut lines (all mm)
+FORMATS = [
+    ("A4 cut sheet, 40 × 30 mm (4 × 8)", 210, 297, 25, 28.5, 4, 8, 40, 30, 0, 0, 1),
+    ("A4 cut sheet, 60 × 30 mm (3 × 8)", 210, 297, 15, 28.5, 3, 8, 60, 30, 0, 0, 1),
+    ("Avery L7651, 38.1 × 21.2 mm (5 × 13)", 210, 297, 4.67, 10.7, 5, 13, 38.1, 21.2, 2.54, 0, 0),
+    ("Avery L4732, 35.6 × 16.9 mm (5 × 16)", 210, 297, 11, 13.3, 5, 16, 35.6, 16.9, 2.5, 0, 0),
+    ("Avery L7160, 63.5 × 38.1 mm (3 × 7)", 210, 297, 7.21, 15.15, 3, 7, 63.5, 38.1, 2.54, 0, 0),
+    ("Herma 4336 / Avery 3474, 70 × 37 mm (3 × 8)", 210, 297, 0, 0.5, 3, 8, 70, 37, 0, 0, 0),
+    ("Label printer 62 × 29 mm (single label)", 62, 29, 0, 0, 1, 1, 62, 29, 0, 0, 0),
+    ("Label printer 40 × 30 mm (single label)", 40, 30, 0, 0, 1, 1, 40, 30, 0, 0, 0),
+]
+
+
+def connect() -> sqlite3.Connection:
+    # One connection per request; FastAPI may run dependency and endpoint on different threads.
+    con = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
+def init() -> None:
+    PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+    con = connect()
+    con.execute("PRAGMA journal_mode=WAL")
+    con.executescript(SCHEMA)
+    if not con.execute("SELECT 1 FROM label_format").fetchone():
+        con.executemany(
+            "INSERT INTO label_format(name,page_w,page_h,margin_left,margin_top,cols,rows,"
+            "width,height,gap_x,gap_y,cut_lines) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            FORMATS,
+        )
+    con.commit()
+    con.close()
+
+
+# --------------------------------------------------------------------- settings
+
+def setting(con, key: str, default: str = "") -> str:
+    r = con.execute("SELECT value FROM setting WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else default
+
+
+def set_setting(con, key: str, value: str) -> None:
+    con.execute(
+        "INSERT INTO setting(key,value) VALUES(?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, value),
+    )
+
+
+# ------------------------------------------------------------------------ codes
+
+def norm_code(text: str) -> str:
+    """Turn typed input or a scanned link into the bare code."""
+    text = text.strip().rstrip("/")
+    if "/" in text:
+        text = text.rsplit("/", 1)[1]
+    return text.upper().replace("-", "").replace(" ", "")
+
+
+def code_valid(code: str) -> bool:
+    return 3 <= len(code) <= 12 and code.isascii() and code.isalnum()
+
+
+def new_codes(con, count: int) -> list[str]:
+    length = int(setting(con, "code_length", "4"))
+    codes: list[str] = []
+    while len(codes) < count:
+        c = "".join(secrets.choice(ALPHABET) for _ in range(length))
+        try:
+            con.execute("INSERT INTO code(code) VALUES(?)", (c,))
+            codes.append(c)
+        except sqlite3.IntegrityError:
+            # Collision: once the space gets crowded, codes grow by one character.
+            used = con.execute("SELECT COUNT(*) FROM code").fetchone()[0]
+            if used > len(ALPHABET) ** length // 4:
+                length += 1
+                set_setting(con, "code_length", str(length))
+    return codes
+
+
+def codes_of(con, item_id: int) -> list[str]:
+    return [r["code"] for r in con.execute(
+        "SELECT code FROM code WHERE item_id=? ORDER BY created, code", (item_id,))]
+
+
+def ensure_code(con, item_id: int) -> str:
+    existing = codes_of(con, item_id)
+    if existing:
+        return existing[0]
+    c = new_codes(con, 1)[0]
+    con.execute("UPDATE code SET item_id=? WHERE code=?", (item_id, c))
+    return c
+
+
+def assign_code(con, code: str, item_id: int) -> None:
+    con.execute(
+        "INSERT INTO code(code,item_id) VALUES(?,?) "
+        "ON CONFLICT(code) DO UPDATE SET item_id=excluded.item_id",
+        (code, item_id),
+    )
+
+
+# ------------------------------------------------------------------------ items
+
+def _search_text(name: str, description: str, quantity: str) -> str:
+    return f"{name}\n{description}\n{quantity}".casefold()
+
+
+def item(con, item_id: int):
+    return con.execute("SELECT * FROM item WHERE id=?", (item_id,)).fetchone()
+
+
+def create(con, kind: str, name: str, parent_id: int | None = None, description: str = "",
+           quantity: str = "", collection_id: int | None = None) -> int:
+    if kind not in KINDS:
+        kind = "thing"
+    name = name.strip() or "?"
+    if parent_id:
+        parent = item(con, parent_id)
+        collection_id = parent["collection_id"] if parent else collection_id
+    pos = con.execute(
+        "SELECT COALESCE(MAX(pos),0)+1 FROM item WHERE parent_id IS ?", (parent_id,)
+    ).fetchone()[0]
+    cur = con.execute(
+        "INSERT INTO item(kind,name,description,quantity,search,parent_id,collection_id,pos) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (kind, name, description.strip(), quantity.strip(),
+         _search_text(name, description, quantity), parent_id or None, collection_id, pos),
+    )
+    return cur.lastrowid
+
+
+def create_tree(con, nodes: list[dict], parent_id: int | None) -> list[int]:
+    """Create an outline (see outline.py) below parent_id."""
+    ids = []
+    for n in nodes:
+        new = create(con, n["kind"], n["name"], parent_id, n.get("description", ""),
+                     n.get("quantity", ""))
+        ids.append(new)
+        create_tree(con, n.get("children", []), new)
+    return ids
+
+
+def update(con, item_id: int, kind: str, name: str, description: str, quantity: str) -> None:
+    name = name.strip() or "?"
+    con.execute(
+        "UPDATE item SET kind=?, name=?, description=?, quantity=?, search=?, "
+        "updated=CURRENT_TIMESTAMP WHERE id=?",
+        (kind if kind in KINDS else "thing", name, description.strip(), quantity.strip(),
+         _search_text(name, description, quantity), item_id),
+    )
+
+
+def descendant_ids(con, item_id: int) -> list[int]:
+    return [r[0] for r in con.execute(
+        "WITH RECURSIVE n(id) AS (SELECT id FROM item WHERE parent_id=? "
+        "UNION ALL SELECT i.id FROM item i JOIN n ON i.parent_id=n.id) SELECT id FROM n",
+        (item_id,))]
+
+
+def set_collection(con, item_id: int, collection_id: int | None) -> None:
+    ids = [item_id, *descendant_ids(con, item_id)]
+    con.executemany("UPDATE item SET collection_id=? WHERE id=?", [(collection_id, i) for i in ids])
+
+
+def move(con, item_id: int, target_id: int | None) -> str | None:
+    """Re-parent an item. Returns an error message (English source text) if impossible."""
+    if target_id:
+        if target_id == item_id or target_id in descendant_ids(con, item_id):
+            return "An item cannot be moved into itself."
+        target = item(con, target_id)
+        if not target:
+            return "Target not found."
+        set_collection(con, item_id, target["collection_id"])
+    con.execute("UPDATE item SET parent_id=?, updated=CURRENT_TIMESTAMP WHERE id=?",
+                (target_id or None, item_id))
+    return None
+
+
+def delete(con, item_id: int) -> None:
+    ids = [item_id, *descendant_ids(con, item_id)]
+    marks = ",".join("?" * len(ids))
+    files = [r["file"] for r in con.execute(
+        f"SELECT file FROM photo WHERE item_id IN ({marks})", ids)]
+    con.execute("DELETE FROM item WHERE id=?", (item_id,))
+    for f in files:
+        (PHOTO_DIR / f).unlink(missing_ok=True)
+
+
+def path(con, item_id: int | None) -> list[sqlite3.Row]:
+    """Chain from the root down to the item (inclusive)."""
+    chain = []
+    while item_id:
+        i = con.execute("SELECT id,name,kind,parent_id FROM item WHERE id=?", (item_id,)).fetchone()
+        if not i or len(chain) > 50:
+            break
+        chain.append(i)
+        item_id = i["parent_id"]
+    return chain[::-1]
+
+
+def path_text(con, item_id: int | None, include_self: bool = False) -> str:
+    chain = path(con, item_id)
+    if not include_self:
+        chain = chain[:-1]
+    return " › ".join(i["name"] for i in chain)
+
+
+def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
+    return con.execute(
+        "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image, "
+        "(SELECT COUNT(*) FROM item k WHERE k.parent_id=i.id) AS child_count "
+        f"FROM item i WHERE i.parent_id IS ? {extra_sql} "
+        "ORDER BY i.pos, i.id", (item_id, *args)).fetchall()
+
+
+# ----------------------------------------------------------------------- search
+
+def visible(user_id: int) -> tuple[str, tuple]:
+    """SQL condition: items from collections the user has not hidden."""
+    return ("AND (i.collection_id IS NULL OR i.collection_id NOT IN "
+            "(SELECT collection_id FROM hidden WHERE user_id=?))", (user_id,))
+
+
+def _words(text: str) -> list[str]:
+    raw = text.casefold().replace(",", " ").replace(";", " ").split()
+    return list(dict.fromkeys(raw))[:12]
+
+
+def _like(word: str) -> str:
+    return "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def search(con, text: str, user_id: int | None = None, everything: bool = False,
+           storage_only: bool = False, limit: int = 60) -> list[dict]:
+    """Every word must occur in name, description or quantity; codes match too."""
+    words = _words(text)
+    if not words:
+        return []
+    sql = ("SELECT i.* FROM item i WHERE (("
+           + " AND ".join("i.search LIKE ? ESCAPE '\\'" for _ in words) + ")")
+    args: list = [_like(w) for w in words]
+    code = norm_code(text)
+    if code_valid(code):
+        sql += " OR i.id IN (SELECT item_id FROM code WHERE code=?)"
+        args.append(code)
+    sql += ")"
+    if storage_only:
+        sql += " AND i.kind != 'thing'"
+    if user_id and not everything:
+        s, a = visible(user_id)
+        sql += " " + s
+        args += a
+    sql += " ORDER BY (instr(i.search, ?) = 0), length(i.name), i.name LIMIT ?"
+    args += [words[0], limit]
+    return [_hit(con, r) for r in con.execute(sql, args)]
+
+
+def similar(con, terms: list[str], limit: int = 15) -> list[dict]:
+    """Candidates for AI matching: the more terms match, the higher the rank."""
+    words = [w for w in _words(" ".join(terms)) if len(w) >= 2]
+    if not words:
+        return []
+    score = " + ".join("(i.search LIKE ? ESCAPE '\\')" for _ in words)
+    rows = con.execute(
+        f"SELECT i.*, ({score}) AS score FROM item i WHERE score > 0 "
+        "ORDER BY score DESC, i.updated DESC LIMIT ?", (*[_like(w) for w in words], limit))
+    return [_hit(con, r) for r in rows]
+
+
+def _hit(con, r) -> dict:
+    d = dict(r)
+    d["path"] = path_text(con, r["id"])
+    return d

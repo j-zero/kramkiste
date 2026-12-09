@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row with context %}
+{% block content %}
+<form action="/search" class="searchbar">
+  <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}" autofocus>
+  <button class="primary">{{ _("Search") }}</button>
+</form>
+<div class="actions">
+  <a class="button" href="/scan">{{ _("Scan code") }}</a>
+  <a class="button" href="/identify">{{ _("Take photo") }}</a>
+  <a class="button" href="/new">{{ _("New item") }}</a>
+</div>
+
+{% if favorites %}
+<h2>★ {{ _("Favorites") }}</h2>
+<div class="list">{% for i in favorites %}{{ row(i, true) }}{% endfor %}</div>
+{% endif %}
+
+{% for col in collections %}
+  {% set mine = roots|selectattr("collection_id", "equalto", col.id)|list %}
+  <h2>{{ col.name }}</h2>
+  {% if mine %}<div class="list">{% for i in mine %}{{ row(i) }}{% endfor %}</div>
+  {% else %}<p class="muted">{{ _("Nothing here yet.") }}</p>{% endif %}
+{% endfor %}
+
+{% set loose = roots|selectattr("collection_id", "none")|list %}
+{% if loose or not collections %}
+  <h2>{{ _("Without collection") if collections else _("Places and items") }}</h2>
+  {% if loose %}<div class="list">{% for i in loose %}{{ row(i) }}{% endfor %}</div>
+  {% else %}<p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Labels") }}</h1>
+<form method="post" action="/labels/pdf" target="_blank" class="stack">
+  {% if selected %}
+  <input type="hidden" name="items" value="{{ selected|map(attribute='id')|join(',') }}">
+  <p>{{ _("Labels for") }}: <strong>{{ selected|map(attribute="name")|join(", ")|truncate(200) }}</strong></p>
+  <label class="check"><input type="checkbox" name="with_name" value="1" checked> {{ _("Print the name next to the code") }}</label>
+  {% else %}
+  <label class="check"><input type="radio" name="source" value="new" checked> {{ _("New blank labels") }}</label>
+  <label>{{ _("How many") }}<input name="count" type="number" min="1" max="2000" value="32" inputmode="numeric"></label>
+  {% if free %}
+  <label class="check"><input type="radio" name="source" value="free"> {{ _("Print the {n} codes that are not in use again", n=free) }}</label>
+  {% endif %}
+  {% endif %}
+  <label class="check"><input type="checkbox" name="notes" value="1" checked> {{ _("Leave room for handwriting") }}</label>
+  <label>{{ _("Label format") }}
+    <select name="format_id">{% for f in formats %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>
+  </label>
+  <label>{{ _("Positions already used on the first sheet") }}<input name="skip" type="number" min="0" value="0" inputmode="numeric"></label>
+  <button class="primary">{{ _("Create PDF") }}</button>
+</form>
+<p class="muted">{{ _("Print at 100 % (no fit to page). The QR codes point to {url}.", url=base_url) }}</p>
+
+<h2>{{ _("Label formats") }}</h2>
+<div class="list">
+  {% for f in formats %}
+  <div class="row">
+    <span class="grow"><strong>{{ f.name }}</strong>
+      <small class="muted">{{ f.cols }} × {{ f.rows }}, {{ f.width }} × {{ f.height }} mm</small></span>
+    <a class="button" href="/labels?edit={{ f.id }}#format">{{ _("Edit") }}</a>
+    <form method="post" action="/labels/format/{{ f.id }}/delete" data-confirm="{{ _('Delete this format?') }}"><button class="link">{{ _("Delete") }}</button></form>
+  </div>
+  {% endfor %}
+</div>
+
+<details id="format" {{ "open" if edit }}>
+  <summary>{{ _("Edit format") if edit else _("Define a new format") }}</summary>
+  <form method="post" action="/labels/format" class="stack grid2">
+    <input type="hidden" name="format_id" value="{{ edit.id if edit else '' }}">
+    <label class="wide">{{ _("Name") }}<input name="name" value="{{ edit.name if edit else '' }}" required></label>
+    {% set fields = [("page_w", _("Page width (mm)"), 210), ("page_h", _("Page height (mm)"), 297),
+                     ("margin_left", _("Left margin (mm)"), 10), ("margin_top", _("Top margin (mm)"), 10),
+                     ("cols", _("Columns"), 3), ("rows", _("Rows"), 8),
+                     ("width", _("Label width (mm)"), 60), ("height", _("Label height (mm)"), 30),
+                     ("gap_x", _("Horizontal gap (mm)"), 0), ("gap_y", _("Vertical gap (mm)"), 0)] %}
+    {% for key, label, default in fields %}
+    <label>{{ label }}<input name="{{ key }}" type="number" step="{{ '1' if key in ('cols', 'rows') else '0.01' }}" min="0" value="{{ edit[key] if edit else default }}" required></label>
+    {% endfor %}
+    <label class="check wide"><input type="checkbox" name="cut_lines" value="1" {{ "checked" if edit and edit.cut_lines }}> {{ _("Draw cut lines (plain paper)") }}</label>
+    <button class="primary wide">{{ _("Save") }}</button>
+  </form>
+</details>
+{% endblock %}

@@ -1,0 +1,129 @@
+"""End-to-end test of the app without AI, using a throw-away data directory."""
+import io
+import os
+import re
+import tempfile
+
+import pytest
+
+os.environ["DATA_DIR"] = tempfile.mkdtemp()
+os.environ.pop("ANTHROPIC_API_KEY", None)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import db, outline  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, follow_redirects=False) as c:
+        r = c.post("/setup", data={"name": "anna", "password": "secret1", "locale": "en"})
+        assert r.status_code == 303
+        yield c
+
+
+def test_outline_parser():
+    nodes = outline.parse(
+        "Compartment 1: pot 1k linear\nFach 2: Poti 10k; 5x Knopf\nBag screws\n  M3 12 mm\n")
+    assert [n["kind"] for n in nodes] == ["compartment", "compartment", "container"]
+    assert nodes[0]["children"][0]["name"] == "pot 1k linear"
+    assert nodes[1]["children"][1] == {"kind": "thing", "name": "Knopf", "quantity": "5", "children": []}
+    assert nodes[2]["children"][0]["name"] == "M3 12 mm"
+
+
+def test_nesting_search_and_path(client):
+    # shelf -> box 19 -> organizer with 8 compartments holding pots
+    r = client.post("/new", data={"kind": "place", "name": "Shelf A"})
+    shelf = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    r = client.post("/new", data={"kind": "container", "name": "Box 19", "parent_id": str(shelf)})
+    box = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    r = client.post("/new", data={
+        "kind": "container", "name": "Pot organizer", "parent_id": str(box),
+        "contents": "Compartment 1: pot 1k linear\nCompartment 2: pot 10k linear\nCompartment 3: pot 1M log"})
+    organizer = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    page = client.get(f"/i/{organizer}").text
+    assert "Compartment 2" in page and "pot 10k linear" in page
+
+    hits = client.get("/api/search", params={"q": "pot 10k"}).json()
+    assert hits and hits[0]["name"] == "pot 10k linear"
+    assert hits[0]["path"] == "Shelf A › Box 19 › Pot organizer › Compartment 2"
+
+    # moving a box into itself is refused
+    r = client.post(f"/i/{shelf}/move", data={"target_id": str(organizer)})
+    assert "msg=" in r.headers["location"]
+
+
+def test_free_text_codes_and_labels(client):
+    r = client.post("/new", data={"kind": "thing", "name": "Chicken, 23.10.16", "quantity": "2"})
+    item = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    client.post(f"/i/{item}/code", data={"code": "hn-23"})
+    assert client.get("/c/HN23").headers["location"] == f"/i/{item}"
+    assert client.get("/search", params={"q": "chicken 23.10"}).text.count("Chicken, 23.10.16") >= 1
+    # typing a code into search jumps to the item
+    assert client.get("/search", params={"q": "hn 23"}).status_code in (200, 303)
+
+    pdf = client.post("/labels/pdf", data={"format_id": "1", "count": "40", "source": "new"})
+    assert pdf.headers["content-type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+    pdf = client.post("/labels/pdf", data={"format_id": "3", "items": str(item), "with_name": "1"})
+    assert pdf.content.startswith(b"%PDF")
+    assert client.get("/qr/HN23.svg").headers["content-type"] == "image/svg+xml"
+
+
+def test_unknown_code_offers_creation(client):
+    assert "not in use" in client.get("/c/ZZZ9").text
+
+
+def test_collections_hide_but_extended_search_finds(client):
+    client.post("/collections", data={"name": "Freezers"})
+    cid = db.connect().execute("SELECT id FROM collection").fetchone()["id"]
+    r = client.post("/new", data={"kind": "place", "name": "Freezer top", "collection_id": str(cid)})
+    freezer = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    client.post("/new", data={"kind": "thing", "name": "Peas", "parent_id": str(freezer)})
+    assert "Peas" in client.get("/search", params={"q": "peas"}).text
+    client.post(f"/collections/{cid}/toggle")
+    page = client.get("/search", params={"q": "peas"}).text
+    assert "Nothing found" in page and "1 more in hidden collections" in page
+    assert "Peas" in client.get("/search", params={"q": "peas", "everything": 1}).text
+
+
+def test_photo_upload_and_validation(client):
+    r = client.post("/new", data={"kind": "thing", "name": "Magnet"})
+    item = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    png = (b"\x89PNG\r\n\x1a\n" + b"\0" * 32)
+    client.post(f"/i/{item}/photo", files={"photo": ("a.png", io.BytesIO(png), "image/png")})
+    assert "/media/" in client.get(f"/i/{item}").text
+    r = client.post(f"/i/{item}/photo", files={"photo": ("a.txt", io.BytesIO(b"hello"), "text/plain")})
+    assert "msg=" in r.headers["location"]
+
+
+def test_translation_layers(client):
+    for locale, expected in (("de", "Suchen"), ("de-sie", "Suchen"), ("de-kinder", "Was suchst du?")):
+        client.post("/settings/profile", data={"locale": locale})
+        assert expected in client.get("/").text
+    client.post("/settings/profile", data={"locale": "de-sie"})
+    assert 'data-aim="Halten Sie die Kamera' in client.get("/scan").text
+    client.post("/settings/profile", data={"locale": "de"})
+    assert 'data-aim="Halte die Kamera' in client.get("/scan").text
+    client.post("/settings/profile", data={"locale": "en"})
+
+
+def test_ai_is_optional(client):
+    assert client.get("/identify").status_code == 200
+    r = client.post("/api/structure", data={"text": "box of pots"})
+    assert r.status_code == 503
+    r = client.post("/identify", files={"photo": ("a.png", io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"\0" * 32), "image/png")})
+    assert r.status_code == 200 and "Stored in" in r.text
+
+
+def test_auth_required():
+    with TestClient(app, follow_redirects=False) as anon:
+        assert anon.get("/").headers["location"] == "/login"
+        assert anon.get("/api/search?q=x").status_code == 303
+
+
+def test_labels_with_handwriting_space(client):
+    for fmt in ("1", "3", "7"):  # square, wide sheet, single wide label
+        r = client.post("/labels/pdf", data={"format_id": fmt, "count": "5", "source": "new", "notes": "1"})
+        assert r.content.startswith(b"%PDF"), fmt
+    assert "Leave room for handwriting" in client.get("/labels").text

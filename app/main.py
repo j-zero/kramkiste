@@ -1,0 +1,743 @@
+"""Kramkiste web application: routes, sessions and page rendering."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import ai, db, i18n, labels, outline
+
+HERE = Path(__file__).parent
+APP_NAME = os.environ.get("APP_NAME", "Kramkiste")
+SESSION_DAYS = 60
+MAX_PHOTO = 15 * 1024 * 1024
+PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp)$")
+KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
+KIND_ICON = {"place": "📍", "container": "📦", "compartment": "▦", "thing": "•"}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init()
+    _remove_stale_photos()
+    yield
+
+
+app = FastAPI(title=APP_NAME, docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+templates = Jinja2Templates(directory=HERE / "templates")
+
+
+# ------------------------------------------------------------- request context
+
+class Redirect(Exception):
+    def __init__(self, url: str):
+        self.url = url
+
+
+@app.exception_handler(Redirect)
+async def _redirect_handler(_: Request, exc: Redirect):
+    return RedirectResponse(exc.url, status_code=303)
+
+
+class Ctx:
+    """Per-request state: database connection, signed-in user and translator."""
+
+    def __init__(self, request: Request, con, user):
+        self.request, self.con, self.user = request, con, user
+        locale = user["locale"] if user else _browser_locale(request)
+        self.locale = locale
+        self.t = i18n.translator(locale)
+
+    def render(self, template: str, **data) -> Response:
+        self.con.commit()
+        return templates.TemplateResponse(self.request, template, {
+            "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
+            "kind_label": KIND_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
+            "msg": self.request.query_params.get("msg", ""), **data,
+        })
+
+    def redirect(self, url: str, msg: str = "") -> Response:
+        self.con.commit()
+        if msg:
+            url += ("&" if "?" in url else "?") + "msg=" + quote(msg)
+        return RedirectResponse(url, status_code=303)
+
+    def base_url(self) -> str:
+        return (db.setting(self.con, "base_url") or os.environ.get("BASE_URL")
+                or str(self.request.base_url)).rstrip("/")
+
+
+def _browser_locale(request: Request) -> str:
+    return "de" if request.headers.get("accept-language", "").lower().startswith("de") else "en"
+
+
+def open_ctx(request: Request):
+    con = db.connect()
+    try:
+        user = None
+        token = request.cookies.get("session")
+        if token:
+            user = con.execute(
+                "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id "
+                "WHERE s.token=? AND s.expires > datetime('now')", (token,)).fetchone()
+        yield Ctx(request, con, user)
+    finally:
+        con.close()
+
+
+def ctx(c: Ctx = Depends(open_ctx)) -> Ctx:
+    if not c.user:
+        has_users = c.con.execute("SELECT 1 FROM users").fetchone()
+        raise Redirect("/login" if has_users else "/setup")
+    return c
+
+
+def admin_ctx(c: Ctx = Depends(ctx)) -> Ctx:
+    if not c.user["admin"]:
+        raise Redirect("/")
+    return c
+
+
+# ------------------------------------------------------------------------ auth
+
+def hash_pw(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    key = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    return salt.hex() + ":" + key.hex()
+
+
+def check_pw(password: str, stored: str) -> bool:
+    try:
+        salt, key = stored.split(":")
+        test = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1)
+    except ValueError:
+        return False
+    return hmac.compare_digest(test.hex(), key)
+
+
+def _sign_in(c: Ctx, user_id: int) -> Response:
+    token = secrets.token_urlsafe(32)
+    c.con.execute("DELETE FROM sessions WHERE expires <= datetime('now')")
+    c.con.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,datetime('now',?))",
+                  (token, user_id, f"+{SESSION_DAYS} days"))
+    response = c.redirect("/")
+    response.set_cookie("session", token, max_age=SESSION_DAYS * 86400, httponly=True,
+                        samesite="lax", secure=c.request.url.scheme == "https")
+    return response
+
+
+@app.get("/setup")
+def setup_page(c: Ctx = Depends(open_ctx)):
+    if c.con.execute("SELECT 1 FROM users").fetchone():
+        return c.redirect("/login")
+    return c.render("setup.html", locales=i18n.locales(), locale=c.locale)
+
+
+@app.post("/setup")
+def setup(c: Ctx = Depends(open_ctx), name: str = Form(), password: str = Form(),
+          locale: str = Form("en")):
+    if c.con.execute("SELECT 1 FROM users").fetchone():
+        return c.redirect("/login")
+    if not name.strip() or len(password) < 6:
+        return c.redirect("/setup", "Name and a password of at least 6 characters are required.")
+    cur = c.con.execute("INSERT INTO users(name,pw,admin,locale) VALUES(?,?,1,?)",
+                        (name.strip(), hash_pw(password), locale))
+    return _sign_in(c, cur.lastrowid)
+
+
+@app.get("/login")
+def login_page(c: Ctx = Depends(open_ctx)):
+    return c.render("login.html")
+
+
+@app.post("/login")
+def login(c: Ctx = Depends(open_ctx), name: str = Form(), password: str = Form()):
+    user = c.con.execute("SELECT * FROM users WHERE name=? COLLATE NOCASE", (name.strip(),)).fetchone()
+    if not user or not check_pw(password, user["pw"]):
+        time.sleep(1)
+        return c.redirect("/login", "Wrong name or password.")
+    return _sign_in(c, user["id"])
+
+
+@app.post("/logout")
+def logout(c: Ctx = Depends(open_ctx)):
+    c.con.execute("DELETE FROM sessions WHERE token=?", (c.request.cookies.get("session", ""),))
+    response = c.redirect("/login")
+    response.delete_cookie("session")
+    return response
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return JSONResponse({
+        "name": APP_NAME, "short_name": APP_NAME, "start_url": "/", "display": "standalone",
+        "background_color": "#14181c", "theme_color": "#14181c",
+        "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml",
+                   "purpose": "any maskable"}],
+    }, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    # Served from the root so its scope covers the whole app.
+    return FileResponse(HERE / "static" / "sw.js", media_type="text/javascript")
+
+
+# ----------------------------------------------------------------------- photos
+
+def _sniff(data: bytes) -> tuple[str, str] | None:
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg", "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    return None
+
+
+def _store_photo(upload: UploadFile | None) -> tuple[str, bytes, str] | None:
+    """Save an uploaded image. Returns (file name, bytes, media type) or None."""
+    if upload is None or not upload.filename:
+        return None
+    data = upload.file.read(MAX_PHOTO + 1)
+    kind = _sniff(data)
+    if not data or len(data) > MAX_PHOTO or not kind:
+        return None
+    name = f"{uuid.uuid4().hex}.{kind[0]}"
+    (db.PHOTO_DIR / name).write_bytes(data)
+    return name, data, kind[1]
+
+
+def _attach_pending(con, item_id: int, name: str) -> None:
+    """Attach a photo that was uploaded during recognition and is not linked yet."""
+    if (PHOTO_NAME.match(name) and (db.PHOTO_DIR / name).is_file()
+            and not con.execute("SELECT 1 FROM photo WHERE file=?", (name,)).fetchone()):
+        con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, name))
+
+
+def _remove_stale_photos() -> None:
+    con = db.connect()
+    known = {r[0] for r in con.execute("SELECT file FROM photo")}
+    con.close()
+    for f in db.PHOTO_DIR.iterdir():
+        if f.name not in known and time.time() - f.stat().st_mtime > 86400:
+            f.unlink(missing_ok=True)
+
+
+@app.get("/media/{name}")
+def media(name: str, c: Ctx = Depends(ctx)):
+    if not PHOTO_NAME.match(name) or not (db.PHOTO_DIR / name).is_file():
+        return Response(status_code=404)
+    return FileResponse(db.PHOTO_DIR / name, headers={"Cache-Control": "private, max-age=31536000"})
+
+
+# ------------------------------------------------------------- home and search
+
+@app.get("/")
+def home(c: Ctx = Depends(ctx)):
+    uid = c.user["id"]
+    vis_sql, vis_args = db.visible(uid)
+    roots = db.children(c.con, None, vis_sql, vis_args)
+    collections = c.con.execute(
+        "SELECT * FROM collection WHERE id NOT IN (SELECT collection_id FROM hidden WHERE user_id=?) "
+        "ORDER BY name", (uid,)).fetchall()
+    favorites = c.con.execute(
+        "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name",
+        (uid,)).fetchall()
+    return c.render("home.html", roots=roots, collections=collections,
+                    favorites=[db._hit(c.con, f) for f in favorites])
+
+
+@app.get("/search")
+def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0):
+    code = db.norm_code(q)
+    if db.code_valid(code) and " " not in q.strip():
+        row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+        if row and row["item_id"]:
+            return c.redirect(f"/i/{row['item_id']}")
+    hits = db.search(c.con, q, c.user["id"], bool(everything))
+    hidden_hits = 0
+    if not everything:
+        hidden_hits = len(db.search(c.con, q, None, True)) - len(hits)
+    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits)
+
+
+@app.get("/api/search")
+def api_search(c: Ctx = Depends(ctx), q: str = "", storage: int = 0):
+    hits = db.search(c.con, q, c.user["id"], True, bool(storage), limit=12)
+    return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"]} for h in hits]
+
+
+# ------------------------------------------------------------------------ items
+
+def _resolve_target(c: Ctx, target_id: str, target_text: str) -> int | None:
+    """Find the storage item a picker refers to: explicit id, a code, or a unique search hit."""
+    if target_id.isdigit() and db.item(c.con, int(target_id)):
+        return int(target_id)
+    text = target_text.strip()
+    if not text:
+        return None
+    code = db.norm_code(text)
+    if db.code_valid(code):
+        row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+        if row and row["item_id"]:
+            return row["item_id"]
+    hits = db.search(c.con, text, None, True, storage_only=True, limit=2)
+    return hits[0]["id"] if len(hits) == 1 else None
+
+
+def _get_item(c: Ctx, item_id: int):
+    it = db.item(c.con, item_id)
+    if not it:
+        raise Redirect("/?msg=" + quote("This item does not exist."))
+    return it
+
+
+@app.get("/i/{item_id}")
+def item_page(item_id: int, c: Ctx = Depends(ctx)):
+    it = _get_item(c, item_id)
+    kids = db.children(c.con, item_id)
+    grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["child_count"]}
+    return c.render(
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
+        photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
+        codes=db.codes_of(c.con, item_id),
+        favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
+                               (c.user["id"], item_id)).fetchone() is not None,
+        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        descendants=len(db.descendant_ids(c.con, item_id)),
+    )
+
+
+@app.get("/new")
+def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = ""):
+    parent_item = db.item(c.con, parent) if parent else None
+    code = db.norm_code(code) if code else ""
+    return c.render(
+        "new.html", parent=parent_item,
+        parent_path=db.path_text(c.con, parent, True) if parent_item else "",
+        code=code, kind=kind or ("container" if code else "thing"),
+        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        form={}, pending_photo="", candidates=[], verdict=None,
+    )
+
+
+@app.post("/new")
+def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(""),
+             description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
+             compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
+             collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
+             photo: UploadFile | None = File(None)):
+    parent = _resolve_target(c, parent_id, parent_text)
+    if parent_text.strip() and not parent:
+        return c.redirect("/new", "The storage location was not found or is ambiguous.")
+    if not name.strip():
+        # A bare description is enough: its first line becomes the name.
+        name, _, description = description.strip().partition("\n")
+    if not name.strip():
+        return c.redirect("/new", "A name or description is required.")
+    code = db.norm_code(code) if code.strip() else ""
+    if code:
+        taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+        if not db.code_valid(code) or (taken and taken["item_id"]):
+            return c.redirect("/new", "This code is invalid or already in use.")
+    new_id = db.create(c.con, kind, name, parent, description, quantity,
+                       int(collection_id) if collection_id.isdigit() else None)
+    if compartments.isdigit():
+        db.create_tree(c.con, outline.empty_compartments(int(compartments), c.t("Compartment")), new_id)
+    db.create_tree(c.con, outline.parse(contents), new_id)
+    if code:
+        db.assign_code(c.con, code, new_id)
+    stored = _store_photo(photo)
+    if stored:
+        c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
+    if pending_photo:
+        _attach_pending(c.con, new_id, pending_photo)
+    return c.redirect(f"/i/{new_id}")
+
+
+@app.get("/i/{item_id}/edit")
+def edit_page(item_id: int, c: Ctx = Depends(ctx)):
+    return c.render("edit.html", item=_get_item(c, item_id))
+
+
+@app.post("/i/{item_id}/edit")
+def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(""),
+              description: str = Form(""), quantity: str = Form("")):
+    _get_item(c, item_id)
+    db.update(c.con, item_id, kind, name, description, quantity)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/add")
+def add_contents(item_id: int, c: Ctx = Depends(ctx), contents: str = Form(""),
+                 compartments: str = Form("")):
+    _get_item(c, item_id)
+    if compartments.isdigit():
+        existing = c.con.execute(
+            "SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (item_id,)).fetchone()[0]
+        nodes = outline.empty_compartments(existing + int(compartments), c.t("Compartment"))[existing:]
+        db.create_tree(c.con, nodes, item_id)
+    db.create_tree(c.con, outline.parse(contents), item_id)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/move")
+def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
+              target_text: str = Form(""), to_top: str = Form("")):
+    _get_item(c, item_id)
+    target = None if to_top else _resolve_target(c, target_id, target_text)
+    if not to_top and not target:
+        return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
+    error = db.move(c.con, item_id, target)
+    return c.redirect(f"/i/{item_id}", error or "")
+
+
+@app.post("/i/{item_id}/delete")
+def delete_item(item_id: int, c: Ctx = Depends(ctx)):
+    it = _get_item(c, item_id)
+    db.delete(c.con, item_id)
+    return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] else "/")
+
+
+@app.post("/i/{item_id}/favorite")
+def toggle_favorite(item_id: int, c: Ctx = Depends(ctx)):
+    _get_item(c, item_id)
+    key = (c.user["id"], item_id)
+    if c.con.execute("DELETE FROM favorite WHERE user_id=? AND item_id=?", key).rowcount == 0:
+        c.con.execute("INSERT INTO favorite(user_id,item_id) VALUES(?,?)", key)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/collection")
+def set_item_collection(item_id: int, c: Ctx = Depends(ctx), collection_id: str = Form("")):
+    it = _get_item(c, item_id)
+    if not it["parent_id"]:
+        db.set_collection(c.con, item_id, int(collection_id) if collection_id.isdigit() else None)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/photo")
+def add_photo(item_id: int, c: Ctx = Depends(ctx), photo: UploadFile | None = File(None)):
+    _get_item(c, item_id)
+    stored = _store_photo(photo)
+    if not stored:
+        return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, stored[0]))
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/photo/{photo_id}/delete")
+def delete_photo(photo_id: int, c: Ctx = Depends(ctx)):
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    c.con.execute("DELETE FROM photo WHERE id=?", (photo_id,))
+    (db.PHOTO_DIR / p["file"]).unlink(missing_ok=True)
+    return c.redirect(f"/i/{p['item_id']}")
+
+
+@app.post("/i/{item_id}/code")
+def add_code(item_id: int, c: Ctx = Depends(ctx), code: str = Form("")):
+    _get_item(c, item_id)
+    if not code.strip():
+        new = db.new_codes(c.con, 1)[0]
+        db.assign_code(c.con, new, item_id)
+        return c.redirect(f"/i/{item_id}")
+    code = db.norm_code(code)
+    taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    if not db.code_valid(code) or (taken and taken["item_id"] not in (None, item_id)):
+        return c.redirect(f"/i/{item_id}", "This code is invalid or already in use.")
+    db.assign_code(c.con, code, item_id)
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.post("/i/{item_id}/code/{code}/remove")
+def remove_code(item_id: int, code: str, c: Ctx = Depends(ctx)):
+    c.con.execute("UPDATE code SET item_id=NULL WHERE code=? AND item_id=?", (code, item_id))
+    return c.redirect(f"/i/{item_id}")
+
+
+# ---------------------------------------------------------------- codes and QR
+
+@app.get("/c/{code}")
+def open_code(code: str, c: Ctx = Depends(ctx)):
+    code = db.norm_code(code)
+    if not db.code_valid(code):
+        return c.redirect("/scan", "This is not a valid code.")
+    row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    if row and row["item_id"]:
+        return c.redirect(f"/i/{row['item_id']}")
+    return c.render("code_free.html", code=code, known=row is not None)
+
+
+@app.post("/c/{code}/assign")
+def assign_free_code(code: str, c: Ctx = Depends(ctx), target_id: str = Form(""),
+                     target_text: str = Form("")):
+    code = db.norm_code(code)
+    target = _resolve_target(c, target_id, target_text)
+    if not db.code_valid(code) or not target:
+        return c.redirect(f"/c/{code}", "The item was not found or is ambiguous.")
+    db.assign_code(c.con, code, target)
+    return c.redirect(f"/i/{target}")
+
+
+@app.get("/qr/{code}.svg")
+def qr_image(code: str, c: Ctx = Depends(ctx)):
+    code = db.norm_code(code)
+    if not db.code_valid(code):
+        return Response(status_code=404)
+    return Response(labels.qr_svg(f"{c.base_url()}/c/{code}"), media_type="image/svg+xml")
+
+
+@app.get("/scan")
+def scan_page(c: Ctx = Depends(ctx)):
+    return c.render("scan.html")
+
+
+# ----------------------------------------------------------------------- labels
+
+@app.get("/labels")
+def labels_page(c: Ctx = Depends(ctx), item: int = 0, children: int = 0, edit: int = 0):
+    selected = []
+    if item and db.item(c.con, item):
+        selected = db.children(c.con, item) if children else [db.item(c.con, item)]
+    return c.render(
+        "labels.html", selected=selected,
+        formats=c.con.execute("SELECT * FROM label_format ORDER BY id").fetchall(),
+        edit=c.con.execute("SELECT * FROM label_format WHERE id=?", (edit,)).fetchone(),
+        free=c.con.execute("SELECT COUNT(*) FROM code WHERE item_id IS NULL").fetchone()[0],
+        base_url=c.base_url(),
+    )
+
+
+@app.post("/labels/pdf")
+def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: int = Form(0),
+               skip: int = Form(0), items: str = Form(""), source: str = Form("new"),
+               with_name: str = Form(""), notes: str = Form("")):
+    fmt = c.con.execute("SELECT * FROM label_format WHERE id=?", (format_id,)).fetchone()
+    if not fmt:
+        return c.redirect("/labels", "Unknown label format.")
+    pairs: list[tuple[str, str]] = []
+    ids = [int(i) for i in items.split(",") if i.isdigit()]
+    if ids:
+        for i in ids:
+            it = db.item(c.con, i)
+            if it:
+                pairs.append((db.ensure_code(c.con, i), it["name"] if with_name else ""))
+    elif source == "free":
+        pairs = [(r["code"], "") for r in c.con.execute(
+            "SELECT code FROM code WHERE item_id IS NULL ORDER BY created, code")]
+    else:
+        pairs = [(code, "") for code in db.new_codes(c.con, max(1, min(count, 2000)))]
+    if not pairs:
+        return c.redirect("/labels", "There is nothing to print.")
+    pdf = labels.sheet_pdf(fmt, pairs, c.base_url(), skip, bool(notes))
+    c.con.commit()
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="labels.pdf"'})
+
+
+@app.post("/labels/format")
+def save_format(c: Ctx = Depends(ctx), format_id: str = Form(""), name: str = Form(),
+                page_w: float = Form(), page_h: float = Form(), margin_left: float = Form(),
+                margin_top: float = Form(), cols: int = Form(), rows: int = Form(),
+                width: float = Form(), height: float = Form(), gap_x: float = Form(0),
+                gap_y: float = Form(0), cut_lines: str = Form("")):
+    values = (name.strip() or "?", page_w, page_h, margin_left, margin_top, max(1, cols),
+              max(1, rows), width, height, gap_x, gap_y, 1 if cut_lines else 0)
+    if min(page_w, page_h, width, height) <= 0:
+        return c.redirect("/labels", "Sizes must be greater than zero.")
+    if format_id.isdigit():
+        c.con.execute(
+            "UPDATE label_format SET name=?,page_w=?,page_h=?,margin_left=?,margin_top=?,cols=?,"
+            "rows=?,width=?,height=?,gap_x=?,gap_y=?,cut_lines=? WHERE id=?", (*values, int(format_id)))
+    else:
+        c.con.execute(
+            "INSERT INTO label_format(name,page_w,page_h,margin_left,margin_top,cols,rows,width,"
+            "height,gap_x,gap_y,cut_lines) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", values)
+    return c.redirect("/labels")
+
+
+@app.post("/labels/format/{format_id}/delete")
+def delete_format(format_id: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM label_format WHERE id=?", (format_id,))
+    return c.redirect("/labels")
+
+
+# ------------------------------------------------------------------ collections
+
+@app.get("/collections")
+def collections_page(c: Ctx = Depends(ctx)):
+    rows = c.con.execute(
+        "SELECT c.*, u.name AS owner, "
+        "(SELECT COUNT(*) FROM item i WHERE i.collection_id=c.id) AS items, "
+        "EXISTS(SELECT 1 FROM hidden h WHERE h.collection_id=c.id AND h.user_id=?) AS is_hidden "
+        "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name",
+        (c.user["id"],)).fetchall()
+    return c.render("collections.html", collections=rows)
+
+
+@app.post("/collections")
+def create_collection(c: Ctx = Depends(ctx), name: str = Form()):
+    if name.strip():
+        c.con.execute("INSERT INTO collection(name,owner_id) VALUES(?,?)", (name.strip(), c.user["id"]))
+    return c.redirect("/collections")
+
+
+@app.post("/collections/{cid}/toggle")
+def toggle_collection(cid: int, c: Ctx = Depends(ctx)):
+    key = (c.user["id"], cid)
+    if c.con.execute("DELETE FROM hidden WHERE user_id=? AND collection_id=?", key).rowcount == 0:
+        c.con.execute("INSERT OR IGNORE INTO hidden(user_id,collection_id) VALUES(?,?)", key)
+    return c.redirect("/collections")
+
+
+@app.post("/collections/{cid}/rename")
+def rename_collection(cid: int, c: Ctx = Depends(ctx), name: str = Form()):
+    if name.strip():
+        c.con.execute("UPDATE collection SET name=? WHERE id=?", (name.strip(), cid))
+    return c.redirect("/collections")
+
+
+@app.post("/collections/{cid}/delete")
+def delete_collection(cid: int, c: Ctx = Depends(ctx)):
+    # Items stay; they just no longer belong to a collection.
+    c.con.execute("DELETE FROM collection WHERE id=?", (cid,))
+    return c.redirect("/collections")
+
+
+# --------------------------------------------------------------------- settings
+
+@app.get("/settings")
+def settings_page(c: Ctx = Depends(ctx)):
+    return c.render(
+        "settings.html", locales=i18n.locales(),
+        users=c.con.execute("SELECT id,name,admin,locale FROM users ORDER BY name").fetchall(),
+        base_url=db.setting(c.con, "base_url"), effective_base_url=c.base_url(),
+        code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.MODEL,
+    )
+
+
+@app.post("/settings/profile")
+def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str = Form("")):
+    if locale in i18n.locales():
+        c.con.execute("UPDATE users SET locale=? WHERE id=?", (locale, c.user["id"]))
+    if password:
+        if len(password) < 6:
+            return c.redirect("/settings", "Name and a password of at least 6 characters are required.")
+        c.con.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(password), c.user["id"]))
+    return c.redirect("/settings", "Saved.")
+
+
+@app.post("/settings/system")
+def save_system(c: Ctx = Depends(admin_ctx), base_url: str = Form(""), code_length: int = Form(4)):
+    db.set_setting(c.con, "base_url", base_url.strip().rstrip("/"))
+    db.set_setting(c.con, "code_length", str(max(3, min(code_length, 8))))
+    return c.redirect("/settings", "Saved.")
+
+
+@app.post("/settings/users")
+def create_user(c: Ctx = Depends(admin_ctx), name: str = Form(), password: str = Form(),
+                locale: str = Form("en"), admin: str = Form("")):
+    if not name.strip() or len(password) < 6:
+        return c.redirect("/settings", "Name and a password of at least 6 characters are required.")
+    if c.con.execute("SELECT 1 FROM users WHERE name=? COLLATE NOCASE", (name.strip(),)).fetchone():
+        return c.redirect("/settings", "This name is already taken.")
+    c.con.execute("INSERT INTO users(name,pw,admin,locale) VALUES(?,?,?,?)",
+                  (name.strip(), hash_pw(password), 1 if admin else 0, locale))
+    return c.redirect("/settings", "Saved.")
+
+
+@app.post("/settings/users/{uid}/password")
+def reset_password(uid: int, c: Ctx = Depends(admin_ctx), password: str = Form()):
+    if len(password) < 6:
+        return c.redirect("/settings", "Name and a password of at least 6 characters are required.")
+    c.con.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(password), uid))
+    c.con.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+    return c.redirect("/settings", "Saved.")
+
+
+@app.post("/settings/users/{uid}/delete")
+def delete_user(uid: int, c: Ctx = Depends(admin_ctx)):
+    if uid != c.user["id"]:
+        c.con.execute("DELETE FROM users WHERE id=?", (uid,))
+    return c.redirect("/settings")
+
+
+# --------------------------------------------------------------------------- AI
+
+@app.post("/api/structure")
+def api_structure(c: Ctx = Depends(ctx), text: str = Form("")):
+    """Free text -> form fields. The browser fills the form; nothing is saved here."""
+    if not ai.enabled():
+        return JSONResponse({"error": c.t("AI is not set up.")}, status_code=503)
+    if not text.strip():
+        return JSONResponse({"error": c.t("A name or description is required.")}, status_code=400)
+    try:
+        result = ai.structure(text.strip()[:6000], i18n.ai_language(c.locale))
+    except ai.AIError as e:
+        return JSONResponse({"error": c.t(str(e))}, status_code=502)
+    return result.model_dump()
+
+
+@app.get("/identify")
+def identify_page(c: Ctx = Depends(ctx)):
+    return c.render("identify.html")
+
+
+@app.post("/identify")
+def identify(c: Ctx = Depends(ctx), photo: UploadFile | None = File(None)):
+    """Photo -> prefilled "new item" form plus matching items already in the inventory."""
+    stored = _store_photo(photo)
+    if not stored:
+        return c.redirect("/identify", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    name, data, media_type = stored
+    form, candidates, verdict, error = {}, [], None, ""
+    if ai.enabled():
+        try:
+            language = i18n.ai_language(c.locale)
+            found = ai.recognize(data, media_type, language)
+            form = {"name": found.name, "description": found.description, "quantity": found.quantity,
+                    "visible_text": found.visible_text}
+            # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
+            exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
+            candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
+                                  if h["id"] not in {e["id"] for e in exact}]
+            if candidates:
+                m = ai.match(found, candidates, language)
+                verdict = {"verdict": m.verdict, "item_id": m.item_id, "reason": m.reason}
+                candidates.sort(key=lambda h: h["id"] != m.item_id)
+        except ai.AIError as e:
+            error = c.t(str(e))
+    best = next((h for h in candidates if verdict and h["id"] == verdict["item_id"]), None)
+    # "same": put it next to the match; "similar": put it into the matching storage item.
+    suggested = None
+    if best:
+        target = best["id"] if best["kind"] != "thing" else best["parent_id"]
+        suggested = db.item(c.con, target) if target else None
+    return c.render(
+        "new.html", parent=suggested,
+        parent_path=db.path_text(c.con, suggested["id"], True) if suggested else "",
+        code="", kind="thing", form=form, pending_photo=name, candidates=candidates,
+        verdict=verdict, error=error,
+        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+    )

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Welcome") }}</h1>
+<p>{{ _("Create the first account. It becomes the administrator.") }}</p>
+<form method="post" class="stack narrow">
+  <label>{{ _("Name") }}<input name="name" autocomplete="username" required autofocus></label>
+  <label>{{ _("Password") }}<input name="password" type="password" autocomplete="new-password" minlength="6" required></label>
+  <label>{{ _("Language") }}
+    <select name="locale">{% for code, name in locales.items() %}<option value="{{ code }}" {{ "selected" if code == locale }}>{{ name }}</option>{% endfor %}</select>
+  </label>
+  <button class="primary">{{ _("Create account") }}</button>
+</form>
+{% endblock %}

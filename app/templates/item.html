@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row, picker with context %}
+{% block title %}{{ item.name }} – {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs">
+  <a href="/">{{ _("Home") }}</a>
+  {% for p in path %} › <a href="/i/{{ p.id }}">{{ p.name }}</a>{% endfor %}
+</p>
+<div class="title">
+  <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if item.quantity %} <span class="pill">{{ item.quantity }}</span>{% endif %}</h1>
+  <form method="post" action="/i/{{ item.id }}/favorite">
+    <button class="star {{ 'on' if favorite }}" title="{{ _('Favorite') }}">{{ "★" if favorite else "☆" }}</button>
+  </form>
+</div>
+<p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
+{% if item.description %}<p class="pre">{{ item.description }}</p>{% endif %}
+
+{% if photos %}
+<div class="photos">
+  {% for p in photos %}
+  <figure>
+    <a href="/media/{{ p.file }}"><img src="/media/{{ p.file }}" alt="" loading="lazy"></a>
+    <form method="post" action="/photo/{{ p.id }}/delete" data-confirm="{{ _('Delete this photo?') }}"><button class="link">{{ _("Delete") }}</button></form>
+  </figure>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if children %}
+<h2>{{ _("Contents") }}</h2>
+<div class="list">
+  {% for k in children %}
+    {{ row(k) }}
+    {% if grandkids.get(k.id) %}
+    <div class="sub">{% for g in grandkids[k.id] %}<a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} ({{ g.quantity }}){% endif %}</a>{% endfor %}</div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<details {{ "open" if not children and item.kind != "thing" }}>
+  <summary>{{ _("Add contents") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/add" class="stack">
+    <label>{{ _("One line per thing or compartment") }}
+      <textarea name="contents" rows="4" placeholder="{{ _('Compartment 1: pot 10k linear') }}&#10;{{ _('5x M3 screw 12 mm') }}"></textarea>
+    </label>
+    <label>{{ _("Add empty compartments") }}<input name="compartments" type="number" min="1" max="200" inputmode="numeric"></label>
+    <div class="actions">
+      <button class="primary">{{ _("Add") }}</button>
+      <a class="button" href="/new?parent={{ item.id }}">{{ _("New item with details") }}</a>
+      <a class="button" href="/identify">{{ _("Take photo") }}</a>
+    </div>
+  </form>
+</details>
+
+<details>
+  <summary>{{ _("Photos") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/photo" enctype="multipart/form-data" class="stack">
+    <input type="file" name="photo" accept="image/*" capture="environment" data-shrink required>
+    <button class="primary">{{ _("Add photo") }}</button>
+  </form>
+</details>
+
+<details>
+  <summary>{{ _("Move") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/move" class="stack">
+    {{ picker(_, "target_id", "target_text", _("Code or name of the new location")) }}
+    <div class="actions">
+      <button class="primary">{{ _("Move") }}</button>
+      {% if item.parent_id %}<button name="to_top" value="1">{{ _("Move to top level") }}</button>{% endif %}
+    </div>
+  </form>
+</details>
+
+<details>
+  <summary>{{ _("Code and label") }}</summary>
+  {% for code in codes %}
+  <div class="coderow">
+    <img class="qr" src="/qr/{{ code }}.svg" alt="QR">
+    <div>
+      <div class="code big">{{ code }}</div>
+      <form method="post" action="/i/{{ item.id }}/code/{{ code }}/remove" data-confirm="{{ _('Detach this code from the item?') }}"><button class="link">{{ _("Detach") }}</button></form>
+    </div>
+  </div>
+  {% endfor %}
+  <form method="post" action="/i/{{ item.id }}/code" class="stack">
+    <label>{{ _("Code of a printed label (leave empty for a new code)") }}<input name="code" class="code" autocapitalize="characters" autocomplete="off"></label>
+    <div class="actions">
+      <button class="primary">{{ _("Assign code") }}</button>
+      <a class="button" href="/labels?item={{ item.id }}">{{ _("Print label") }}</a>
+      {% if children %}<a class="button" href="/labels?item={{ item.id }}&children=1">{{ _("Print labels for contents") }}</a>{% endif %}
+    </div>
+  </form>
+</details>
+
+{% if not item.parent_id and collections %}
+<details>
+  <summary>{{ _("Collection") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/collection" class="stack">
+    <select name="collection_id">
+      <option value="">{{ _("Without collection") }}</option>
+      {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if col.id == item.collection_id }}>{{ col.name }}</option>{% endfor %}
+    </select>
+    <button class="primary">{{ _("Save") }}</button>
+  </form>
+</details>
+{% endif %}
+
+<div class="actions">
+  <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
+  <form method="post" action="/i/{{ item.id }}/delete"
+        data-confirm="{{ _('Delete this item and the {n} items inside it?', n=descendants) if descendants else _('Delete this item?') }}">
+    <button class="danger">{{ _("Delete") }}</button>
+  </form>
+</div>
+{% endblock %}

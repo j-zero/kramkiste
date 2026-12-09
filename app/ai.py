@@ -1,0 +1,157 @@
+"""Optional AI helpers (Claude). The app works without this module being usable:
+no API key or no `anthropic` package simply means `enabled()` is False.
+"""
+from __future__ import annotations
+
+import base64
+import os
+from typing import Literal
+
+from pydantic import BaseModel
+
+MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5")
+EFFORT = os.environ.get("AI_EFFORT", "low")
+
+OUTLINE_RULES = """Outline notation for contents (plain text):
+- one line per compartment or thing; two spaces of indentation mean "is inside the line above"
+- "Compartment 3: thing a; thing b" puts things into a compartment on one line
+- a leading quantity is written as "5x name"
+- empty compartments are just "Compartment 1", "Compartment 2", ...
+Use the user's language for the compartment word and all names."""
+
+
+class AIError(Exception):
+    pass
+
+
+class Structure(BaseModel):
+    kind: Literal["place", "container", "compartment", "thing"]
+    name: str
+    description: str
+    quantity: str
+    contents: str
+
+
+class Recognition(BaseModel):
+    name: str
+    description: str
+    quantity: str
+    visible_text: str
+    search_terms: list[str]
+
+
+class Match(BaseModel):
+    verdict: Literal["same", "similar", "new"]
+    item_id: int
+    reason: str
+
+
+def enabled() -> bool:
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return False
+    try:
+        import anthropic  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _ask(schema: type[BaseModel], system: str, content: list | str):
+    import anthropic
+
+    client = anthropic.Anthropic()
+    try:
+        # Server-side fallback: if the model declines, the API retries on a fallback model.
+        response = client.beta.messages.parse(
+            model=MODEL,
+            max_tokens=8000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            system=system,
+            output_config={"effort": EFFORT},
+            output_format=schema,
+            messages=[{"role": "user", "content": content}],
+        )
+    except anthropic.AuthenticationError as e:
+        raise AIError("The AI service rejected the API key.") from e
+    except anthropic.RateLimitError as e:
+        raise AIError("The AI service is busy. Try again in a moment.") from e
+    except anthropic.APIStatusError as e:
+        raise AIError(f"AI service error ({e.status_code}).") from e
+    except anthropic.APIConnectionError as e:
+        raise AIError("The AI service is not reachable.") from e
+    if response.stop_reason == "refusal" or response.parsed_output is None:
+        raise AIError("The AI gave no usable answer.")
+    return response.parsed_output
+
+
+def structure(text: str, language: str) -> Structure:
+    """Turn a free-form description of a box, bag or organizer into structured fields."""
+    system = (
+        "You help catalogue a home inventory of parts and supplies. The user describes one "
+        "storage item (a box, bag, organizer with compartments, shelf, or a single thing) in "
+        "loose words. Return it structured.\n"
+        "- name: short and searchable, the way one would label the box\n"
+        "- description: remaining details worth keeping; empty if there are none\n"
+        "- quantity: only if a count for the item itself is stated\n"
+        "- contents: what is inside, in the outline notation below; empty if nothing is stated. "
+        "If compartments are mentioned with a count but no contents, list them empty. If values "
+        "are listed for compartments, put one per compartment in the given order and repeat the "
+        "shared words in each name so every line can be found on its own "
+        "(for example 'pot 10k linear').\n\n"
+        f"{OUTLINE_RULES}\n\nWrite all output text in {language}. Do not invent details."
+    )
+    return _ask(Structure, system, text)
+
+
+def recognize(image: bytes, media_type: str, language: str) -> Recognition:
+    """Look at a photo of an object or of a handwritten/printed label."""
+    system = (
+        "You help catalogue a home inventory (electronic parts, hardware, tools, household "
+        "supplies, frozen food). You get one photo: either an object to be catalogued, or a "
+        "label or handwritten note on a box or bag.\n"
+        "- name: short, specific, searchable (type plus the key value or size)\n"
+        "- description: further details you can actually see (markings, colour, dimensions)\n"
+        "- quantity: a count if several identical pieces are visible, otherwise empty\n"
+        "- visible_text: text readable in the photo, transcribed exactly (labels, handwriting, "
+        "part numbers, dates); empty if none. If the photo mainly shows a label, also use that "
+        "text as the name.\n"
+        "- search_terms: 3 to 8 single words or values someone would have used when storing "
+        "the same or a similar item, including synonyms\n\n"
+        f"Write name, description and search_terms in {language}. Say only what the photo "
+        "supports; if unsure what the object is, describe it plainly instead of guessing a part number."
+    )
+    content = [
+        {"type": "image", "source": {"type": "base64", "media_type": media_type,
+                                     "data": base64.standard_b64encode(image).decode()}},
+        {"type": "text", "text": "Catalogue this photo."},
+    ]
+    return _ask(Recognition, system, content)
+
+
+def match(found: Recognition, candidates: list[dict], language: str) -> Match:
+    """Decide whether a recognised object is already in the inventory."""
+    system = (
+        "A photographed object was described, and the inventory was searched for candidates. "
+        "Decide where the object belongs.\n"
+        "- verdict 'same': one candidate is the same kind of part (same type and value), so the "
+        "object belongs with it; item_id is that candidate\n"
+        "- verdict 'similar': no identical part, but a candidate holds closely related things and "
+        "is a sensible place to put it; item_id is that candidate\n"
+        "- verdict 'new': nothing fits; item_id is 0\n"
+        f"- reason: one short sentence in {language}\n"
+        "Only use ids from the candidate list."
+    )
+    lines = "\n".join(
+        f"id {c['id']} | {c['kind']} | {c['path'] + ' › ' if c['path'] else ''}{c['name']}"
+        + (f" | {c['description'][:120]}" if c["description"] else "")
+        for c in candidates
+    )
+    text = (
+        f"Object: {found.name}\nDetails: {found.description}\n"
+        f"Text on it: {found.visible_text}\n\nCandidates:\n{lines}"
+    )
+    result = _ask(Match, system, text)
+    if result.item_id not in {c["id"] for c in candidates}:
+        return Match(verdict="new", item_id=0, reason=result.reason)
+    return result

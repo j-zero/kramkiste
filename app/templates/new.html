@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row, picker, kind_select with context %}
+{% block content %}
+<h1>{{ _("New item") }}</h1>
+{% if error %}<p class="msg">{{ error }}</p>{% endif %}
+
+{% if pending_photo %}
+<img class="preview" src="/media/{{ pending_photo }}" alt="">
+{% if form.visible_text %}<p class="muted">{{ _("Text in the photo") }}: <span class="pre">{{ form.visible_text }}</span></p>{% endif %}
+{% endif %}
+
+{% if candidates %}
+<section class="box">
+  <h2>{{ _("Already in the inventory?") }}</h2>
+  {% if verdict %}
+  <p><strong>
+    {% if verdict.verdict == "same" %}{{ _("This looks like something that is already stored.") }}
+    {% elif verdict.verdict == "similar" %}{{ _("Nothing identical, but similar things are stored here.") }}
+    {% else %}{{ _("This seems to be new.") }}{% endif %}
+  </strong> {{ verdict.reason }}</p>
+  {% endif %}
+  <div class="list">{% for i in candidates[:6] %}{{ row(i, true) }}{% endfor %}</div>
+</section>
+{% endif %}
+
+{% if ai and not pending_photo %}
+<section class="box" id="ai-box" data-working="{{ _('Working…') }}" data-failed="{{ _('That did not work.') }}">
+  <label>{{ _("Describe it in your own words") }}
+    <textarea id="ai-text" rows="3" placeholder="{{ _('Organizer with 8 compartments, linear pots 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M') }}"></textarea>
+  </label>
+  <button type="button" id="ai-button">{{ _("Fill in the form with AI") }}</button>
+  <span id="ai-status" class="muted"></span>
+</section>
+{% endif %}
+
+<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form">
+  <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
+  <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" {{ "autofocus" if not ai }}></label>
+  <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
+  <label>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
+  <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
+  <label>{{ _("Stored in") }}
+    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path) }}
+  </label>
+  <details {{ "open" if kind != "thing" }}>
+    <summary>{{ _("Contents and compartments") }}</summary>
+    <label>{{ _("One line per thing or compartment") }}
+      <textarea name="contents" rows="5" placeholder="{{ _('Compartment 1: pot 10k linear') }}&#10;{{ _('5x M3 screw 12 mm') }}"></textarea>
+    </label>
+    <label>{{ _("Add empty compartments") }}<input name="compartments" type="number" min="1" max="200" inputmode="numeric"></label>
+  </details>
+  <details {{ "open" if code }}>
+    <summary>{{ _("Code, photo, collection") }}</summary>
+    <label>{{ _("Code of a printed label") }}<input name="code" value="{{ code }}" class="code" autocapitalize="characters" autocomplete="off"></label>
+    {% if not pending_photo %}
+    <label>{{ _("Photo") }}<input type="file" name="photo" accept="image/*" capture="environment" data-shrink></label>
+    {% endif %}
+    {% if collections %}
+    <label>{{ _("Collection (only for the top level)") }}
+      <select name="collection_id">
+        <option value="">{{ _("Without collection") }}</option>
+        {% for col in collections %}<option value="{{ col.id }}">{{ col.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+  </details>
+  <button class="primary">{{ _("Save") }}</button>
+</form>
+{% endblock %}

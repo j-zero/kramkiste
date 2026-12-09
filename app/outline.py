@@ -1,0 +1,81 @@
+"""Outline: one line per compartment or thing, indentation means "is inside".
+
+Example:
+
+    Compartment 1: pot 1k linear
+    Compartment 2: pot 10k linear; pot 20k linear
+    Bag heat shrink
+      3x heat shrink tube 6 mm red
+
+The web UI uses this notation, and the AI returns its proposals in it, so every
+result can be corrected by hand before it is saved.
+"""
+from __future__ import annotations
+
+import re
+
+# Leading words that decide the kind of a line. Add words for further languages here.
+WORDS = {
+    "compartment": ("compartment", "slot", "drawer", "tray", "fach", "schublade", "lade", "einsatz"),
+    "container": ("box", "bag", "bin", "case", "jar", "crate", "pouch", "organizer",
+                  "kiste", "tüte", "tuete", "beutel", "kasten", "sortierkasten", "sortimentskasten",
+                  "dose", "schachtel", "karton", "glas", "eimer", "koffer", "tasche", "sack"),
+    "place": ("room", "shelf", "rack", "cabinet", "cupboard", "basement", "workshop", "garage",
+              "attic", "freezer", "fridge", "kitchen", "desk", "wall",
+              "raum", "regal", "schrank", "keller", "werkstatt", "dachboden", "zimmer", "küche",
+              "gefrierschrank", "kühlschrank", "kommode", "werkbank", "wand"),
+}
+KIND_BY_WORD = {w: kind for kind, words in WORDS.items() for w in words}
+QUANTITY = re.compile(r"^(\d+(?:[.,]\d+)?)\s*(?:x|×|pcs\.?|stk\.?|stück)\s+(.+)$", re.IGNORECASE)
+
+
+def guess_kind(name: str) -> str:
+    first = re.split(r"[\s\d:.,/-]", name.strip().casefold(), maxsplit=1)[0]
+    return KIND_BY_WORD.get(first, "thing")
+
+
+def _leaf(text: str) -> dict:
+    text = text.strip()
+    m = QUANTITY.match(text)
+    if m:
+        return {"kind": "thing", "name": m.group(2).strip(), "quantity": m.group(1), "children": []}
+    return {"kind": guess_kind(text), "name": text, "quantity": "", "children": []}
+
+
+def _line(text: str) -> dict:
+    """"Compartment 3: pot 10k; pot 20k" becomes a compartment holding two things."""
+    head, sep, rest = text.partition(":")
+    if sep and rest.strip() and guess_kind(head) != "thing":
+        return {"kind": guess_kind(head), "name": head.strip(), "quantity": "",
+                "children": [_leaf(t) for t in rest.split(";") if t.strip()]}
+    return _leaf(text)
+
+
+def parse(text: str) -> list[dict]:
+    root: list[dict] = []
+    stack: list[tuple[int, list[dict]]] = [(-1, root)]
+    for raw in text.replace("\t", "  ").splitlines():
+        content = raw.strip().lstrip("-*• ").strip()
+        if not content:
+            continue
+        depth = len(raw) - len(raw.lstrip(" "))
+        node = _line(content)
+        while len(stack) > 1 and depth <= stack[-1][0]:
+            stack.pop()
+        stack[-1][1].append(node)
+        stack.append((depth, node["children"]))
+    _fix(root)
+    return root
+
+
+def _fix(nodes: list[dict]) -> None:
+    """A "thing" that holds something is really a container."""
+    for n in nodes:
+        if n["children"] and n["kind"] == "thing":
+            n["kind"] = "container"
+        _fix(n["children"])
+
+
+def empty_compartments(count: int, label: str = "Compartment") -> list[dict]:
+    return [{"kind": "compartment", "name": f"{label} {i}", "quantity": "", "children": []}
+            for i in range(1, max(0, min(count, 200)) + 1)]

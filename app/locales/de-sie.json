@@ -1,0 +1,17 @@
+{
+ "_name": "Deutsch (Sie)",
+ "_base": "de",
+ "_ai_language": "German (formal, 'Sie')",
+ "The AI service is busy. Try again in a moment.": "Der KI-Dienst ist ausgelastet. Versuchen Sie es gleich noch einmal.",
+ "To put a place into a collection, open it and choose the collection there.": "Um einen Ort in eine Sammlung zu legen, öffnen Sie ihn und wählen dort die Sammlung.",
+ "Nothing here yet. Start with a place such as a room or a shelf, or scan a label.": "Hier ist noch nichts. Beginnen Sie mit einem Ort, etwa einem Raum oder Regal, oder scannen Sie ein Etikett.",
+ "Photograph a thing or a handwritten label. The AI suggests a name and checks whether it is already stored somewhere. Everything can be corrected before saving.": "Fotografieren Sie ein Ding oder ein handgeschriebenes Etikett. Die KI schlägt einen Namen vor und prüft, ob es schon irgendwo liegt. Vor dem Speichern lässt sich alles korrigieren.",
+ "AI is not set up. The photo is attached to a new item and the details are filled in by hand.": "Die KI ist nicht eingerichtet. Das Foto wird an einen neuen Eintrag gehängt, die Angaben tragen Sie selbst ein.",
+ "Describe it in your own words": "Beschreiben Sie es mit eigenen Worten",
+ "Point the camera at a label.": "Halten Sie die Kamera auf ein Etikett.",
+ "No camera available. Type the code instead, or open the label with the camera app of the phone.": "Keine Kamera verfügbar. Geben Sie stattdessen den Code ein oder öffnen Sie das Etikett mit der Kamera-App des Handys.",
+ "No label, just writing on it? Use Photo to read it, or type the text into the search.": "Kein Etikett, nur Beschriftung? Nehmen Sie „Foto“, um sie zu lesen, oder tippen Sie den Text in die Suche.",
+ "Set this before printing labels: the address is part of every printed QR code. The short code below it works with any address.": "Stellen Sie das vor dem Drucken ein: Die Adresse steckt in jedem gedruckten QR-Code. Der kurze Code darunter funktioniert mit jeder Adresse.",
+ "Create the first account. It becomes the administrator.": "Legen Sie das erste Konto an. Es wird der Administrator.",
+ "Type the code": "Code eingeben"
+}

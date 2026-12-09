@@ -1,0 +1,104 @@
+# Kramkiste
+
+A small, self-hosted inventory for boxes, bags, sorting organizers and the things in them.
+Stick a QR label on a box, say what is inside, and find it again later: *which box, which
+compartment, which shelf*.
+
+- **One container, one SQLite file.** Photos are plain files next to it. Backup = copy `./data`.
+- **No reverse proxy included.** It listens on plain HTTP on port 8000; put nginx or Apache in front.
+- **AI is optional.** Everything works without it. With `ANTHROPIC_API_KEY` set, Claude can
+  structure a description ("organizer, 8 compartments, linear pots 1k … 1M") and recognise a photo
+  ("same part is already in box 19"). Every AI result lands in an editable form first.
+- **Works on Android** as an installable web app (camera scan, photos). It can be wrapped as an APK later (e.g. Tauri).
+
+## Concepts
+
+Everything is an *item* in one tree: **place** (room, shelf), **container** (box, bag, organizer),
+**compartment** and **thing**. Containers can hold containers, any depth. A search hit shows its
+full path: `Shelf A › Box 19 › Pot organizer › Compartment 2`.
+
+*Codes*: a label carries a QR code and a short human-readable code (`F83G`). Codes are printed in
+advance (blank sheets) and assigned later by scanning or typing them. A code can also be any
+free text you type yourself (`HN-23` for "chicken, 23.10.16"); searching for text finds items by name.
+*Collections* group places (a cabinet, all freezers). Each user can hide collections from the home
+page and normal search; the extended search still finds everything. Users have favorites.
+
+Contents are entered one line per item, indentation means "inside":
+
+    Compartment 1: pot 1k linear
+    Compartment 2: pot 10k linear; pot 20k linear
+    Bag heat shrink
+      3x heat shrink tube 6 mm red
+
+## Run
+
+    podman build -t kramkiste -f Containerfile .
+    podman run -d --name kramkiste -p 127.0.0.1:8000:8000 -v ./data:/data:Z \
+      -e BASE_URL=https://kram.example.org kramkiste
+
+or `podman compose up -d` / `docker compose up -d` with the included `compose.yaml`.
+Open the page; the first account becomes the administrator. Set the public address under
+*Settings* **before** printing labels, because it is encoded in every QR code.
+(The short code works with any address.)
+
+Without a container: `pip install -r requirements.txt && DATA_DIR=./data uvicorn app.main:app`.
+
+## Reverse proxy
+
+The camera needs **HTTPS** on the phone. Pass the usual forwarded headers.
+
+nginx:
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 20m;
+        proxy_read_timeout 120s;
+    }
+
+Apache (`mod_proxy`, `mod_proxy_http`, `mod_headers`):
+
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+    ProxyPass / http://127.0.0.1:8000/
+    ProxyPassReverse / http://127.0.0.1:8000/
+    LimitRequestBody 20971520
+
+## Labels
+
+*Labels* creates a PDF: blank sheets in advance, labels for existing items, or reprints of unused
+codes. Formats are millimetre-exact and editable; included are A4 cut-out sheets (with cut lines)
+and some common Avery/Herma sheets, plus single-label printer sizes. Define your own in the UI.
+Print at 100 %. Use *positions already used* to continue a half-used sheet.
+
+## AI (optional)
+
+| Variable | Default | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | – | enables the AI features |
+| `AI_MODEL` | `claude-opus-5-5` | any vision-capable Claude model |
+| `AI_EFFORT` | `low` | `low` … `max` |
+
+Photo flow: photo → recognised name/details/text → candidates from your inventory → "already
+stored here" / "similar things are here" / "new" → editable form → save. Photos are sent to the
+API only when you use *Photo* with AI enabled.
+
+## Languages
+
+The code and all source texts are English. `app/locales/*.json` map English text to a translation;
+each user picks a locale in *Settings*, and the AI answers in that locale's style. Included:
+`de` (du), `de-sie` (Sie, only the differing sentences on top of `de`), `de-kinder` (simple language
+for children, on top of `de`). To add a language, copy a file, set `_name`, `_ai_language`
+(and optionally `_base`), and translate; missing entries fall back to English.
+`python tools/check_locales.py` fails if a source text is missing from `de.json`.
+
+## Development
+
+    pip install -r requirements-dev.txt && pytest
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled jsQR scanner library is Apache-2.0, see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

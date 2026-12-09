@@ -1,0 +1,14 @@
+# Works with `podman compose up -d` and `docker compose up -d`.
+services:
+  kramkiste:
+    build:
+      context: .
+      dockerfile: Containerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"   # only the reverse proxy on this host talks to it
+    volumes:
+      - ./data:/data:Z          # the only state: kramkiste.db and photos/
+    environment:
+      BASE_URL: ${BASE_URL:-}   # e.g. https://kramkiste.example.org (printed into QR codes)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # optional; empty = no AI
