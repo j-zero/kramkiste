@@ -426,7 +426,31 @@ def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = "", tag: str
     """The whole tree of places, boxes and things (by place), or a flat list of things (by thing)."""
     if by == "thing":
         return things(c, everything, tag)
+    if by == "container":
+        return containers(c, everything)
     return c.render("inventory.html", **_tree(c, everything, False))
+
+
+def containers(c: Ctx, everything: int = 0):
+    """Flat list of every container with its place and a line of what is inside."""
+    rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image "
+                         "FROM item i WHERE kind='container' ORDER BY name COLLATE NOCASE").fetchall()
+    if not everything:
+        hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+        rows = [r for r in rows if r["collection_id"] not in hidden]
+    items = []
+    for r in rows:
+        d = db._hit(c.con, r)
+        inside = [r["id"], *db.descendant_ids(c.con, r["id"])]
+        marks = ",".join("?" * len(inside))
+        names = [x[0] for x in c.con.execute(
+            f"SELECT DISTINCT name FROM item WHERE kind='thing' AND (parent_id IN ({marks}) OR id IN "
+            f"(SELECT item_id FROM stock WHERE parent_id IN ({marks}))) ORDER BY name COLLATE NOCASE", inside + inside)]
+        d["inside"] = names
+        d["codes"] = db.codes_of(c.con, r["id"])
+        d["compartments"] = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0]
+        items.append(d)
+    return c.render("containers.html", items=items)
 
 
 def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):

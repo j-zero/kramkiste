@@ -910,3 +910,14 @@ def test_log_file_and_backups(client):
     assert made.is_file() and made.parent.name == "backups"
     r = client.get("/backup.zip")
     assert r.status_code == 200 and "kramkiste.db" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+
+
+def test_inventory_by_container(client):
+    con = db.connect()
+    shelf = db.create(con, "place", "Kshelf"); box = db.create(con, "container", "Kbox", shelf); comp = db.create(con, "compartment", "Fach 1", box)
+    db.create(con, "thing", "Kscrew", comp, "", "5"); db.create(con, "container", "Kempty"); code = db.ensure_code(con, box); con.commit(); con.close()
+    page = client.get("/inventory?by=container").text
+    assert "Kbox" in page and "Kshelf" in page and "Kscrew" in page and code in page and "Kempty" in page and "empty" in page
+    assert 'class="on" href="/inventory?by=container"' in page
+    for url in ("/inventory", "/inventory?by=thing"):
+        assert 'href="/inventory?by=container"' in client.get(url).text

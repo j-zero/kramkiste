@@ -431,5 +431,8 @@
  "{name} exists already in {place}; it now also lies here.": "{name} gibt es schon in {place}; es liegt jetzt auch hier.",
  "Template: {name}": "Vorlage: {name}",
  "Download a full backup": "Komplette Sicherung herunterladen",
- "A copy of the database is written to data/backups every day, the last 14 are kept. The full backup also contains the photos; unpack it into the data folder to restore.": "Jeden Tag wird eine Kopie der Datenbank nach data/backups geschrieben, die letzten 14 bleiben. Die komplette Sicherung enthält auch die Fotos; zum Wiederherstellen entpackst du sie in den Datenordner."
+ "A copy of the database is written to data/backups every day, the last 14 are kept. The full backup also contains the photos; unpack it into the data folder to restore.": "Jeden Tag wird eine Kopie der Datenbank nach data/backups geschrieben, die letzten 14 bleiben. Die komplette Sicherung enthält auch die Fotos; zum Wiederherstellen entpackst du sie in den Datenordner.",
+ "By container": "Nach Behälter",
+ "empty": "leer",
+ "No containers yet.": "Noch keine Behälter."
 }

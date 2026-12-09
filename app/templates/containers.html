@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import searchbar with context %}
+{% block content %}
+<h1>{{ _("Inventory") }} <small class="muted">{{ items|length }}</small></h1>
+<div class="seg">
+  <a class="" href="/inventory">{{ _("By place") }}</a>
+  <a class="on" href="/inventory?by=container">{{ _("By container") }}</a>
+  <a class="" href="/inventory?by=thing">{{ _("By thing") }}</a>
+</div>
+{{ searchbar(_, "", "container") }}
+<input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">
+<div class="list" id="thing-list">
+  {% for i in items %}<div class="thing-item" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path ~ ' ' ~ i.codes|join(' ') ~ ' ' ~ i.inside|join(' '))|lower }}">
+    <a class="row" href="/i/{{ i.id }}">
+      <span class="icon">{{ kind_icon[i.kind] }}</span>
+      <span class="grow">
+        <strong>{{ i.name }}</strong>{% if i.draft %} <span class="pill draft">{{ _("Draft") }}</span>{% endif %}{% if i.codes %} <span class="pill code">{{ i.codes[0] }}</span>{% endif %}{% if i.compartments %} <span class="pill">{{ i.compartments }} {{ _("Compartments") }}</span>{% endif %}
+        {% if i.path %}<small>{{ i.path }}</small>{% endif %}
+        <small class="muted">{% if i.inside %}{{ i.inside[:8]|join(", ") }}{% if i.inside|length > 8 %} … (+{{ i.inside|length - 8 }}){% endif %}{% else %}{{ _("empty") }}{% endif %}</small>
+      </span>
+      {% if i.image %}<img class="thumb" src="/media/{{ i.image }}" alt="" loading="lazy">{% endif %}
+    </a></div>
+  {% else %}<p class="muted">{{ _("No containers yet.") }}</p>{% endfor %}
+</div>
+{% endblock %}

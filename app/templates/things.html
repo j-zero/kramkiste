@@ -3,7 +3,8 @@
 {% block content %}
 <h1>{{ _("Inventory") }} <small class="muted">{{ items|length }}</small></h1>
 <div class="seg">
-  <a class="{{ 'on' if false }}" href="/inventory">{{ _("By place") }}</a>
+  <a class="" href="/inventory">{{ _("By place") }}</a>
+  <a class="" href="/inventory?by=container">{{ _("By container") }}</a>
   <a class="on" href="/inventory?by=thing">{{ _("By thing") }}</a>
 </div>
 
