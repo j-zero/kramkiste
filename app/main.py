@@ -1168,19 +1168,21 @@ def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
 
 @app.get("/templates")
 def templates_page(c: Ctx = Depends(ctx), edit: int = 0, new: int = 0):
-    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None), new=new)
+    return c.render("vtemplates.html", edit=next((t for t in db.templates(c.con) if t["id"] == edit), None), new=new,
+                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
 
 
 @app.post("/templates")
 def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(""), fields: str = Form(""), pattern: str = Form(""),
                    kind: str = Form("thing"), description: str = Form(""), tags: str = Form(""), compartments: str = Form(""),
-                   contents: str = Form(""), category: str = Form("")):
+                   contents: str = Form(""), category: str = Form(""), collection_id: str = Form("")):
     """One template: value fields with suggestions, a name pattern and what a new item starts with."""
     name = name.strip()
     if not name:
         return c.redirect("/templates", "A name is required.")
     data = json.dumps({"kind": kind if kind in db.KINDS else "thing", "description": description.strip(),
                        "tags": ", ".join(db.parse_tags(tags)), "category": " ".join(category.split())[:60],
+                       "collection_id": int(collection_id) if collection_id.isdigit() else "",
                        "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "",
                        "contents": contents.strip()}, ensure_ascii=False)
     other = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (name,)).fetchone()

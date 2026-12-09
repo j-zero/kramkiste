@@ -1618,3 +1618,19 @@ def test_theme_per_user(client):
     client.post("/settings/profile", data={"locale": "en", "theme": "nonsense"})       # unknown: kept
     assert 'data-theme="dracula"' in client.get("/").text
     client.post("/settings/profile", data={"locale": "en", "theme": "gruvbox"})
+
+
+def test_template_gives_its_collection(client):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzessen')").lastrowid
+    tools = con.execute("INSERT INTO collection(name) VALUES('Zzwerkzeug')").lastrowid
+    shed = db.create(con, "place", "Zzschuppen"); db.set_collection(con, shed, tools)
+    con.commit()
+    client.post("/templates", data={"name": "Zzfleisch", "kind": "thing", "fields": "Sorte: Huhn | Rind", "collection_id": str(food)})
+    tpl = db.template_by_name(db.connect(), "Zzfleisch")
+    assert tpl["data"]["collection_id"] == food and f'value="{food}" selected' in client.get(f"/templates?edit={tpl['id']}").text
+    client.post("/new", data={"kind": "thing", "name": "Zzhuhn", "tplid": str(tpl["id"]), "tplname": "Zzfleisch", "tplvalues": "Sorte: Huhn"})
+    client.post("/new", data={"kind": "thing", "name": "Zzrind", "parent_id": str(shed), "tplid": str(tpl["id"]), "tplname": "Zzfleisch", "tplvalues": "Sorte: Rind"})
+    con = db.connect()
+    got = dict(con.execute("SELECT name, collection_id FROM item WHERE vtemplate_id=?", (tpl["id"],)).fetchall())
+    assert list(got.values()).count(food) == 1 and list(got.values()).count(tools) == 1   # on top: the template's; in the shed: the shed's

@@ -26,6 +26,13 @@
   </div>
   <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}"></label>
   <p class="muted">{{ _("Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.") }}</p>
+  {% if collections %}<label>{{ _("Collection") }}
+    <select name="collection_id">
+      <option value="">{{ _("Without collection") }}</option>
+      {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if edit and edit.data.collection_id|string == col.id|string }}>{{ col.name }}</option>{% endfor %}
+    </select>
+    <small class="muted">{{ _("Things from this template go into it, unless their place belongs to a collection already.") }}</small>
+  </label>{% endif %}
   <label>{{ _("Category") }}<input name="category" value="{{ edit.data.category if edit }}" list="category-names" autocomplete="off" placeholder="{{ _('e.g. Resistors') }}"></label>
   <datalist id="category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
   <div class="field">{{ _("Tags") }}<input name="tags" value="{{ edit.data.tags if edit }}" autocomplete="off" data-taginput data-new="{{ _('new tag') }}" data-remove="{{ _('Remove') }}"></div>

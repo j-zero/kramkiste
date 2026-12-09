@@ -463,6 +463,18 @@ def set_category(con, item_id: int, name: str, only_if_empty: bool = False) -> N
     refresh_search(con, item_id)
 
 
+def template_collection(con, template_id: int) -> int | None:
+    """The collection a thing from this template goes into (if it still exists)."""
+    row = con.execute("SELECT data FROM vtemplate WHERE id=?", (template_id,)).fetchone()
+    try:
+        cid = (json.loads(row["data"] or "{}") if row else {}).get("collection_id")
+    except (ValueError, AttributeError):
+        return None
+    if not str(cid or "").isdigit():
+        return None
+    return int(cid) if con.execute("SELECT 1 FROM collection WHERE id=?", (int(cid),)).fetchone() else None
+
+
 def template_category(con, template_id: int) -> str:
     row = con.execute("SELECT data FROM vtemplate WHERE id=?", (template_id,)).fetchone()
     try:
@@ -592,7 +604,7 @@ def templates(con) -> list[dict]:
         except ValueError:
             data = {}
         data = {"kind": data.get("kind") or "thing", "description": data.get("description", ""), "tags": data.get("tags", ""),
-                "category": data.get("category", ""),
+                "category": data.get("category", ""), "collection_id": data.get("collection_id") or "",
                 "compartments": data.get("compartments") or "", "contents": data.get("contents", "")}
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
                     "used": con.execute("SELECT COUNT(*) FROM item WHERE vtemplate_id=?", (r["id"],)).fetchone()[0]})
@@ -697,6 +709,10 @@ def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
     add_tags(con, item_id, template_tags(con, template_id))
     if template_category(con, template_id):                   # the template's category, unless one was chosen
         set_category(con, item_id, template_category(con, template_id), only_if_empty=True)
+    col = template_collection(con, template_id)
+    if col and con.execute("SELECT collection_id FROM item WHERE id=?", (item_id,)).fetchone()["collection_id"] is None:
+        # the template's collection, unless the place it lies in has one already (that one wins)
+        set_collection(con, item_id, col)
 
 
 def template_tags(con, template_id: int) -> list[str]:
