@@ -19,6 +19,7 @@
     {{ tab("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things"]) }}
     {{ tab("/places", _("Places"), "pin", ["/places"]) }}
     {{ tab("/scan", _("Scan"), "scan", ["/scan", "/c/"]) }}
+    {% if ai %}{{ tab("/ask", _("Ask the AI or book"), "chat", ["/ask"]) }}{% endif %}
     {# Photo is its own tab on the phone only; on wide screens it is part of New #}
     {{ tab("/assistant", _("Photo"), "camera", ["/assistant", "/drafts"], "phone-only") }}
     {{ tab("/new", _("New"), "plus", ["/new"], "on-wide" if here.startswith("/assistant") or here.startswith("/drafts") else "") }}

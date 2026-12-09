@@ -610,5 +610,6 @@
  "New table": "Neue Tabelle",
  "Row": "Zeile",
  "A table with several columns on every thing, e.g. supplier | order number | URL. With “several rows allowed” one row per supplier can be added.": "Eine Tabelle mit mehreren Spalten an jedem Ding, z. B. Händler | Bestellnummer | URL. Mit „mehrfach erlaubt“ kommt je Händler eine Zeile dazu.",
- "Every thing in this collection shows these fields to fill in, e.g. plug or battery.": "Jedes Ding dieser Sammlung zeigt diese Felder zum Ausfüllen, z. B. Stecker oder Akku."
+ "Every thing in this collection shows these fields to fill in, e.g. plug or battery.": "Jedes Ding dieser Sammlung zeigt diese Felder zum Ausfüllen, z. B. Stecker oder Akku.",
+ "Ask the AI or book": "KI fragen oder buchen"
 }

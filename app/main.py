@@ -874,7 +874,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     kids = db.children(c.con, item_id)
     grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, files=db.attachments_of(c.con, item_id), col_groups=col_groups,
+        "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids, category=category, col_name=col_name, col_fields=col_fields, files=db.attachments_of(c.con, item_id), col_groups=col_groups, tables_filled=any(f["value"] for g in col_groups for r in g["rows"] for f in r),
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
