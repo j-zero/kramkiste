@@ -147,6 +147,7 @@
 {% endif %}
 {% endset %}
 {% if not below %}{{ meta }}{{ assist }}{% endif %}
+{% if below and photos %}<a class="main-photo" href="/media/{{ photos[0].file }}" title="{{ _('Main photo') }}"><img src="/media/{{ photos[0].file }}" alt="{{ item.name }}" loading="lazy"></a>{% endif %}
 
 {% if proposal %}
 <div class="banner proposal">

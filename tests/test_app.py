@@ -1228,5 +1228,6 @@ def test_main_photo_can_be_chosen(client):
     client.post(f"/photo/{second['id']}/main")
     page = client.get(f"/i/{box}").text
     assert image() == second["file"] and page.index(second["file"]) < page.index(first["file"])      # in lists and first on the page
+    assert f'class="main-photo" href="/media/{second["file"]}"' in page and page.index('class="main-photo"') < page.index("More about this container")
     client.post(f"/photo/{first['id']}/main")
     assert image() == first["file"] and db.connect().execute("SELECT SUM(main) FROM photo WHERE item_id=?", (box,)).fetchone()[0] == 1
