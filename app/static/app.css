@@ -234,3 +234,4 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .add-inline { display: flex; gap: .35rem; margin: .2rem 0 0; }
 .add-inline input[name=qty] { width: 3.5rem; }
 .add-inline input[name=name] { flex: 1; min-width: 0; }
+.scanned { font-size: 1.15rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }

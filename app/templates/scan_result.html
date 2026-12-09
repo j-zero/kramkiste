@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row, picker with context %}
+{% block content %}
+<h1>{{ _("Scanned") }}</h1>
+<p class="pre scanned">{{ value or _("No text found.") }}</p>
+{% if photo %}<div class="thumbs"><img src="/media/{{ photo }}" alt=""></div>{% endif %}
+{% if hits %}
+<h2>{{ _("Matching items") }}</h2>
+<div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>
+{% elif value %}
+<p class="muted">{{ _("Nothing in the inventory matches this yet.") }}</p>
+{% endif %}
+<div class="actions">
+  {% if value %}<a class="button primary" href="/new?nocode=1&{{ 'text' if mode == 'text' else 'barcode' }}={{ value|urlencode }}{% if photo %}&photo={{ photo }}{% endif %}">{{ _("New item with this") }}</a>{% endif %}
+  <a class="button" href="/scan">{{ _("Scan again") }}</a>
+</div>
+{% if value and mode == "barcode" %}
+<h2>{{ _("Or it belongs to something that already exists") }}</h2>
+<form method="post" action="/scan/assign" class="stack">
+  <input type="hidden" name="value" value="{{ value }}">
+  {{ picker(_, "target_id", "target_text", _("Name of the item"), 0) }}
+  <button>{{ _("Remember the barcode there") }}</button>
+</form>
+{% endif %}
+{% endblock %}

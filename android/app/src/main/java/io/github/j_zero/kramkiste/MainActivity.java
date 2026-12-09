@@ -842,7 +842,7 @@ public class MainActivity extends Activity {
     /** Native scan screen (works on plain http, where the WebView has no camera access). */
     private void startScan() {
         GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build();
+                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).enableAutoZoom().build();
         GmsBarcodeScanning.getClient(this, options).startScan()
                 .addOnSuccessListener(barcode -> onScanned(barcode.getRawValue()))
                 .addOnFailureListener(e -> callWeb("window.kramkisteScanFailed && window.kramkisteScanFailed()"));

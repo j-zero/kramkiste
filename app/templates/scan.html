@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>{{ _("Scan code") }}</h1>
+<h1>{{ _("Scan") }}</h1>
+<p class="muted">{{ _("QR codes, barcodes and, with a photo, text.") }}</p>
 <video id="scan-video" playsinline muted></video>
 <p id="scan-status" class="muted"
    data-starting="{{ _('Starting camera…') }}"
@@ -8,7 +9,7 @@
    data-instance="{{ instance_id }}"
    data-foreign="{{ _('This code belongs to another Kramkiste instance.') }}"
    data-reading="{{ _('Reading the photo…') }}"
-   data-notfound="{{ _('No QR code found in the photo. Try again, closer and sharper.') }}"
+   data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}"
    data-nocamera="{{ _('No live camera here (the browser needs https for that). Take a photo of the code, or type it.') }}"></p>
 <div class="actions">
   <button type="button" id="scan-native" class="primary" hidden>{{ _("Scan with the camera") }}</button>
@@ -16,11 +17,19 @@
     <input type="file" accept="image/*" capture="environment" hidden>
   </label>
 </div>
+{% if ai %}
+<form method="post" action="/scan/text" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+  <label class="button">{{ _("Scan text (photo)") }}
+    <input type="file" name="photo" accept="image/*" capture="environment" hidden>
+  </label>
+</form>
+{% else %}
+<p class="muted">{{ _("Reading text needs the AI, which is not set up.") }}</p>
+{% endif %}
 <form id="scan-form" class="searchbar">
   <input id="scan-code" class="code" placeholder="{{ _('Type the code') }}" autocapitalize="characters" autocomplete="off">
   <button class="primary">{{ _("Open") }}</button>
 </form>
-<p class="muted">{{ _("No label, just writing on it? Use Photo to read it, or type the text into the search.") }}</p>
 {% endblock %}
 {% block scripts %}
 <script src="/static/vendor/jsQR.js" defer></script>

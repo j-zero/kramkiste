@@ -507,7 +507,8 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
 
 
 @app.get("/new")
-def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = "", nocode: str = ""):
+def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = "", nocode: str = "",
+             barcode: str = "", text: str = "", photo: str = ""):
     parent_item = db.item(c.con, parent) if parent else None
     code = db.norm_code(code) if code else ""
     if not code and not nocode:
@@ -519,7 +520,10 @@ def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str =
         parent_path=db.path_text(c.con, parent, True) if parent_item else "",
         code=code, kind=kind or ("container" if code else "thing"),
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
-        form={}, pending_photo="", candidates=[], verdict=None,
+        form={k: v for k, v in (("values", f"{c.t('Barcode')}: {barcode.strip()}" if barcode.strip() else ""),
+                                ("description", text.strip())) if v},
+        pending_photo=photo if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file() else "",
+        candidates=[], verdict=None,
     )
 
 
@@ -988,6 +992,56 @@ def remove_code(item_id: int, code: str, c: Ctx = Depends(ctx)):
 
 
 # ---------------------------------------------------------------- codes and QR
+
+@app.get("/scan/result")
+def scan_result(c: Ctx = Depends(ctx), value: str = "", kk: int = 0):
+    """What a scan read: a Kramkiste code opens its item, a barcode the thing that carries it as a value;
+    anything unknown is shown with ways to go on."""
+    value = value.strip()
+    if not value:
+        return c.redirect("/scan")
+    code = db.norm_code(value)
+    if db.code_valid(code) and (kk or c.con.execute("SELECT 1 FROM code WHERE code=?", (code,)).fetchone()):
+        return c.redirect(f"/c/{code}")
+    rows = c.con.execute("SELECT DISTINCT i.* FROM item i JOIN prop p ON p.item_id=i.id WHERE p.value=? COLLATE NOCASE "
+                         "ORDER BY i.name LIMIT 30", (value,)).fetchall()
+    if len(rows) == 1:
+        return c.redirect(f"/i/{rows[0]['id']}")
+    hits = [db._hit(c.con, r) for r in rows] or db.search(c.con, value, c.user["id"], True, limit=20)
+    return c.render("scan_result.html", value=value, hits=hits, mode="barcode", photo="")
+
+
+@app.post("/scan/assign")
+def scan_assign(c: Ctx = Depends(ctx), value: str = Form(""), target_id: str = Form(""), target_text: str = Form("")):
+    """Remember a scanned barcode on an existing item, so the next scan opens it."""
+    target = _resolve_target(c, target_id, target_text)
+    if not target or not value.strip():
+        return c.redirect("/scan/result?value=" + quote(value), "The item was not found or is ambiguous.")
+    db.set_props(c.con, target, [(c.t("Barcode"), value.strip())])
+    return c.redirect(f"/i/{target}")
+
+
+@app.post("/scan/text")
+def scan_text(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
+    """Photo of writing or a printed label: the AI reads it, the inventory is searched for it."""
+    stored = _store_photo(photo)
+    if not stored:
+        return c.redirect("/scan", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    if not ai.enabled():
+        return c.redirect("/scan", "AI is not set up.")
+    name, data, media = stored
+    try:
+        found = ai.recognize([(data, media)], i18n.ai_language(c.locale),
+                             "Read the text in the photo exactly; it is used to find the item in the inventory.",
+                             value_names=_value_names(c))
+    except ai.AIError as e:
+        return c.redirect("/scan", c.t(str(e)))
+    text = (found.visible_text or found.name).strip()
+    hits = db.search(c.con, text, c.user["id"], True, limit=10) if text else []
+    seen = {h["id"] for h in hits}
+    hits += [h for h in db.similar(c.con, [found.name, *found.search_terms]) if h["id"] not in seen]
+    return c.render("scan_result.html", value=text, hits=hits[:20], mode="text", photo=name)
+
 
 @app.get("/c/{code}")
 def open_code(code: str, c: Ctx = Depends(ctx)):

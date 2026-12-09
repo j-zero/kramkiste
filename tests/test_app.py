@@ -716,3 +716,28 @@ def test_templates_are_seeded_and_item_template_from_scratch(client, monkeypatch
     assert "Zzbox24" in overview and "Potentiometer" in overview and f"edititem={tpl['id']}" in overview
     assert "Zzbox24" in client.get(f"/templates?edititem={tpl['id']}").text
     assert "/templates" in client.get("/").text and "/templates" in client.get("/new").text
+
+
+def test_scan_result_codes_barcodes_and_text(client, monkeypatch):
+    from app import ai, db
+    con = db.connect()
+    thing = db.create(con, "thing", "Zzglue", None, "", "1"); db.set_props(con, thing, [("Barcode", "4006381333931")])
+    code = db.ensure_code(con, thing); con.commit()
+    go = lambda url: client.get(url, follow_redirects=False)
+    assert go(f"/scan/result?kk=1&value={code}").headers["location"] == f"/c/{code}"          # one of our labels
+    assert go("/scan/result?value=4006381333931").headers["location"] == f"/i/{thing}"       # a known barcode opens its thing
+    unknown = client.get("/scan/result?value=5012345678900").text
+    assert "5012345678900" in unknown and "barcode=5012345678900" in unknown and "/scan/assign" in unknown
+    assert "Barcode: 5012345678900" in client.get("/new?nocode=1&barcode=5012345678900").text  # prefilled as a value
+    con = db.connect(); other = db.create(con, "thing", "Zztape", None, "", ""); con.commit(); con.close()
+    client.post("/scan/assign", data={"value": "5012345678900", "target_id": str(other)})
+    assert go("/scan/result?value=5012345678900").headers["location"] == f"/i/{other}"
+    # text: the AI reads the photo, the inventory is searched
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="Glue", description="", quantity="", visible_text="Zzglue",
+        search_terms=["glue"], tags=[], values=[]))
+    page = client.post("/scan/text", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    assert "Zzglue" in page and f"/i/{thing}" in page and "text=Zzglue" in page
+    scan = client.get("/scan").text
+    assert "QR codes, barcodes" in scan

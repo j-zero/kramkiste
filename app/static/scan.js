@@ -1,23 +1,28 @@
-// Live QR scanning: the browser's BarcodeDetector where available, jsQR otherwise.
+// Live scanning of QR codes and barcodes: the browser's BarcodeDetector where available, jsQR otherwise.
 "use strict";
 (async () => {
   const video = document.getElementById("scan-video");
   const status = document.getElementById("scan-status");
-  const open = (text) => {
-    // kramkiste://INSTANCE/CODE, an old http link ending in /c/CODE, or just the code
-    const parts = text.trim().replace(/\/+$/, "").split("/");
+  const open = (text, typed) => {
+    // kramkiste://INSTANCE/CODE or an old http link ending in /c/CODE is one of our labels; anything
+    // else (a barcode, a foreign QR code) is looked up on the server.
+    const value = text.trim();
+    const parts = value.replace(/\/+$/, "").split("/");
     const code = parts.pop();
+    const ours = /^kramkiste:$/i.test(parts[0]) || /\/c$/.test(parts.join("/"));
     const instance = /^kramkiste:$/i.test(parts[0]) && parts.length === 3 ? parts[2] : "";
     if (instance && instance.toUpperCase() !== status.dataset.instance) {
       status.textContent = status.dataset.foreign;
       return false;
     }
-    if (code) location.href = "/c/" + encodeURIComponent(code);
+    if (!value) return false;
+    location.href = ours || typed ? "/scan/result?kk=1&value=" + encodeURIComponent(code)
+      : "/scan/result?value=" + encodeURIComponent(value);
     return true;
   };
   document.getElementById("scan-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    open(document.getElementById("scan-code").value);
+    open(document.getElementById("scan-code").value, true);
   });
 
   // A live camera needs https (or localhost). Two ways around it:
@@ -27,7 +32,7 @@
   const photoInput = photoLabel.querySelector("input");
   let detector = null;
   if ("BarcodeDetector" in window) {
-    try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch { detector = null; }
+    try { detector = new BarcodeDetector(); } catch { detector = null; }   // every format the browser knows
   }
 
   window.kramkisteScanned = (text) => { if (text) open(text); };
