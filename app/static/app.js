@@ -1443,3 +1443,8 @@ document.querySelectorAll("form.searchbar input[name=q]").forEach((input) => {
   input.addEventListener("focus", () => { if (list.children.length && input.value.trim().length >= 2) list.hidden = false; });
   document.addEventListener("click", (e) => { if (!form.contains(e.target)) close(); });
 });
+
+// Theme in the settings: shown at once while choosing, kept with Save.
+document.querySelectorAll("[data-theme-pick]").forEach((select) => select.addEventListener("change", () => {
+  document.documentElement.dataset.theme = select.value;
+}));

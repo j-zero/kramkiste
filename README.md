@@ -3,15 +3,17 @@
 </p>
 
 A small, self-hosted inventory for boxes, bags, sorting organizers and the things in them.
-Stick a QR label on a box, say what is inside, and find it again later: *which box, which
-compartment, which shelf*.
+Stick a QR label on a box (or just give it a name), say what is inside, and find it again later:
+*which box, which compartment, which shelf*.
 
 - **One container, one SQLite file.** Photos are plain files next to it. Backup = copy `./data`.
 - **No reverse proxy included.** It listens on plain HTTP on port 8000; put nginx or Apache in front.
 - **AI is optional.** Everything works without it. With `ANTHROPIC_API_KEY` set, Claude can
   structure a description ("organizer, 8 compartments, linear pots 1k … 1M") and recognise a photo
   ("same part is already in box 19"). Every AI result lands in an editable form first.
-- **Works on Android** as an installable web app (camera scan, photos). It can be wrapped as an APK later (e.g. Tauri).
+- **Works on Android** in the browser or with the small app in `android/` (camera scan, photos).
+- **Values with units** (`4k7`, `1000 Ohm`, `1/4"`) are searched by their number, things have free
+  categories, and every user picks a colour theme.
 
 ## Screenshots
 
@@ -25,7 +27,12 @@ compartment, which shelf*.
   <img src="docs/images/mobile.png" alt="The same pages on a phone" width="90%">
 </p>
 
-The look is Gruvbox Dark. The screenshots show demo data.
+Every user picks a colour theme in the settings: Gruvbox Dark (default), Monokai, Dracula,
+Catppuccin Mocha or Nord. The screenshots show demo data.
+
+<p align="center">
+  <img src="docs/images/themes.png" alt="A thing page in Gruvbox, Monokai, Dracula, Catppuccin and Nord" width="100%">
+</p>
 
 ## Concepts
 

@@ -568,5 +568,6 @@
  "For a conversion give a number and a unit, e.g. 2.54 cm.": "Für eine Umrechnung eine Zahl und eine bekannte Einheit angeben, z. B. 2.54 cm.",
  "A unit with = is converted: 1 Zoll = 2.54 cm. Its values stay written as they are (1/4 Zoll), show the main unit next to them (≈ 6.35 mm) and are found by it.": "Eine Einheit mit „=“ wird umgerechnet: 1 Zoll = 2.54 cm. Ihre Werte bleiben so geschrieben (1/4 Zoll), zeigen daneben die Haupteinheit (≈ 6.35 mm) und werden auch über sie gefunden.",
  "All collections": "Alle Sammlungen",
- "Show things": "Dinge zeigen"
+ "Show things": "Dinge zeigen",
+ "Theme": "Farbschema"
 }

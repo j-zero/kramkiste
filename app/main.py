@@ -118,6 +118,10 @@ def _approx(value: str) -> str:
 
 
 templates.env.filters["approx"] = _approx
+
+# Colour themes, chosen per user (Settings): name shown, background for the browser bar. The colours are in app.css.
+THEMES = {"gruvbox": ("Gruvbox Dark", "#282828"), "monokai": ("Monokai", "#272822"), "dracula": ("Dracula", "#282a36"),
+          "catppuccin": ("Catppuccin Mocha", "#1e1e2e"), "nord": ("Nord", "#2e3440")}
 templates.env.filters["num"] = lambda x: f"{float(x):.10g}" if x not in (None, "") else ""     # exact enough to save again
 templates.env.tests["url"] = lambda value: bool(db.URL.match(str(value or "")))
 
@@ -180,7 +184,8 @@ class Ctx:
             "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
-            "si_units": list(units.UNITS), "all_units": units.unit_list(),
+            "si_units": list(units.UNITS), "all_units": units.unit_list(), "themes": THEMES,
+            "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
             "vtemplates": db.templates(self.con),
@@ -1990,9 +1995,11 @@ def settings_page(c: Ctx = Depends(ctx)):
 
 
 @app.post("/settings/profile")
-def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str = Form("")):
+def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str = Form(""), theme: str = Form("")):
     if locale in i18n.locales():
         c.con.execute("UPDATE users SET locale=? WHERE id=?", (locale, c.user["id"]))
+    if theme in THEMES:
+        c.con.execute("UPDATE users SET theme=? WHERE id=?", (theme, c.user["id"]))
     if password:
         if len(password) < 6:
             return c.redirect("/settings", "Name and a password of at least 6 characters are required.")

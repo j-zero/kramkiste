@@ -1,9 +1,9 @@
 {% from "_macros.html" import icon, icon_ai %}<!doctype html>
-<html lang="{{ user.locale[:2] if user else 'en' }}">
+<html lang="{{ user.locale[:2] if user else 'en' }}" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#282828">
+<meta name="theme-color" content="{{ themes[theme][1] }}">
 <title>{% block title %}{{ app_name }}{% endblock %}</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg">

@@ -6,6 +6,9 @@
   <label>{{ _("Language") }}
     <select name="locale">{% for code, name in locales.items() %}<option value="{{ code }}" {{ "selected" if code == user.locale }}>{{ name }}</option>{% endfor %}</select>
   </label>
+  <label>{{ _("Theme") }}
+    <select name="theme" data-theme-pick>{% for key, t in themes.items() %}<option value="{{ key }}" {{ "selected" if key == theme }}>{{ t[0] }}</option>{% endfor %}</select>
+  </label>
   <label>{{ _("New password (leave empty to keep it)") }}<input name="password" type="password" autocomplete="new-password"></label>
   <button class="primary">{{ _("Save") }}</button>
 </form>

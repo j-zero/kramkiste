@@ -1608,3 +1608,13 @@ def test_inventory_and_search_by_collection(client):
     assert f'/i/{chicken}"' in hits and f'/i/{other}"' not in hits
     assert f'/i/{other}"' in client.get("/search", params={"q": "zzhähnchen", "col": "0"}).text
     assert f'/i/{chicken}"' in client.get("/search", params={"col": str(food)}).text           # no words: all of it
+
+
+def test_theme_per_user(client):
+    assert 'data-theme="gruvbox"' in client.get("/settings").text
+    client.post("/settings/profile", data={"locale": "en", "theme": "dracula"})
+    page = client.get("/settings").text
+    assert 'data-theme="dracula"' in page and 'content="#282a36"' in page
+    client.post("/settings/profile", data={"locale": "en", "theme": "nonsense"})       # unknown: kept
+    assert 'data-theme="dracula"' in client.get("/").text
+    client.post("/settings/profile", data={"locale": "en", "theme": "gruvbox"})

@@ -167,6 +167,7 @@ def init() -> None:
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "category_id", "INTEGER"),
+                               ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
                                ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "offset", "REAL NOT NULL DEFAULT 0"),
                                ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),
