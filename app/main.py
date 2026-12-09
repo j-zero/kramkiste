@@ -924,7 +924,8 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     generic = {"", "?", *(db.norm_code(x).lower() for x in db.codes_of(c.con, item_id)),
                *(v.lower() for v in KIND_LABEL.values()), *(c.t(v).lower() for v in KIND_LABEL.values())}
     is_generic = it["name"].strip().lower() in generic or (it["draft"] and it["name"].lower().startswith(draft_name))
-    kind = found.kind if (it["kind"] == "thing" and it["draft"]) else it["kind"]
+    # the AI decides the kind of a draft, unless the kind was chosen when it was started
+    kind = found.kind if (it["kind"] == "thing" and it["draft"] and not it["kindset"]) else it["kind"]
     name = found.name if is_generic and found.name.strip() else it["name"]
     description = it["description"] or (found.description + (
         "\n" + found.visible_text if getattr(found, "visible_text", "") and found.visible_text.lower() not in found.description.lower() else "")).strip()
@@ -1878,8 +1879,8 @@ def api_structure(c: Ctx = Depends(ctx), text: str = Form(""), photo: list[Uploa
 @app.get("/assistant")
 def assistant_start(c: Ctx = Depends(ctx), kind: str = "", code: str = "", parent_id: str = ""):
     """Start page: photo, gallery or text."""
-    carry = {k: v for k, v in (("kind", kind), ("code", code), ("parent_id", parent_id)) if v.strip()}
-    return c.render("assistant_start.html", carry=carry)
+    carry = {k: v for k, v in (("code", code), ("parent_id", parent_id)) if v.strip()}
+    return c.render("assistant_start.html", carry=carry, kind=kind if kind in ("place", "container", "thing") else "")
 
 
 @app.post("/assistant")
@@ -1892,6 +1893,8 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
         return c.redirect("/assistant", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     series = c.series()
     new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text) or (series["id"] if series else None))
+    if kind in db.KINDS:                            # chosen on the start page: the AI keeps it
+        c.con.execute("UPDATE item SET kindset=1 WHERE id=?", (new_id,))
     if text.strip():
         c.con.execute("UPDATE item SET description=? WHERE id=?", (text.strip(), new_id))
         db.refresh_search(c.con, new_id)

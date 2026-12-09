@@ -1292,3 +1292,15 @@ document.querySelectorAll("[data-marking]").forEach((wrap) => {
   form.querySelector("[data-autosend]")?.addEventListener("change", (e) => { if (e.target.value) form.submit(); });
   form.querySelector("[data-mark-cancel]").addEventListener("click", () => { form.hidden = true; pin.hidden = true; });
 });
+
+// What is made (place, container, thing): the radio buttons set the hidden kind of every form around them.
+document.querySelectorAll(".kindpick").forEach((group) => {
+  const scope = group.closest("[data-kindscope]");
+  const sync = () => {
+    const chosen = group.querySelector("input:checked");
+    group.querySelectorAll("label").forEach((l) => l.classList.toggle("on", l.contains(chosen)));
+    if (scope && group.hasAttribute("data-kindsync")) scope.querySelectorAll("input[type=hidden][name=kind]").forEach((h) => { h.value = chosen ? chosen.value : ""; });
+  };
+  group.addEventListener("change", sync);
+  sync();
+});

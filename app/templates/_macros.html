@@ -86,6 +86,14 @@
 </details>
 {% endif %}{% endmacro %}
 
+{# Choice of what is made: radio buttons that look like check buttons. With sync, every hidden input
+   name="kind" in the enclosing [data-kindscope] follows the choice (several forms on one page). #}
+{% macro kindpick(_, options, selected, sync=false) %}
+<div class="chips kindpick"{% if sync %} data-kindsync{% endif %} role="radiogroup" aria-label="{{ _('What do you want to create?') }}">
+  {% for value, label in options %}<label class="tag check{{ ' on' if value == selected }}"><input type="radio" name="{{ 'kindchoice' if sync else 'kind' }}" value="{{ value }}"{{ " checked" if value == selected }}> {{ label }}</label>{% endfor %}
+</div>
+{% endmacro %}
+
 {% macro searchbar(_, q="", kind="") %}
 <form action="/search" class="searchbar">
   <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}">

@@ -1390,3 +1390,17 @@ def test_marks_on_photos_point_to_boxes_and_things(client):
     mid = db.marks_on(db.connect(), pid)[0]["id"]
     client.post(f"/photo/mark/{mid}/delete")
     assert len(db.marks_on(db.connect(), pid)) == 1
+
+
+def test_choose_what_to_create(client):
+    page = client.get("/c/ZQ88").text
+    assert page.count('class="tag check') == 2 and 'value="container" checked' in page and 'action="/new"' in page
+    start = client.get("/assistant").text
+    assert 'value="place"' in start and 'value="container"' in start and 'value="thing"' in start and "data-kindscope" in start
+    assert 'value="container" checked' in client.get("/assistant?kind=container&code=ZQ88").text
+    client.post("/assistant", data={"text": "Schraubendreher", "kind": "thing"})
+    con = db.connect(); row = con.execute("SELECT kind, kindset FROM item WHERE draft=1 ORDER BY id DESC LIMIT 1").fetchone()
+    assert (row["kind"], row["kindset"]) == ("thing", 1)
+    client.post("/assistant", data={"text": "Irgendwas", "kind": ""})
+    row = db.connect().execute("SELECT kind, kindset FROM item WHERE draft=1 ORDER BY id DESC LIMIT 1").fetchone()
+    assert (row["kind"], row["kindset"]) == ("thing", 0)                    # the AI may still decide

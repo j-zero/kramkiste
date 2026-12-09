@@ -1,18 +1,23 @@
 {% extends "base.html" %}
-{% from "_macros.html" import picker, icon_ai with context %}
+{% from "_macros.html" import picker, icon_ai, kindpick with context %}
 {% block content %}
 <h1><span class="code">{{ code }}</span></h1>
 <p>{{ _("This code is not in use yet.") }}{% if not known %} {{ _("It was not printed by this system, but it can still be used.") }}{% endif %}</p>
+<div data-kindscope>
+<p class="kindpick-q">{{ _("What do you want to create?") }}</p>
+{{ kindpick(_, [("container", _("Container")), ("thing", _("Thing"))], "container", true) }}
 {% if ai %}
 <form method="post" action="/assistant" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
   <label class="button big assist-btn">{{ icon_ai(30) }} {{ _("Photograph the contents") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
   <input type="hidden" name="kind" value="container"><input type="hidden" name="code" value="{{ code }}">
-  <p class="muted">{{ _("The AI recognises what is inside and names the box after it.") }}</p>
+  <p class="muted">{{ _("The AI recognises what it is and names it.") }}</p>
 </form>
 {% endif %}
-<p><a class="button primary" href="/new?code={{ code }}&kind=container">{{ _("Create a new item with this code") }}</a></p>
+<form method="get" action="/new"><input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="kind" value="container">
+  <button class="primary">{{ _("Create a new item with this code") }}</button></form>
+</div>
 <h2>{{ _("Or stick it on something that already exists") }}</h2>
 <form method="post" action="/c/{{ code }}/assign" class="stack">
   {{ picker(_, "target_id", "target_text", _("Name of the item"), 0) }}

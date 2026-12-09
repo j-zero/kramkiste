@@ -523,5 +523,7 @@
  "Marked": "Markiert",
  "Remove the mark": "Markierung entfernen",
  "On the photo of {name}": "Auf dem Foto von {name}",
- "{box} on the photo of {name}": "{box} auf dem Foto von {name}"
+ "{box} on the photo of {name}": "{box} auf dem Foto von {name}",
+ "Let the AI decide": "KI entscheidet",
+ "The AI recognises what it is and names it.": "Die KI erkennt, was es ist, und benennt es."
 }

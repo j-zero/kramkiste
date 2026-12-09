@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon_ai with context %}
+{% from "_macros.html" import icon_ai, kindpick with context %}
 {% block content %}
 <h1>{{ icon_ai(28, ai) }} {{ _("AI assistant") if ai else _("New by photo or text") }}</h1>
 <p>{{ _("How do you want to start?") }}</p>
 {% if not series %}<p class="muted">{{ _("Many things for one box? Open the box and start series mode there.") }}</p>{% endif %}
-{% macro carry_fields() %}{% for k, v in carry.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endmacro %}
+{% macro carry_fields() %}{% for k, v in carry.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="kind" value="{{ kind }}">{% endmacro %}
+<div data-kindscope>
+<p class="kindpick-q">{{ _("What do you want to create?") }}</p>
+{{ kindpick(_, ([("", _("Let the AI decide"))] if ai else []) + [("place", _("Place")), ("container", _("Container")), ("thing", _("Thing"))], kind or ("" if ai else "thing"), true) }}
 <div class="assist-choices">
   <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
     {{ carry_fields() }}
@@ -22,5 +25,6 @@
       <textarea name="text" rows="3" placeholder="{{ _('e.g. 20 potentiometers B10K 16 mm, in the workshop') }}"></textarea></label>
     <button class="primary">{{ _("Continue") }}</button>
   </form>
+</div>
 </div>
 {% endblock %}

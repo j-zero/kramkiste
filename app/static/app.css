@@ -552,3 +552,12 @@ small.error[hidden] { display: none; }
 .mark-form { margin: 1rem 0; }
 .mark-form[hidden] { display: none; }
 .pin.flip .pin-label { left: auto; right: .8rem; }
+/* What is made: place, container, thing */
+.kindpick-q { margin: .6rem 0 .3rem; }
+.chips.kindpick { margin: 0 0 1rem; }
+.kindpick label.tag { cursor: pointer; margin: 0; }
+.kindpick input[type=radio] { position: absolute; opacity: 0; pointer-events: none; }
+.kindpick label.tag:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* one choice: round like a radio button */
+.kindpick .tag.check::before { border-radius: 50%; }
+.kindpick .tag.check.on::before { content: ""; background: radial-gradient(circle, currentColor 0 38%, transparent 42%); }
