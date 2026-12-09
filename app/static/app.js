@@ -684,6 +684,16 @@ document.querySelectorAll("[data-tpl-add]").forEach((button) => button.addEventL
   const dialog = document.getElementById("tpl-add");
   const form = dialog.querySelector("form");
   form.action = `/i/${button.dataset.tplAdd}/addobject`;
+  // "Copy with other values": the dialog starts with the template and values of the thing that was tapped.
+  const box = form.querySelector("[data-tplbox]");
+  const copy = button.dataset.tplCopy ? JSON.parse(button.dataset.tplCopy) : null;
+  if (box && (copy || box.dataset.copied)) {
+    box.dataset.current = JSON.stringify(copy ? copy.values : {});
+    box.dataset.copied = copy ? "1" : "";
+    const select = box.querySelector("select[name=tplid]");
+    if (copy) select.value = String(copy.tpl);
+    select.dispatchEvent(new Event("change"));
+  }
   dialog.querySelector("h2 small").textContent = button.dataset.tplTitle || "";
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
   dialog.showModal();

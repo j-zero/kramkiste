@@ -619,7 +619,10 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], children=kids, grandkids=grandkids,
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]),
-        proposal=_proposal(it), pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
+        proposal=_proposal(it),
+        copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
+                   for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
+        pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
         codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],

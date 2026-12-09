@@ -492,21 +492,32 @@ def pattern_name(pattern: str, values: dict[str, str]) -> str:
 
 def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], parent_id: int | None, quantity: str = "") -> int | None:
     """A thing described by a template and its values. If exactly this thing exists already (same template,
-    same name) it also lies in parent_id; otherwise it is created there."""
+    same values) it also lies in parent_id; otherwise it is created there."""
     tpl = next((t for t in templates(con) if t["id"] == template_id), None)
     if not tpl:
         return None
     name = pattern_name(tpl["pattern"], dict(pairs)) if tpl["pattern"].strip() else ""
     name = name or " ".join([tpl["name"], *[v for _n, v in pairs]]).strip()
-    same = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND vtemplate_id=? AND name=? COLLATE NOCASE ORDER BY id LIMIT 1",
-                       (template_id, name)).fetchone()
-    if same:
-        if parent_id and same["parent_id"] != parent_id:
-            add_stock(con, same["id"], parent_id, quantity)
-        return same["id"]
+    given = {n.casefold(): v.strip().casefold() for n, v in pairs if v.strip()}
+    fields = [f["name"].casefold() for f in tpl["fields"]]
+    twins = con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND vtemplate_id=? AND name=? COLLATE NOCASE ORDER BY id",
+                        (template_id, name)).fetchall()
+    auto = True
+    for same in twins:
+        have = {p["name"].casefold(): p["value"].strip().casefold() for p in props_of(con, same["id"])}
+        if all(given.get(f, "") == have.get(f, "") for f in fields):          # exactly this thing: it also lies here
+            if parent_id and same["parent_id"] != parent_id:
+                add_stock(con, same["id"], parent_id, quantity)
+            return same["id"]
+    if twins:
+        # Same name but another value (one the name pattern leaves out, such as mono/stereo): a thing of its own,
+        # told apart by the values that differ.
+        have = {p["name"].casefold(): p["value"].strip().casefold() for p in props_of(con, twins[0]["id"])}
+        extra = [v.strip() for n, v in pairs if v.strip() and n.casefold() in fields and given[n.casefold()] != have.get(n.casefold(), "")]
+        name, auto = " ".join([name, *extra]), False
     new = create(con, "thing", name, parent_id, "", quantity)
     set_props(con, new, pairs)
-    link_template(con, new, template_id, True)
+    link_template(con, new, template_id, auto)
     learn_options(con, template_id, pairs)
     if tpl["data"]["tags"]:
         add_tags(con, new, parse_tags(tpl["data"]["tags"]))

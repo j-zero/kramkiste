@@ -474,5 +474,6 @@
  "A new size places all compartments in order again. Merged compartments are changed with Change the grid.": "Eine neue Größe ordnet alle Fächer wieder der Reihe nach an. Zusammengefügte Fächer änderst du über „Raster ändern“.",
  "This compartment is not merged, so there is nothing to split.": "Dieses Fach ist nicht zusammengefügt, es gibt nichts zu teilen.",
  "Only compartments that lie next to each other and together form a rectangle can be merged.": "Zusammenfügen geht nur bei Fächern, die nebeneinander liegen und zusammen ein Rechteck ergeben.",
- "Only compartments of the same size can change places.": "Plätze tauschen geht nur bei Fächern gleicher Größe."
+ "Only compartments of the same size can change places.": "Plätze tauschen geht nur bei Fächern gleicher Größe.",
+ "Copy with other values": "Kopieren und Werte ändern"
 }

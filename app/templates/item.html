@@ -185,6 +185,7 @@
     <div class="row-line">
       <div class="row-main">{{ row(k) }}</div>
       {% if k.kind == "thing" %}<form method="post" action="/i/{{ k.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ item.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
+      {% if vtemplates and k.kind == "thing" and k.vtemplate_id %}<button type="button" class="icon-btn copy" data-tpl-add="{{ item.id }}" data-tpl-title="{{ item.name }}" data-tpl-copy='{{ {"tpl": k.vtemplate_id, "values": copyprops.get(k.id, {})}|tojson|forceescape }}' title="{{ _('Copy with other values') }}" aria-label="{{ _('Copy with other values') }}">⧉</button>{% endif %}
       <button type="button" class="icon-btn edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
       <form method="post" action="/i/{{ k.id }}/delete"{% if k.child_count %} data-confirm="{{ _('Delete {name} and everything inside it?', name=k.name) }}"{% endif %}>
         <button class="icon-btn del" title="{{ _('Delete') }}" aria-label="{{ _('Delete') }}">×</button>
@@ -201,6 +202,7 @@
       <div class="it">
         <a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} <span class="pill">{{ g.quantity }}</span>{% endif %}</a>
         {% if g.kind == "thing" %}<form method="post" action="/i/{{ g.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
+        {% if vtemplates and g.kind == "thing" and g.vtemplate_id %}<button type="button" class="icon-btn copy" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" data-tpl-copy='{{ {"tpl": g.vtemplate_id, "values": copyprops.get(g.id, {})}|tojson|forceescape }}' title="{{ _('Copy with other values') }}" aria-label="{{ _('Copy with other values') }}">⧉</button>{% endif %}
         <form method="post" action="/i/{{ g.id }}/leave"><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
       </div>
       {% endfor %}

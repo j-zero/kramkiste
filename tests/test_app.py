@@ -1123,3 +1123,17 @@ def test_variable_grid_merge_split_swap(client):
 def test_code_is_shown_next_to_the_name(client):
     con = db.connect(); box = db.create(con, "container", "Tcbox"); db.assign_code(con, "TC42", box); con.commit(); con.close()
     assert 'Tcbox <span class="code title-code">TC42</span>' in client.get(f"/i/{box}").text
+
+
+def test_copy_of_a_templated_thing_with_one_other_value(client):
+    client.post("/templates", data={"name": "Cpot", "kind": "thing", "fields": "Resistance: 10k | 100k\nChannels: Mono | Stereo", "pattern": "Cpot {Resistance}"})
+    tid = db.template_by_name(db.connect(), "Cpot")["id"]
+    con = db.connect(); box = db.create(con, "container", "Cpbox"); comp = db.create(con, "compartment", "Fach 1", box); con.commit(); con.close()
+    add = lambda values: client.post(f"/i/{comp}/addobject", data={"tplid": str(tid), "tplvalues": values, "back": str(box)})
+    add("Resistance: 10k\nChannels: Mono")
+    page = client.get(f"/i/{box}").text
+    assert "data-tpl-copy=" in page and "&#34;Channels&#34;: &#34;Mono&#34;" in page          # the copy button carries template and values
+    add("Resistance: 10k\nChannels: Stereo")                                                 # the name pattern leaves the channels out
+    add("Resistance: 10k\nChannels: Mono")                                                   # exactly the first one again: no third thing
+    names = [r["name"] for r in db.connect().execute("SELECT name FROM item WHERE parent_id=? ORDER BY id", (comp,))]
+    assert names == ["Cpot 10k", "Cpot 10k Stereo"]
