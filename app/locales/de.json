@@ -476,5 +476,7 @@
  "Only compartments that lie next to each other and together form a rectangle can be merged.": "Zusammenfügen geht nur bei Fächern, die nebeneinander liegen und zusammen ein Rechteck ergeben.",
  "Only compartments of the same size can change places.": "Plätze tauschen geht nur bei Fächern gleicher Größe.",
  "Copy with other values": "Kopieren und Werte ändern",
- "new tag": "neuer Tag"
+ "new tag": "neuer Tag",
+ "Change values": "Werte ändern",
+ "Another value that is not part of the template:": "Ein weiterer Wert, der nicht zur Vorlage gehört:"
 }

@@ -617,7 +617,7 @@ def test_value_templates(client):
     client.post("/new", data={"kind": "thing", "name": "Zzr1", "tplvalues": "Resistance: 10 kOhm"})
     t = db.connect().execute("SELECT id FROM item WHERE name='Zzr1'").fetchone()[0]
     assert db.props_of(db.connect(), t) == [{"name": "Resistance", "value": "10 kOhm"}]
-    assert "From a template" in client.get(f"/i/{t}").text and "Zzresistor" in client.get("/templates").text
+    assert "Change values" in client.get(f"/i/{t}").text and "Zzresistor" in client.get("/templates").text
     client.post(f"/templates/{tpl['id']}/delete")
     assert not [t for t in db.templates(db.connect()) if t["name"] == "Zzresistor"]
 

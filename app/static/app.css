@@ -414,3 +414,14 @@ h1 .title-code { color: var(--muted); font-size: .7em; font-weight: 400; margin-
 .tagbar.taginput form.tag { margin: 0; }
 .tagbar.taginput form.tag a { color: var(--text); }
 .tagbar.taginput form.tag-new { flex: 1; min-width: 8rem; display: flex; margin: 0; }
+/* Thing page: quantity and minimum stock in one row; values as chips, changing them behind one entry */
+.thing-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 2rem; margin: .5rem 0 1rem; }
+.thing-top form.stepper { margin: 0; }
+.thing-top .minrow { margin: 0; }
+.props { margin: .4rem 0 .6rem; }
+.props .prop { padding: .3rem .4rem .3rem .7rem; align-items: center; }
+details.props-edit { max-width: 44rem; margin-bottom: 1rem; }
+details.props-edit .prop-tpl { margin: .6rem 0 1rem; }
+details.props-edit .prop-add { display: flex; flex-wrap: wrap; gap: .4rem; }
+details.props-edit .prop-add input { flex: 1; min-width: 6rem; }
+details.props-edit .tpl-fields label { margin-top: .5rem; display: block; }

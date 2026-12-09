@@ -20,6 +20,7 @@
   <button type="button" class="cancel">{{ _("Cancel") }}</button>
 </form>
 {% if item.kind == "thing" %}
+<div class="thing-top">
 <form method="post" action="/i/{{ item.id }}/count" class="stepper" data-stepper>
   {% if stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in stocks %}<option value="{{ s.parent_id }}" data-num="{{ s.num }}" data-unit="{{ s.unit }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
   <button type="button" class="out" data-step="-1" title="{{ _('Took out') }}" aria-label="−1">−</button>
@@ -27,6 +28,8 @@
   <button type="button" class="in" data-step="1" title="{{ _('Added') }}" aria-label="+1">+</button>
   <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
+<form method="post" action="/i/{{ item.id }}/min" class="inline minrow"><label>{{ _("Minimum stock") }} <input name="value" value="{{ item.min_quantity }}" size="5" inputmode="decimal" placeholder="–"></label><button title="{{ _('Save') }}">✓</button></form>
+</div>
 {% endif %}
 {% if item.draft %}
 <div class="banner draftbar"><span class="grow"><strong>{{ _("Draft") }}</strong> · {{ _("check name, place and quantity, then finish it") }}</span>
@@ -45,13 +48,12 @@
 {% endif %}
 {% endset %}
 {% set meta %}
-<p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
+{% if item.kind != "thing" %}<p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>{% endif %}
 {% if item.kind != "thing" %}
 <form method="post" action="/series/start" class="series-start"><input type="hidden" name="item_id" value="{{ item.id }}">
   <button title="{{ _('Every photo becomes a draft in here, without questions in between') }}">{{ _("Series mode: photograph things into here") }}</button></form>
 {% endif %}
 {% if item.kind == "thing" %}
-<form method="post" action="/i/{{ item.id }}/min" class="inline minrow"><label>{{ _("Minimum stock") }} <input name="value" value="{{ item.min_quantity }}" size="5" inputmode="decimal" placeholder="–"></label><button title="{{ _('Save') }}">✓</button></form>
 <h2>{{ _("Lies in") }}</h2>
 <div class="list stocks">
   {% for s in stocks %}
@@ -81,8 +83,14 @@
 </details>
 {% endif %}
 {% if item.kind == "thing" or props %}
-<div class="props">
+<h2>{{ _("Values") }}</h2>
+{% if props %}<div class="props">
   {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value }}</strong>{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
+</div>{% endif %}
+<details class="props-edit" {{ "open" if not props and item.kind == "thing" }}>
+  <summary>{{ _("Change values") }}</summary>
+  {% if vtemplates %}<form method="post" action="/i/{{ item.id }}/props" class="stack prop-tpl">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button class="primary">{{ _("Save") }}</button></form>{% endif %}
+  <p class="muted">{{ _("Another value that is not part of the template:") }}</p>
   <form method="post" action="/i/{{ item.id }}/props" class="prop-add">
     <input name="name" list="known-props" placeholder="{{ _('Name') }}" size="9" autocomplete="off">
     <input name="value" placeholder="{{ _('Value or web address') }}" size="14" autocomplete="off">
@@ -90,10 +98,7 @@
     <button title="{{ _('Add value') }}">+</button>
     <datalist id="known-props">{% for n in known_props %}<option value="{{ n }}">{% endfor %}</datalist>
   </form>
-  {% if vtemplates %}<details class="prop-tpl" {{ "open" if item.vtemplate_id }}><summary>{{ _("From a template") }}</summary>
-    <form method="post" action="/i/{{ item.id }}/props" class="stack">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button>{{ _("Save") }}</button></form>
-  </details>{% endif %}
-</div>
+</details>
 {% endif %}
 <div class="tagbar taginput">
   {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="tag"><input type="hidden" name="tag" value="{{ t }}"><a href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="tag-x" title="{{ _('Remove tag') }}" aria-label="{{ _('Remove tag') }} {{ t }}">×</button></form>{% endfor %}
