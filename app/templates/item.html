@@ -46,6 +46,15 @@
   </div>
   {% endfor %}
 </div>
+<details {{ "open" if stocks|length == 1 and not stocks[0].parent_id }}>
+  <summary>{{ _("Change place") }}</summary>
+  <form method="post" action="/i/{{ item.id }}/stock/move" class="stack">
+    {% if stocks|length > 1 %}<label>{{ _("Which place") }}<select name="parent_id">{% for s in stocks %}<option value="{{ s.parent_id }}">{{ s.path or _("Top level") }}</option>{% endfor %}</select></label>
+    {% else %}<input type="hidden" name="parent_id" value="{{ stocks[0].parent_id if stocks else 0 }}">{% endif %}
+    {{ picker(_, "target_id", "target_text", _("New place"), 1) }}
+    <button class="primary">{{ _("Move here") }}</button>
+  </form>
+</details>
 <details>
   <summary>{{ _("Also lies somewhere else") }}</summary>
   <form method="post" action="/i/{{ item.id }}/stock/add" class="stack">

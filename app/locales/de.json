@@ -336,5 +336,9 @@
  "Search in": "Suchen in",
  "Add object": "Objekt hinzufügen",
  "Directly in it, without compartment": "Direkt darin, ohne Fach",
- "Objects": "Objekte"
+ "Objects": "Objekte",
+ "Change place": "Ort ändern",
+ "Which place": "Welcher Ort",
+ "Move here": "Hierher verschieben",
+ "Moved.": "Verschoben."
 }

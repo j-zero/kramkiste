@@ -695,6 +695,26 @@ def set_count(item_id: int, c: Ctx = Depends(ctx), value: str = Form(""), place:
     return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=result[0] or "0", new=result[1]))
 
 
+@app.post("/i/{item_id}/stock/move")
+def stock_move(item_id: int, c: Ctx = Depends(ctx), parent_id: int = Form(0), target_id: str = Form(""),
+               target_text: str = Form(""), to_top: str = Form("")):
+    """Change one of the places a thing lies in (the quantity there goes with it)."""
+    it = _get_item(c, item_id)
+    target = None if to_top else _resolve_target(c, target_id, target_text)
+    if not to_top and not target:
+        return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
+    if target and (target == it["parent_id"] or c.con.execute(
+            "SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (item_id, target)).fetchone()):
+        return c.redirect(f"/i/{item_id}", "The thing is already in this place.")
+    if parent_id == (it["parent_id"] or 0):
+        error = db.move(c.con, item_id, target)
+        return c.redirect(f"/i/{item_id}", error or "Moved.")
+    if not target:
+        return c.redirect(f"/i/{item_id}", "A thing needs at least one place. Use Move to change it.")
+    c.con.execute("UPDATE stock SET parent_id=? WHERE item_id=? AND parent_id=?", (target, item_id, parent_id))
+    return c.redirect(f"/i/{item_id}", "Moved.")
+
+
 @app.post("/i/{item_id}/stock/add")
 def stock_add(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""), target_text: str = Form(""),
               quantity: str = Form("")):

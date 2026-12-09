@@ -686,3 +686,18 @@ def test_inventory_switch_marks_the_active_view(client):
     assert 'class="on" href="/inventory?by=thing"' in by_thing and 'class="" href="/inventory"' in by_thing
     by_place = client.get("/inventory").text
     assert 'class="on" href="/inventory"' in by_place and 'class="" href="/inventory?by=thing"' in by_place
+
+
+def test_change_the_place_of_a_thing(client):
+    from app import db
+    con = db.connect()
+    a = db.create(con, "container", "Zzfrom", None, "", ""); b = db.create(con, "container", "Zzto", None, "", ""); c2 = db.create(con, "container", "Zzthird", None, "", "")
+    t = db.create(con, "thing", "Zzmovable", a, "", "4"); con.commit()
+    assert "Change place" in client.get(f"/i/{t}").text
+    client.post(f"/i/{t}/stock/move", data={"parent_id": str(a), "target_id": str(b)})
+    assert db.item(db.connect(), t)["parent_id"] == b
+    client.post(f"/i/{t}/stock/add", data={"target_id": str(a), "quantity": "9"})          # also lies in a
+    client.post(f"/i/{t}/stock/move", data={"parent_id": str(a), "target_id": str(c2)})     # that second place moves to c2
+    con = db.connect()
+    assert con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=?", (t,)).fetchone()[:] == (c2, "9")
+    assert db.item(con, t)["parent_id"] == b
