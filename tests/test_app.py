@@ -931,3 +931,15 @@ def test_header_tabs_are_icons_and_mark_the_current_page(client):
     assert 'href="/templates" data-tip="Templates" aria-label="Templates" class="on" aria-current="page"' in page
     assert 'href="/inventory" data-tip="Inventory" aria-label="Inventory">' in page
     assert page.count('aria-current="page"') == 1 and "<h1>Inventory</h1>" in client.get("/inventory").text
+
+
+def test_instance_takes_over_ids_of_old_systems(client):
+    con = db.connect(); own = db.instance_id(con); con.commit(); con.close()
+    client.post("/settings/system", data={"instance_id": own, "code_length": "4", "aliases": "fuf655, abc123 ; " + own})
+    info = client.get("/instance.json").json()
+    assert info["id"] == own and info["aliases"] == ["FUF655", "ABC123"]            # normalised, the own ID is no alias
+    assert f'data-instance="{own},FUF655,ABC123"' in client.get("/scan").text and "FUF655, ABC123" in client.get("/settings").text
+    client.post("/settings/system", data={"instance_id": "NEW222", "code_length": "4", "aliases": "FUF655, ABC123"})
+    info = client.get("/instance.json").json()
+    assert info["id"] == "NEW222" and own in info["aliases"]                         # the replaced ID keeps working
+    client.post("/settings/system", data={"instance_id": own, "code_length": "4", "aliases": ""})

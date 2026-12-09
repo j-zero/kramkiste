@@ -154,6 +154,7 @@ class Ctx:
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
             "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
+            "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
             "vtemplates": db.templates(self.con),
@@ -284,10 +285,11 @@ def instance_info():
     con = db.connect()
     try:
         value = db.instance_id(con)
+        aliases = db.instance_aliases(con)
         con.commit()
     finally:
         con.close()
-    return {"app": "kramkiste", "id": value, "version": version.VERSION}
+    return {"app": "kramkiste", "id": value, "aliases": aliases, "version": version.VERSION}
 
 
 @app.get("/manifest.webmanifest")
@@ -1419,7 +1421,7 @@ def settings_page(c: Ctx = Depends(ctx)):
     return c.render(
         "settings.html", locales=i18n.locales(),
         users=c.con.execute("SELECT id,name,admin,locale FROM users ORDER BY name").fetchall(),
-        instance_id=db.instance_id(c.con),
+        instance_id=db.instance_id(c.con), aliases=", ".join(db.instance_aliases(c.con)),
         code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.MODEL,
     )
 
@@ -1436,10 +1438,14 @@ def save_profile(c: Ctx = Depends(ctx), locale: str = Form("en"), password: str 
 
 
 @app.post("/settings/system")
-def save_system(c: Ctx = Depends(admin_ctx), instance_id: str = Form(""), code_length: int = Form(4)):
+def save_system(c: Ctx = Depends(admin_ctx), instance_id: str = Form(""), code_length: int = Form(4), aliases: str = Form("")):
     wanted = db.norm_code(instance_id)
-    if wanted and db.code_valid(wanted) and wanted != db.instance_id(c.con):
+    old = db.instance_id(c.con)
+    if wanted and db.code_valid(wanted) and wanted != old:
         db.set_setting(c.con, "instance_id", wanted)
+        aliases += " " + old            # labels printed with the old ID keep working
+    db.set_setting(c.con, "instance_aliases", aliases)
+    db.set_setting(c.con, "instance_aliases", ", ".join(db.instance_aliases(c.con)))
     db.set_setting(c.con, "code_length", str(max(3, min(code_length, 8))))
     return c.redirect("/settings", "Saved.")
 

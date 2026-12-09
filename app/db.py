@@ -194,6 +194,17 @@ def instance_id(con) -> str:
     return value
 
 
+def instance_aliases(con) -> list[str]:
+    """IDs of other (old) instances this one has taken over: their printed labels are accepted here."""
+    own = instance_id(con)
+    out = []
+    for part in re.split(r"[\s,;]+", setting(con, "instance_aliases")):
+        value = norm_code(part) if part else ""
+        if value and code_valid(value) and value != own and value not in out:
+            out.append(value)
+    return out
+
+
 def norm_code(text: str) -> str:
     """Turn typed input or a scanned link into the bare code."""
     text = text.strip().rstrip("/")

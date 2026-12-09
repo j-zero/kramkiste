@@ -24,6 +24,10 @@
     <input name="instance_id" class="code" value="{{ instance_id }}" autocapitalize="characters" autocomplete="off">
   </label>
   <p class="muted">{{ _("Every QR code contains this ID (kramkiste://ID/CODE). Enter it in the Kramkiste app to tell instances apart, for example home and work. Changing it makes already printed labels unusable for the app.") }}</p>
+  <label>{{ _("Taken-over IDs of old systems") }}
+    <input name="aliases" class="code" value="{{ aliases }}" autocapitalize="characters" autocomplete="off" placeholder="{{ _('optional') }}">
+  </label>
+  <p class="muted">{{ _("Labels printed by another instance (an old system that moved here) carry its ID. Enter that ID here and those labels open in this instance, in the browser and in the app. Several IDs are separated by commas. An ID you replace above is kept here automatically.") }}</p>
   <label>{{ _("Length of new codes") }}<input name="code_length" type="number" min="3" max="8" value="{{ code_length }}"></label>
   <button class="primary">{{ _("Save") }}</button>
 </form>

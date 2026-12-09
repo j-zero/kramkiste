@@ -299,3 +299,8 @@ header nav.tabs a::after { content: attr(data-tip); position: absolute; top: cal
 header nav.tabs a:hover::after, header nav.tabs a:focus-visible::after { opacity: 1; }
 .seg a.on { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25); }
 .seg a:not(.on) { color: var(--muted); }
+/* Rows inside a list box (templates, places of a thing, links): same padding as every other row */
+.list > .stock-row { padding: .6rem .8rem; border-top: 1px solid var(--line); }
+.list > .stock-row:first-child { border-top: 0; }
+.list:empty { display: none; }
+p.muted { overflow-wrap: anywhere; }

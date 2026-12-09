@@ -199,8 +199,20 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ instances
 
     private static class Instance {
-        final String name, url, id;
-        Instance(String name, String url, String id) { this.name = name; this.url = url; this.id = id; }
+        final String name, url, id, aliases;      // aliases: IDs of old systems the server has taken over, comma separated
+        Instance(String name, String url, String id) { this(name, url, id, ""); }
+        Instance(String name, String url, String id, String aliases) { this.name = name; this.url = url; this.id = id; this.aliases = aliases == null ? "" : aliases; }
+        boolean answersTo(String wanted) {
+            if (id.equalsIgnoreCase(wanted)) {
+                return true;
+            }
+            for (String a : aliases.split(",")) {
+                if (!a.isEmpty() && a.equalsIgnoreCase(wanted)) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     private List<Instance> instances() {
@@ -209,7 +221,7 @@ public class MainActivity extends Activity {
             JSONArray arr = new JSONArray(prefs().getString(KEY_INSTANCES, "[]"));
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                out.add(new Instance(o.getString("name"), o.getString("url"), o.getString("id")));
+                out.add(new Instance(o.getString("name"), o.getString("url"), o.getString("id"), o.optString("aliases", "")));
             }
         } catch (JSONException ignored) {
             // unreadable list: start empty
@@ -221,7 +233,7 @@ public class MainActivity extends Activity {
         JSONArray arr = new JSONArray();
         try {
             for (Instance i : list) {
-                arr.put(new JSONObject().put("name", i.name).put("url", i.url).put("id", i.id));
+                arr.put(new JSONObject().put("name", i.name).put("url", i.url).put("id", i.id).put("aliases", i.aliases));
             }
         } catch (JSONException ignored) {
             return;
@@ -235,6 +247,11 @@ public class MainActivity extends Activity {
                 return i;
             }
         }
+        for (Instance i : list) {           // an old system that moved to this server
+            if (id != null && !id.isEmpty() && i.answersTo(id)) {
+                return i;
+            }
+        }
         return null;
     }
 
@@ -245,15 +262,19 @@ public class MainActivity extends Activity {
         boolean changed = false;
         String current = prefs().getString(KEY_CURRENT, "");
         for (Instance i : all) {
-            String fresh = fetchInstanceId(i.url);
-            if (fresh != null && !fresh.isEmpty() && !fresh.equals(i.id)) {
+            String[] info = fetchInstanceInfo(i.url);
+            String fresh = info == null ? null : info[0];
+            if (fresh != null && fresh.equals(i.id) && !info[1].equals(i.aliases)) {
+                updated.add(new Instance(i.name, i.url, i.id, info[1]));
+                changed = true;
+            } else if (fresh != null && !fresh.isEmpty() && !fresh.equals(i.id)) {
                 if (i.id.equals(current)) {
                     prefs().edit().putString(KEY_CURRENT, fresh).apply();
                 }
                 if (i.id.equals(serverId)) {
                     serverId = fresh;
                 }
-                updated.add(new Instance(i.name, i.url, fresh));
+                updated.add(new Instance(i.name, i.url, fresh, info[1]));
                 changed = true;
             } else {
                 updated.add(i);
@@ -496,6 +517,12 @@ public class MainActivity extends Activity {
 
     /** Reads {"app":"kramkiste","id":"..."} from the server; null if it is not a reachable Kramkiste. */
     private static String fetchInstanceId(String baseUrl) {
+        String[] info = fetchInstanceInfo(baseUrl);
+        return info == null ? null : info[0];
+    }
+
+    /** {id, aliases as "A,B"} of a server; null if it is not a reachable Kramkiste. */
+    private static String[] fetchInstanceInfo(String baseUrl) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(baseUrl + "/instance.json").openConnection();
@@ -514,7 +541,15 @@ public class MainActivity extends Activity {
                 }
                 JSONObject o = new JSONObject(bytes.toString("UTF-8"));
                 String id = o.optString("id", "").trim().toUpperCase();
-                return "kramkiste".equals(o.optString("app")) && id.matches("[A-Z0-9]{3,12}") ? id : null;
+                StringBuilder aliases = new StringBuilder();
+                JSONArray list = o.optJSONArray("aliases");
+                for (int k = 0; list != null && k < list.length(); k++) {
+                    String a = list.optString(k, "").trim().toUpperCase();
+                    if (a.matches("[A-Z0-9]{3,12}")) {
+                        aliases.append(aliases.length() > 0 ? "," : "").append(a);
+                    }
+                }
+                return "kramkiste".equals(o.optString("app")) && id.matches("[A-Z0-9]{3,12}") ? new String[]{id, aliases.toString()} : null;
             }
         } catch (Exception e) {
             return null;

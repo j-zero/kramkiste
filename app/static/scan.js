@@ -11,7 +11,7 @@
     const code = parts.pop();
     const ours = /^kramkiste:$/i.test(parts[0]) || /\/c$/.test(parts.join("/"));
     const instance = /^kramkiste:$/i.test(parts[0]) && parts.length === 3 ? parts[2] : "";
-    if (instance && instance.toUpperCase() !== status.dataset.instance) {
+    if (instance && !status.dataset.instance.toUpperCase().split(",").includes(instance.toUpperCase())) {
       status.textContent = status.dataset.foreign;
       return false;
     }

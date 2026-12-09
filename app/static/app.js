@@ -88,7 +88,8 @@ function codeFromQr(text) {
   const parts = (text || "").trim().replace(/\/+$/, "").split("/");
   const code = parts.pop();
   const instance = /^kramkiste:$/i.test(parts[0]) && parts.length === 3 ? parts[2] : "";
-  if (instance && instance.toUpperCase() !== (document.body.dataset.instance || "").toUpperCase()) return "";
+  // own ID or the ID of an old system this instance has taken over
+  if (instance && !(document.body.dataset.instance || "").toUpperCase().split(",").includes(instance.toUpperCase())) return "";
   return /^[A-Za-z0-9]{3,12}$/.test(code || "") ? code.toUpperCase() : "";
 }
 
