@@ -29,6 +29,18 @@ BUILTIN_CONVERTED = [
     ("°F", "F°", 5 / 9, "°C", -160 / 9),
 ]
 
+# Spoken names of the units (translated; a name typed on the units page wins)
+DEFAULT_LABELS = {
+    "Ω": "Ohm", "F": "Farad", "H": "Henry", "V": "Volt", "A": "Ampere", "W": "Watt", "Hz": "Hertz", "m": "Metre",
+    "g": "Gram", "s": "Second", "l": "Litre", "Ah": "Ampere-hour", "Wh": "Watt-hour", "VA": "Volt-ampere", "B": "Byte",
+    "Pa": "Pascal", "N": "Newton", "J": "Joule", "%": "Percent", "°C": "Degree Celsius", "°": "Degree (angle)",
+    "dB": "Decibel", "mm²": "Square millimetre", "AWG": "American Wire Gauge", "Stk": "Pieces",
+    "U/min": "Revolutions per minute", "Zoll": "Inch", "ft": "Foot", "lb": "Pound", "oz": "Ounce", "°F": "Degree Fahrenheit",
+}
+PREFIX_NAMES = {"p": "pico", "n": "nano", "µ": "micro", "m": "milli", "c": "centi", "k": "kilo", "M": "mega", "G": "giga", "T": "tera"}
+# prefixed units that are offered as suggestions of their own
+COMMON_PREFIXED = ["mm", "cm", "kΩ", "MΩ", "µF", "nF", "pF", "mA", "mAh", "mV", "kg", "ml"]
+
 UNITS: dict[str, tuple[str, ...]] = {}      # units with prefixes: name -> spellings
 PLAIN_UNITS: tuple[str, ...] = ()           # units without prefixes (numbers of their own: %, °C ...)
 _ALIAS: dict[str, str] = {}                 # spelling -> unit with prefixes

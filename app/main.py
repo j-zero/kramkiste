@@ -178,6 +178,27 @@ class Ctx:
             return None
         return {"id": it["id"], "name": it["name"], "path": db.path_text(self.con, it["id"], True)}
 
+    def unit_label(self, name: str, labels: dict[str, str] | None = None) -> str:
+        """The spoken name of a unit, prefixes included: kΩ -> Kiloohm."""
+        labels = labels if labels is not None else self.unit_labels()
+        if name in labels:
+            return labels[name]
+        if len(name) > 1 and name[0] in units.PREFIX_NAMES and name[1:] in units.UNITS and name[1:] in labels:
+            return self.t(units.PREFIX_NAMES[name[0]]).capitalize() + labels[name[1:]].lower()
+        return ""
+
+    def unit_labels(self) -> dict[str, str]:
+        if not hasattr(self, "_unit_labels"):
+            self._unit_labels = {r["name"]: r["label"] or (self.t(units.DEFAULT_LABELS[r["name"]]) if r["name"] in units.DEFAULT_LABELS else "")
+                                 for r in self.con.execute("SELECT name, label FROM unit_def")}
+        return self._unit_labels
+
+    def unit_options(self) -> list[list[str]]:
+        """Units for the suggestion lists: [unit, spoken name]."""
+        labels = self.unit_labels()
+        names = list(dict.fromkeys([*units.unit_list(), *[p for p in units.COMMON_PREFIXED if p[1:] in units.UNITS]]))
+        return [[n, self.unit_label(n, labels)] for n in names]
+
     def render(self, template: str, **data) -> Response:
         self.seed_templates()
         self.con.commit()
@@ -186,7 +207,7 @@ class Ctx:
             "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "category_names": [r[0] for r in self.con.execute("SELECT name FROM category ORDER BY name COLLATE NOCASE")] if self.user else [],
-            "si_units": list(units.UNITS), "all_units": units.unit_list(), "themes": THEMES, "who": db.shown_names(self.con),
+            "si_units": list(units.UNITS), "all_units": self.unit_options(), "themes": THEMES, "who": db.shown_names(self.con),
             "drawing_tpls": {r[0] for r in self.con.execute("SELECT id FROM vtemplate WHERE drawing!=''")} if self.user else set(),
             "bulk_collections": self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else [],
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
@@ -1725,12 +1746,15 @@ def set_item_category(item_id: int, c: Ctx = Depends(ctx), category: str = Form(
 
 @app.get("/units")
 def units_page(c: Ctx = Depends(ctx)):
-    return c.render("units.html", defs=db.unit_defs(c.con))
+    defs = db.unit_defs(c.con)
+    for d in defs:
+        d["default_label"] = c.t(units.DEFAULT_LABELS[d["name"]]) if d["name"] in units.DEFAULT_LABELS else ""
+    return c.render("units.html", defs=defs)
 
 
 @app.post("/units")
 def units_save(c: Ctx = Depends(ctx), uid: str = Form(""), name: str = Form(""), si: str = Form(""), aliases: str = Form(""),
-               factor: str = Form(""), of_unit: str = Form(""), offset: str = Form("")):
+               factor: str = Form(""), of_unit: str = Form(""), offset: str = Form(""), label: str = Form("")):
     """Add or change a unit; values are read again, so "20 Stück" becomes "20 Stk" once Stück is a spelling of Stk.
     With "equals" (factor and unit) it is converted: 1 Zoll = 2.54 cm."""
     name = name.strip()[:20]
@@ -1756,14 +1780,14 @@ def units_save(c: Ctx = Depends(ctx), uid: str = Form(""), name: str = Form(""),
             return c.redirect("/units", "This unit exists already.")
         if old["name"] != name:                   # the old name stays readable, so its values follow
             aliases = ", ".join(dict.fromkeys([*units.split_aliases(aliases), old["name"]]))
-        c.con.execute("UPDATE unit_def SET name=?, si=?, aliases=?, factor=?, of_unit=?, offset=? WHERE id=?",
-                      (name, 1 if si and not conv[0] else 0, aliases, *conv, old["id"]))
+        c.con.execute("UPDATE unit_def SET name=?, si=?, aliases=?, factor=?, of_unit=?, offset=?, label=? WHERE id=?",
+                      (name, 1 if si and not conv[0] else 0, aliases, *conv, " ".join(label.split())[:60], old["id"]))
     elif other:
         return c.redirect("/units", "This unit exists already.")
     else:
         pos = c.con.execute("SELECT COALESCE(MAX(pos), 0) + 1 FROM unit_def").fetchone()[0]
-        c.con.execute("INSERT INTO unit_def(name, si, aliases, factor, of_unit, offset, pos) VALUES(?,?,?,?,?,?,?)",
-                      (name, 1 if si and not conv[0] else 0, aliases, *conv, pos))
+        c.con.execute("INSERT INTO unit_def(name, si, aliases, factor, of_unit, offset, pos, label) VALUES(?,?,?,?,?,?,?,?)",
+                      (name, 1 if si and not conv[0] else 0, aliases, *conv, pos, " ".join(label.split())[:60]))
     db.load_units(c.con)
     if conv[0] and name not in units.CONVERTED:
         c.con.rollback()

@@ -8,8 +8,8 @@ const reEscape = (t) => t.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const SPLIT_VALUE = new RegExp(`^([\\d.,/]+)\\s*([pnµmkMGT]?)(${SI_UNITS.map(reEscape).join("|") || "(?!)"})$`);
 (() => {                               // the units as suggestions for every unit field
   const list = Object.assign(document.createElement("datalist"), { id: "known-units" });
-  JSON.parse(document.body.dataset.units || "[]").forEach((u) => list.append(new Option(u, u)));
-  ["mm", "kΩ", "µF", "nF", "pF", "mA", "mAh"].forEach((u) => list.append(new Option(u, u)));
+  // [unit, spoken name]: the list shows "kΩ  Kiloohm", the field gets "kΩ"
+  JSON.parse(document.body.dataset.units || "[]").forEach(([u, label]) => list.append(new Option(label || u, u)));
   document.body.append(list);
 })();
 

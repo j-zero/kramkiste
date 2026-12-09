@@ -1862,3 +1862,15 @@ def test_drawings_of_templates(client):
     assert "SecurityError" in bad and "&lt;class" not in bad and "mro" not in bad.split("unsafe")[-1]   # refused, nothing given away
     esc = client.post("/templates/drawing-preview", data={"code": "<svg>{{ text('X') }}</svg>", "sample": "X: <script>alert(1)</script>"}).text
     assert "<script>" not in esc
+
+
+def test_units_have_spoken_names(client):
+    import html as _html, json
+    page = client.get("/units").text
+    assert 'placeholder="Ohm"' in page and 'placeholder="Farad"' in page
+    units_json = lambda: json.loads(_html.unescape(re.search(r'data-units="([^"]*)"', client.get("/").text).group(1)))
+    shown = dict(map(tuple, units_json()))
+    assert shown["Ω"] == "Ohm" and shown["kΩ"] == "Kiloohm" and shown["mm"] == "Millimetre"
+    row = db.connect().execute("SELECT id, aliases FROM unit_def WHERE name='Ω'").fetchone()
+    client.post("/units", data={"uid": str(row[0]), "name": "Ω", "si": "1", "aliases": row[1], "label": "Widerstandseinheit"})
+    assert dict(map(tuple, units_json()))["Ω"] == "Widerstandseinheit"

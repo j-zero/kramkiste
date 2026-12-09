@@ -178,6 +178,7 @@ def init() -> None:
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "original", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "drawing", "TEXT NOT NULL DEFAULT ''"),
+                               ("unit_def", "label", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "crop", "TEXT NOT NULL DEFAULT ''"),
                                ("collection", "repeat_fields", "TEXT NOT NULL DEFAULT ''"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
