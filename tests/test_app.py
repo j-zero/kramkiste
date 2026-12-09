@@ -1137,3 +1137,18 @@ def test_copy_of_a_templated_thing_with_one_other_value(client):
     add("Resistance: 10k\nChannels: Mono")                                                   # exactly the first one again: no third thing
     names = [r["name"] for r in db.connect().execute("SELECT name FROM item WHERE parent_id=? ORDER BY id", (comp,))]
     assert names == ["Cpot 10k", "Cpot 10k Stereo"]
+
+
+def test_things_get_the_tags_of_their_template(client):
+    client.post("/templates", data={"name": "Tgpot", "kind": "thing", "fields": "Resistance: 10k | 100k", "pattern": "Tgpot {Resistance}", "tags": "poti"})
+    tid = db.template_by_name(db.connect(), "Tgpot")["id"]
+    con = db.connect(); box = db.create(con, "container", "Tgbox"); loose = db.create(con, "thing", "Tg loose"); con.commit(); con.close()
+    client.post(f"/i/{box}/addobject", data={"tplid": str(tid), "tplvalues": "Resistance: 10k"})
+    client.post(f"/i/{loose}/props", data={"tplid": str(tid), "tplvalues": "Resistance: 100k"})           # an existing thing joins the template
+    con = db.connect(); made = con.execute("SELECT id FROM item WHERE name='Tgpot 10k'").fetchone()[0]
+    assert db.tags_of(con, made) == ["poti"] and db.tags_of(con, loose) == ["poti"]
+    db.add_tags(con, made, ["own"]); con.commit(); con.close()
+    # a tag added to the template later reaches every thing of the template; their own tags stay
+    client.post("/templates", data={"tid": str(tid), "name": "Tgpot", "kind": "thing", "fields": "Resistance: 10k | 100k", "pattern": "Tgpot {Resistance}", "tags": "poti, audio"})
+    con = db.connect()
+    assert sorted(db.tags_of(con, made)) == ["audio", "own", "poti"] and sorted(db.tags_of(con, loose)) == ["audio", "poti"]

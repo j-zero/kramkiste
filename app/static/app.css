@@ -409,3 +409,8 @@ h1 .title-code { color: var(--muted); font-size: .7em; font-weight: 400; margin-
 .taginput .tag-x { background: none; border: 0; padding: 0 .25rem; color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer; border-radius: 50%; }
 .taginput .tag-x:hover { color: var(--accent); }
 .taginput input { flex: 1; min-width: 8rem; width: auto; border: 0; background: none; padding: .25rem .3rem; outline: none; box-shadow: none; }
+/* The tags of an item use the same chip field as the forms */
+.tagbar.taginput { margin: .6rem 0; }
+.tagbar.taginput form.tag { margin: 0; }
+.tagbar.taginput form.tag a { color: var(--text); }
+.tagbar.taginput form.tag-new { flex: 1; min-width: 8rem; display: flex; margin: 0; }

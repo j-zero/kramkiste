@@ -95,10 +95,10 @@
   </details>{% endif %}
 </div>
 {% endif %}
-<div class="tagbar">
-  {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="inline"><input type="hidden" name="tag" value="{{ t }}"><a class="tag" href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="icon-btn del" title="{{ _('Remove tag') }}">×</button></form>{% endfor %}
-  <form method="post" action="/i/{{ item.id }}/tags" class="inline">
-    <input name="tags" list="known-tags" placeholder="{{ _('+ Tag') }}" size="10" autocomplete="off">
+<div class="tagbar taginput">
+  {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="tag"><input type="hidden" name="tag" value="{{ t }}"><a href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="tag-x" title="{{ _('Remove tag') }}" aria-label="{{ _('Remove tag') }} {{ t }}">×</button></form>{% endfor %}
+  <form method="post" action="/i/{{ item.id }}/tags" class="tag-new">
+    <input name="tags" list="known-tags" placeholder="{{ _('new tag') }}" size="12" autocomplete="off" aria-label="{{ _('new tag') }}">
     <datalist id="known-tags">{% for t in known_tags %}<option value="{{ t }}">{% endfor %}</datalist>
   </form>
 </div>

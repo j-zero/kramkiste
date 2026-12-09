@@ -543,6 +543,16 @@ def remove_link(con, a: int, b: int) -> None:
 def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
     """The item follows a value template: its fields are shown for it and, with autoname, its name follows the pattern."""
     con.execute("UPDATE item SET vtemplate_id=?, autoname=? WHERE id=?", (template_id, 1 if autoname else 0, item_id))
+    add_tags(con, item_id, template_tags(con, template_id))
+
+
+def template_tags(con, template_id: int) -> list[str]:
+    """The tags of a template: everything that belongs to the template carries them."""
+    row = con.execute("SELECT data FROM vtemplate WHERE id=?", (template_id,)).fetchone()
+    try:
+        return parse_tags((json.loads(row["data"] or "{}") if row else {}).get("tags", ""))
+    except (ValueError, AttributeError):
+        return []
 
 
 def apply_pattern(con, item_id: int) -> None:
@@ -561,8 +571,11 @@ def apply_pattern(con, item_id: int) -> None:
 
 def apply_template_everywhere(con, template_id: int) -> int:
     ids = [r[0] for r in con.execute("SELECT id FROM item WHERE vtemplate_id=?", (template_id,))]
+    tags = template_tags(con, template_id)
     for i in ids:
         apply_pattern(con, i)
+        if tags:
+            add_tags(con, i, tags)
     return len(ids)
 
 
