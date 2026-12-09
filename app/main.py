@@ -486,7 +486,7 @@ def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):
         d = db._hit(c.con, r)
         d["image"] = None
         items.append(d)
-    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c))
+    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c), **_template_bar(c, items))
 
 
 @app.get("/things")
@@ -520,19 +520,53 @@ def add_places(c: Ctx = Depends(ctx), names: str = Form(""), parent_id: str = Fo
     return c.redirect(f"/i/{parent}" if parent else "/places", c.t("Places created."))
 
 
+def _template_bar(c: Ctx, hits: list[dict], tpl: str = "", scoped: bool = False) -> dict:
+    """What the "By template" filter needs: the templates that have things (among the hits when scoped), the
+    chosen one with its field names, and the values of every listed thing for the value buttons."""
+    counts: dict[int, int] = {}
+    if scoped:
+        for h in hits:
+            if h["kind"] == "thing" and h["vtemplate_id"]:
+                counts[h["vtemplate_id"]] = counts.get(h["vtemplate_id"], 0) + 1
+    else:
+        counts = {r[0]: r[1] for r in c.con.execute(
+            "SELECT vtemplate_id, COUNT(*) FROM item WHERE kind='thing' AND vtemplate_id IS NOT NULL GROUP BY vtemplate_id")}
+    all_templates = db.templates(c.con)
+    chosen = next((t for t in all_templates if tpl.isdigit() and t["id"] == int(tpl)), None)
+    for h in hits:
+        h["props"] = {p["name"]: p["value"] for p in db.props_of(c.con, h["id"])} if chosen and h["kind"] == "thing" else {}
+    return {"tpls": [{"id": t["id"], "name": t["name"], "n": counts.get(t["id"], 0)} for t in all_templates
+                     if counts.get(t["id"]) or t is chosen],
+            "tpl": chosen, "tpl_fields": [f["name"] for f in chosen["fields"]] if chosen else []}
+
+
 @app.get("/search")
-def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = ""):
+def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = ""):
     code = db.norm_code(q)
     if db.code_valid(code) and " " not in q.strip():
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if row and row["item_id"]:
             return c.redirect(f"/i/{row['item_id']}")
     # kind only preselects a check button on the page (thing, container, place); the list holds everything
-    hits = db.search(c.con, q, c.user["id"], bool(everything))
+    hits = db.search(c.con, q, c.user["id"], bool(everything), limit=1000 if tpl.isdigit() else 60)
     hidden_hits = 0
-    if not everything:
+    if not everything and not tpl.isdigit():
         hidden_hits = len(db.search(c.con, q, None, True)) - len(hits)
-    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind)
+    all_hits = hits
+    if tpl.isdigit():
+        # "By template": the things made from this template; with words only those that also match them
+        if q.strip():
+            hits = [h for h in hits if h["kind"] == "thing" and h["vtemplate_id"] == int(tpl)]
+        else:
+            hidden = set() if everything else {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+            hits = [db._hit(c.con, r) for r in c.con.execute(
+                "SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY name COLLATE NOCASE", (int(tpl),))
+                if r["collection_id"] not in hidden]
+    bar = _template_bar(c, hits, tpl, False)
+    if q.strip():                                   # with words: only templates that have a match
+        bar["tpls"] = [t for t in _template_bar(c, all_hits, "", True)["tpls"]] + [t for t in bar["tpls"] if bar["tpl"] and t["id"] == bar["tpl"]["id"]
+                                                                                   and not any(h["vtemplate_id"] == t["id"] for h in all_hits)]
+    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, **bar)
 
 
 @app.get("/api/thing-names")

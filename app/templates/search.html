@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row with context %}
-{% from "_macros.html" import searchbar, tagfilter with context %}
+{% from "_macros.html" import searchbar, tagfilter, tplfilter with context %}
 {% block content %}
 {{ searchbar(_, q, kind) }}
+{{ tplfilter(_, tpls, tpl, tpl_fields, q) }}
 {% if hits %}
 {% set groups = [("thing", _("Things"), ["thing"]), ("container", _("Containers"), ["container", "compartment"]), ("place", _("Places"), ["place"])] %}
 <div class="chips kindfilter" data-kindfilter aria-label="{{ _('Filter by kind') }}">
   {% for key, label, kinds in groups %}{% set n = hits|selectattr("kind", "in", kinds)|list|length %}{% if n %}<button type="button" class="tag check{{ ' on' if kind == key }}" data-kind="{{ key }}" aria-pressed="{{ 'true' if kind == key else 'false' }}">{{ label }} <small>{{ n }}</small></button>{% endif %}{% endfor %}
 </div>
 {{ tagfilter(_, "") }}
-<div class="list" id="thing-list">{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
-{% elif q %}
+<div class="list" id="thing-list">{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
+{% elif q or tpl %}
 <p>{{ _("Nothing found.") }}</p>
 {% endif %}
 {% if hidden_hits > 0 %}

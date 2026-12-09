@@ -75,6 +75,17 @@
 {# Tags of the entries that are listed right now, as chips to narrow the list (filled by app.js). #}
 {% macro tagfilter(_, selected="") %}<div class="chips tagfilter" data-tagfilter data-selected="{{ selected }}" aria-label="{{ _('Filter by tag') }}" hidden></div>{% endmacro %}
 
+{# "By template": pick a template, then tick values. The template is part of the address, the values filter the page. #}
+{% macro tplfilter(_, tpls, tpl, fields, q="") %}{% if tpls %}
+<details class="tplfilter"{{ " open" if tpl }}>
+  <summary>{{ _("By template") }}{% if tpl %}: <strong>{{ tpl.name }}</strong>{% endif %}</summary>
+  <div class="chips">
+    {% for t in tpls %}<a class="tag{{ ' on' if tpl and tpl.id == t.id }}" href="/search?{% if q %}q={{ q|urlencode }}&{% endif %}{% if not (tpl and tpl.id == t.id) %}tpl={{ t.id }}{% endif %}">{{ t.name }} <small>{{ t.n }}</small></a>{% endfor %}
+  </div>
+  {% if tpl %}<div class="valuefilter" data-valuefilter data-fields="{{ fields|tojson|forceescape }}"></div>{% endif %}
+</details>
+{% endif %}{% endmacro %}
+
 {% macro searchbar(_, q="", kind="") %}
 <form action="/search" class="searchbar">
   <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}">

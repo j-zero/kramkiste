@@ -1315,3 +1315,17 @@ def test_place_hints_for_a_thing_without_place(client):
     assert "Similar things lie here:" in page and "Potikiste H › Fach H1" in page
     client.post(f"/i/{new}/move", data={"target_id": str(comp)})
     assert "Similar things lie here:" not in client.get(f"/i/{new}").text
+
+
+def test_search_by_template(client):
+    client.post("/templates", data={"name": "Tplpoti", "fields": "Wert: 10k | 5k\nKurve: A | B", "pattern": "Tplpoti {Wert} {Kurve}"})
+    con = db.connect(); tid = db.template_by_name(con, "Tplpoti")["id"]; box = db.create(con, "container", "Tplbox")
+    a = db.thing_from_template(con, tid, [("Wert", "10k"), ("Kurve", "B")], box, "2"); b = db.thing_from_template(con, tid, [("Wert", "5k"), ("Kurve", "A")], box, "1")
+    db.create(con, "thing", "Tplpoti lose", box); con.commit(); con.close()
+    page = client.get("/inventory").text
+    assert "By template" in page and f'href="/search?tpl={tid}"' in page
+    only = client.get(f"/search?tpl={tid}").text                       # no words: every thing of the template
+    assert f'/i/{a}"' in only and f'/i/{b}"' in only and "Tplpoti lose" not in only and "data-valuefilter" in only and "&#34;Wert&#34;: &#34;10k&#34;" in only
+    both = client.get(f"/search?q=10k&tpl={tid}").text                 # words and template
+    assert f'/i/{a}"' in both and f'/i/{b}"' not in both
+    assert f'tpl={tid}' in client.get("/search?q=tplpoti").text and "By template" in client.get("/search").text

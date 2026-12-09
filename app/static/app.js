@@ -649,7 +649,12 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
   const field = document.getElementById("thing-filter");
   const bar = document.querySelector("[data-tagfilter]");
   const kindBar = document.querySelector("[data-kindfilter]");
-  if (!items.length || (!field && !bar && !kindBar)) return;
+  const valueBar = document.querySelector("[data-valuefilter]");
+  if (!items.length || (!field && !bar && !kindBar && !valueBar)) return;
+  // values of the chosen template: tick some; within one field any of them, across fields all
+  const pickedValues = new Map();
+  const propsOf = (el) => (el._props ??= el.dataset.props ? JSON.parse(el.dataset.props) : {});
+  const valuesFit = (el, except) => [...pickedValues].every(([name, set]) => name === except || !set.size || set.has(propsOf(el)[name]));
   const picked = new Set(bar && bar.dataset.selected ? [bar.dataset.selected] : []);
   // check buttons for things, containers, places: none ticked shows everything
   const kindButtons = kindBar ? [...kindBar.querySelectorAll("[data-kind]")] : [];
@@ -662,10 +667,38 @@ document.querySelectorAll(".title-edit").forEach((edit) => {
     const wanted = kinds();
     items.forEach((el) => {
       const tags = tagsOf(el);
-      el.hidden = !(words.every((w) => el.dataset.text.includes(w)) && [...picked].every((t) => tags.includes(t))
-        && (!wanted.size || wanted.has(el.dataset.kind)));
+      el._base = words.every((w) => el.dataset.text.includes(w)) && [...picked].every((t) => tags.includes(t))
+        && (!wanted.size || wanted.has(el.dataset.kind));
+      el.hidden = !(el._base && valuesFit(el));
       if (!el.hidden) tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
     });
+    if (valueBar) {
+      const names = JSON.parse(valueBar.dataset.fields || "[]");
+      items.forEach((el) => Object.keys(propsOf(el)).forEach((n) => { if (!names.includes(n)) names.push(n); }));
+      valueBar.replaceChildren(...names.map((name) => {
+        // what is left for this field when all other ticks apply
+        const seen = new Map();
+        items.forEach((el) => { const v = propsOf(el)[name]; if (v && el._base && valuesFit(el, name)) seen.set(v, (seen.get(v) || 0) + 1); });
+        const mine = pickedValues.get(name) || new Set();
+        const values = [...new Set([...mine, ...seen.keys()])].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+        if (!values.length) return "";
+        const row = Object.assign(document.createElement("div"), { className: "chips" });
+        row.append(Object.assign(document.createElement("span"), { className: "muted", textContent: name }));
+        values.forEach((v) => {
+          const chip = Object.assign(document.createElement("button"), { type: "button", className: `tag check${mine.has(v) ? " on" : ""}` });
+          chip.append(v, Object.assign(document.createElement("small"), { textContent: ` ${seen.get(v) || 0}` }));
+          chip.setAttribute("aria-pressed", String(mine.has(v)));
+          chip.addEventListener("click", () => {
+            const set = pickedValues.get(name) || new Set();
+            if (set.has(v)) set.delete(v); else set.add(v);
+            pickedValues.set(name, set);
+            apply();
+          });
+          row.append(chip);
+        });
+        return row;
+      }).filter(Boolean));
+    }
     if (!bar) return;
     const shown = [...new Set([...picked, ...counts.keys()])].sort((x, y) => (counts.get(y) || 0) - (counts.get(x) || 0) || x.localeCompare(y));
     bar.replaceChildren(...shown.map((t) => {

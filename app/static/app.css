@@ -521,3 +521,10 @@ body > footer { width: 100%; box-sizing: border-box; margin: 1rem auto .8rem; }
 .tag.check::before { content: ""; width: .95rem; height: .95rem; border: 1.5px solid currentColor; border-radius: 3px; box-sizing: border-box; flex: none; }
 .tag.check.on::before { content: "✓"; display: flex; align-items: center; justify-content: center; font-size: .75rem; line-height: 1; font-weight: 700; }
 .tag.check small { font-size: .8em; opacity: .75; }
+/* "By template" above a list: templates, then check buttons for the values */
+details.tplfilter { margin: .5rem 0; }
+details.tplfilter > .chips { margin: .5rem 0; }
+.tplfilter a.tag { text-decoration: none; display: inline-flex; align-items: baseline; gap: .35rem; }
+.tplfilter a.tag small { font-size: .8em; opacity: .75; }
+.valuefilter .chips { align-items: center; margin: .35rem 0; }
+.valuefilter .chips > span { min-width: 6.5rem; font-size: .9rem; }
