@@ -221,8 +221,8 @@
       {% endfor %}
       <form method="post" action="/i/{{ k.id }}/addobject" class="add-inline">
         <input type="hidden" name="back" value="{{ item.id }}">
-        <input name="qty" inputmode="decimal" placeholder="#" aria-label="#" size="3">
         <input name="name" list="thing-names" placeholder="{{ _('Add object') }}" autocomplete="off" required>
+        <input name="qty" inputmode="decimal" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}" size="5">
         <button class="primary" title="{{ _('Add') }}">+</button>
         <button type="button" data-existing-add title="{{ _('Add a thing that exists already') }}">{{ _("Existing") }}</button>
         {% if vtemplates %}<button type="button" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" title="{{ _('Add an object from a template') }}">{{ _("Template") }}</button>{% endif %}
@@ -235,7 +235,11 @@
 {% endif %}
 
 {% if vtemplates and item.kind != "thing" %}
-<p><button type="button" data-tpl-add="{{ item.id }}" data-tpl-title="{{ item.name }}">{{ _("Add an object from a template") }}</button></p>
+<form method="post" action="/i/{{ item.id }}/addobject" class="add-direct">
+  <input type="hidden" name="name"><button class="primary" hidden></button>
+  <button type="button" data-existing-add>{{ _("Add a thing that exists already") }}</button>
+  <button type="button" data-tpl-add="{{ item.id }}" data-tpl-title="{{ item.name }}">{{ _("Add an object from a template") }}</button>
+</form>
 <dialog class="chooser tpl-dialog" id="tpl-add">
   <form method="post" class="stack">
     <h2>{{ _("Object from a template") }} <small class="muted"></small></h2>

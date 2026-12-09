@@ -215,7 +215,9 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     loadThingNames();
     const row = document.createElement("div");
     row.className = "obj";
-    row.innerHTML = '<input class="oq" inputmode="decimal" placeholder="#" aria-label="#"><input class="on" list="thing-names" autocomplete="off" aria-label="Name"><button type="button" class="remove" aria-label="×">×</button>';
+    row.innerHTML = '<input class="on" list="thing-names" autocomplete="off" aria-label="Name"><input class="oq" inputmode="decimal"><button type="button" class="remove" aria-label="×">×</button>';
+    row.querySelector(".oq").placeholder = document.body.dataset.lQty || "";
+    row.querySelector(".oq").setAttribute("aria-label", document.body.dataset.lQty || "");
     row.querySelector(".oq").value = q;
     row.querySelector(".on").value = n;
     row.addEventListener("input", serialize);
@@ -1133,5 +1135,10 @@ function chooseThing(onPick) {
 // "Existing" next to an add field on an item page: the picked thing goes into that place (it then also lies there).
 document.querySelectorAll("[data-existing-add]").forEach((button) => button.addEventListener("click", () => {
   const form = button.closest("form");
-  chooseThing((name) => { form.elements.name.value = name; form.requestSubmit(form.querySelector("button.primary")); });
+  chooseThing((name) => {
+    form.elements.name.value = name;
+    const qty = form.elements.qty;
+    // The quantity lying here is asked for next (Enter adds); it is sent at once if it was typed before.
+    if (qty && !qty.value.trim()) qty.focus(); else form.requestSubmit(form.querySelector("button.primary"));
+  });
 }));
