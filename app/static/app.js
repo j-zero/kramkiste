@@ -1,3 +1,13 @@
+// Units that take an SI prefix (app/units.py) and the prefixes offered behind the unit.
+const SI_UNITS = ["Ω", "F", "H", "V", "A", "W", "Hz", "m", "g", "s", "l", "Ah", "Wh", "VA", "B", "Pa", "N", "J"];
+const SI_PREFIXES = ["p", "n", "µ", "m", "", "k", "M", "G"];
+const SPLIT_VALUE = new RegExp(`^([\\d.,/]+)\\s*([pnµmkMGT]?)(${SI_UNITS.join("|")})$`);
+(() => {                               // the units as suggestions for every unit field
+  const list = Object.assign(document.createElement("datalist"), { id: "known-units" });
+  [...SI_UNITS, "mm", "kΩ", "µF", "nF", "pF", "mA", "mAh", "%", "°C"].forEach((u) => list.append(new Option(u, u)));
+  document.body.append(list);
+})();
+
 // Tag field: the tags are chips with a small ×, a field next to them takes a new one (Enter or comma).
 // The original input stays in the form as the hidden, comma separated value.
 document.querySelectorAll("input[data-taginput]").forEach((store) => {
@@ -1006,16 +1016,6 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
   box.closest("form").addEventListener("submit", () => { if (!code) commitRows(); });
   box.setValues = (text) => { rows.replaceChildren(); text.split("\n").forEach((line) => { const [h, ...r] = line.split(":"); if (h.trim()) addRow(h.trim(), [r.join(":").trim()]); }); serialize(); };
 });
-
-// Units that take an SI prefix (app/units.py) and the prefixes offered behind the unit.
-const SI_UNITS = ["Ω", "F", "H", "V", "A", "W", "Hz", "m", "g", "s", "l", "Ah", "Wh", "VA", "B", "Pa", "N", "J"];
-const SI_PREFIXES = ["p", "n", "µ", "m", "", "k", "M", "G"];
-const SPLIT_VALUE = new RegExp(`^([\\d.,/]+)\\s*([pnµmkMGT]?)(${SI_UNITS.join("|")})$`);
-(() => {                               // the units as suggestions for every unit field
-  const list = Object.assign(document.createElement("datalist"), { id: "known-units" });
-  [...SI_UNITS, "mm", "kΩ", "µF", "nF", "pF", "mA", "mAh", "%", "°C"].forEach((u) => list.append(new Option(u, u)));
-  document.body.append(list);
-})();
 
 // A value with its unit: "10" + "Ω" → "10 Ω"; a prefix without digits joins directly ("k" → "kΩ");
 // the empty value "∅" is the unit alone.
