@@ -732,12 +732,21 @@ def test_scan_result_codes_barcodes_and_text(client, monkeypatch):
     con = db.connect(); other = db.create(con, "thing", "Zztape", None, "", ""); con.commit(); con.close()
     client.post("/scan/assign", data={"value": "5012345678900", "target_id": str(other)})
     assert go("/scan/result?value=5012345678900").headers["location"] == f"/i/{other}"
-    # text: the AI reads the photo, the inventory is searched
+    # analyze: the AI names the thing and reads its text, the inventory says whether it is there
     monkeypatch.setattr(ai, "enabled", lambda: True)
     monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
-        kind="thing", compartments=0, contents="", name="Glue", description="", quantity="", visible_text="Zzglue",
-        search_terms=["glue"], tags=[], values=[]))
-    page = client.post("/scan/text", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
-    assert "Zzglue" in page and f"/i/{thing}" in page and "text=Zzglue" in page
+        kind="thing", compartments=0, contents="", name="Wood glue", description="A bottle of glue", quantity="2", visible_text="Zzglue",
+        search_terms=["glue"], tags=["workshop"], values=["Size: 250 ml"]))
+    monkeypatch.setattr(ai, "match", lambda found, candidates, language: ai.Match(verdict="same", item_id=thing, reason="Same glue."))
+    page = client.post("/scan/analyze", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    assert "Wood glue" in page and f"/i/{thing}" in page and "already stored" in page and "Same glue." in page
+    assert 'name="name" value="Wood glue"' in page and 'name="tags" value="workshop"' in page and 'name="values" value="Size: 250 ml"' in page
+    form = client.get("/new", params={"nocode": 1, "name": "Wood glue", "tags": "workshop", "values": "Size: 250 ml", "quantity": "2"}).text
+    assert 'value="Wood glue"' in form and "Size: 250 ml" in form and "workshop" in form
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="Qqunknownthing", description="", quantity="", visible_text="",
+        search_terms=["qqnothing"], tags=[], values=[]))
+    page = client.post("/scan/analyze", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    assert "not in the inventory yet" in page and "Qqunknownthing" in page
     scan = client.get("/scan").text
-    assert "QR codes, barcodes" in scan
+    assert "/scan/analyze" in scan

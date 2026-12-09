@@ -508,7 +508,8 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
 
 @app.get("/new")
 def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = "", nocode: str = "",
-             barcode: str = "", text: str = "", photo: str = ""):
+             barcode: str = "", text: str = "", photo: str = "", name: str = "", quantity: str = "",
+             tags: str = "", values: str = "", contents: str = "", compartments: str = ""):
     parent_item = db.item(c.con, parent) if parent else None
     code = db.norm_code(code) if code else ""
     if not code and not nocode:
@@ -520,8 +521,10 @@ def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str =
         parent_path=db.path_text(c.con, parent, True) if parent_item else "",
         code=code, kind=kind or ("container" if code else "thing"),
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
-        form={k: v for k, v in (("values", f"{c.t('Barcode')}: {barcode.strip()}" if barcode.strip() else ""),
-                                ("description", text.strip())) if v},
+        form={k: v for k, v in (
+            ("values", "\n".join(x for x in (values.strip(), f"{c.t('Barcode')}: {barcode.strip()}" if barcode.strip() else "") if x)),
+            ("description", text.strip()), ("name", name.strip()), ("quantity", quantity.strip()), ("tags", tags.strip()),
+            ("contents", contents.strip()), ("compartments", compartments.strip())) if v},
         pending_photo=photo if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file() else "",
         candidates=[], verdict=None,
     )
@@ -1008,7 +1011,7 @@ def scan_result(c: Ctx = Depends(ctx), value: str = "", kk: int = 0):
     if len(rows) == 1:
         return c.redirect(f"/i/{rows[0]['id']}")
     hits = [db._hit(c.con, r) for r in rows] or db.search(c.con, value, c.user["id"], True, limit=20)
-    return c.render("scan_result.html", value=value, hits=hits, mode="barcode", photo="")
+    return c.render("scan_result.html", value=value, hits=hits, mode="barcode", photo="", found=None, verdict=None, chr10="\n")
 
 
 @app.post("/scan/assign")
@@ -1021,26 +1024,31 @@ def scan_assign(c: Ctx = Depends(ctx), value: str = Form(""), target_id: str = F
     return c.redirect(f"/i/{target}")
 
 
-@app.post("/scan/text")
-def scan_text(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
-    """Photo of writing or a printed label: the AI reads it, the inventory is searched for it."""
+@app.post("/scan/analyze")
+def scan_analyze(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
+    """Photo of anything: the AI says what it is and reads the writing on it, then the inventory is
+    checked for it. The result says whether it is already there and offers to create it otherwise."""
     stored = _store_photo(photo)
     if not stored:
         return c.redirect("/scan", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     if not ai.enabled():
         return c.redirect("/scan", "AI is not set up.")
     name, data, media = stored
+    language = i18n.ai_language(c.locale)
+    verdict = None
     try:
-        found = ai.recognize([(data, media)], i18n.ai_language(c.locale),
-                             "Read the text in the photo exactly; it is used to find the item in the inventory.",
-                             value_names=_value_names(c))
+        found = ai.recognize([(data, media)], language, value_names=_value_names(c))
+        text = found.visible_text.strip()
+        hits = db.search(c.con, text, c.user["id"], True, limit=5) if text else []
+        seen = {h["id"] for h in hits}
+        hits += [h for h in db.similar(c.con, [found.name, *found.search_terms]) if h["id"] not in seen]
+        if hits:
+            m = ai.match(found, hits, language)
+            verdict = {"verdict": m.verdict, "item_id": m.item_id, "reason": m.reason}
+            hits.sort(key=lambda h: h["id"] != m.item_id)
     except ai.AIError as e:
         return c.redirect("/scan", c.t(str(e)))
-    text = (found.visible_text or found.name).strip()
-    hits = db.search(c.con, text, c.user["id"], True, limit=10) if text else []
-    seen = {h["id"] for h in hits}
-    hits += [h for h in db.similar(c.con, [found.name, *found.search_terms]) if h["id"] not in seen]
-    return c.render("scan_result.html", value=text, hits=hits[:20], mode="text", photo=name)
+    return c.render("scan_result.html", value=text, hits=hits[:20], mode="ai", photo=name, found=found, verdict=verdict, chr10="\n")
 
 
 @app.get("/c/{code}")

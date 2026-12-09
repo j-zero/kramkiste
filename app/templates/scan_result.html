@@ -1,17 +1,38 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row, picker with context %}
 {% block content %}
+{% if found %}
+<h1>{{ found.name or _("Scanned") }}</h1>
+{% if photo %}<div class="thumbs"><img src="/media/{{ photo }}" alt=""></div>{% endif %}
+{% if found.description %}<p>{{ found.description }}</p>{% endif %}
+{% if value %}<p class="muted">{{ _("Text on it") }}</p><p class="pre scanned">{{ value }}</p>{% endif %}
+<p class="notice"><strong>
+  {% if verdict and verdict.verdict == "same" %}{{ _("This looks like something that is already stored.") }}
+  {% elif verdict and verdict.verdict == "similar" %}{{ _("Nothing identical, but similar things are stored here.") }}
+  {% else %}{{ _("This is not in the inventory yet.") }}{% endif %}
+</strong>{% if verdict %} {{ verdict.reason }}{% endif %}</p>
+{% else %}
 <h1>{{ _("Scanned") }}</h1>
 <p class="pre scanned">{{ value or _("No text found.") }}</p>
-{% if photo %}<div class="thumbs"><img src="/media/{{ photo }}" alt=""></div>{% endif %}
+{% endif %}
 {% if hits %}
 <h2>{{ _("Matching items") }}</h2>
 <div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>
-{% elif value %}
+{% elif value and not found %}
 <p class="muted">{{ _("Nothing in the inventory matches this yet.") }}</p>
 {% endif %}
 <div class="actions">
-  {% if value %}<a class="button primary" href="/new?nocode=1&{{ 'text' if mode == 'text' else 'barcode' }}={{ value|urlencode }}{% if photo %}&photo={{ photo }}{% endif %}">{{ _("New item with this") }}</a>{% endif %}
+  {% if found %}
+  <form method="get" action="/new">
+    <input type="hidden" name="nocode" value="1"><input type="hidden" name="kind" value="{{ found.kind }}">
+    <input type="hidden" name="name" value="{{ found.name }}"><input type="hidden" name="quantity" value="{{ found.quantity if found.kind == 'thing' else '' }}">
+    <input type="hidden" name="text" value="{{ (found.description ~ (chr10 ~ value if value and value|lower not in found.description|lower else ''))|trim }}">
+    <input type="hidden" name="tags" value="{{ found.tags|join(', ') }}"><input type="hidden" name="values" value="{{ found['values']|join(chr10) }}">
+    <input type="hidden" name="contents" value="{{ found.contents }}"><input type="hidden" name="compartments" value="{{ found.compartments or '' }}">
+    <input type="hidden" name="photo" value="{{ photo }}">
+    <button class="primary">{{ _("Create as new item") }}</button>
+  </form>
+  {% elif value %}<a class="button primary" href="/new?nocode=1&barcode={{ value|urlencode }}">{{ _("New item with this") }}</a>{% endif %}
   <a class="button" href="/scan">{{ _("Scan again") }}</a>
 </div>
 {% if value and mode == "barcode" %}

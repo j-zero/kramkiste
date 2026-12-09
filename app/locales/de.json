@@ -352,9 +352,12 @@
  "Scan again": "Nochmal scannen",
  "Or it belongs to something that already exists": "Oder es gehört zu etwas, das es schon gibt",
  "Remember the barcode there": "Barcode dort merken",
- "QR codes, barcodes and, with a photo, text.": "QR-Codes, Barcodes und per Foto auch Text.",
  "No code found in the photo. Try again, closer and sharper.": "Kein Code im Foto gefunden. Versuch es noch einmal, näher und schärfer.",
- "Scan text (photo)": "Text scannen (Foto)",
- "Reading text needs the AI, which is not set up.": "Text lesen braucht die KI, die nicht eingerichtet ist.",
- "Barcode": "Barcode"
+ "Barcode": "Barcode",
+ "Analyze (photo)": "Analysieren (Foto)",
+ "QR codes and barcodes. Analyze recognizes things and reads text from a photo.": "QR-Codes und Barcodes. „Analysieren“ erkennt Dinge und liest Text aus einem Foto.",
+ "Analyzing needs the AI, which is not set up.": "Analysieren braucht die KI, die nicht eingerichtet ist.",
+ "Text on it": "Text darauf",
+ "This is not in the inventory yet.": "Das ist noch nicht im Inventar.",
+ "Create as new item": "Als neuen Eintrag anlegen"
 }

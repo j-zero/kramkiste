@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon_ai %}
 {% block content %}
 <h1>{{ _("Scan") }}</h1>
-<p class="muted">{{ _("QR codes, barcodes and, with a photo, text.") }}</p>
+<p class="muted">{{ _("QR codes and barcodes. Analyze recognizes things and reads text from a photo.") }}</p>
 <video id="scan-video" playsinline muted></video>
 <p id="scan-status" class="muted"
    data-starting="{{ _('Starting camera…') }}"
@@ -18,13 +19,13 @@
   </label>
 </div>
 {% if ai %}
-<form method="post" action="/scan/text" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
-  <label class="button">{{ _("Scan text (photo)") }}
+<form method="post" action="/scan/analyze" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+  <label class="button">{{ icon_ai(18) }} {{ _("Analyze (photo)") }}
     <input type="file" name="photo" accept="image/*" capture="environment" hidden>
   </label>
 </form>
 {% else %}
-<p class="muted">{{ _("Reading text needs the AI, which is not set up.") }}</p>
+<p class="muted">{{ _("Analyzing needs the AI, which is not set up.") }}</p>
 {% endif %}
 <form id="scan-form" class="searchbar">
   <input id="scan-code" class="code" placeholder="{{ _('Type the code') }}" autocapitalize="characters" autocomplete="off">
