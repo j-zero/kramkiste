@@ -756,3 +756,5 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .shop-group .icon-btn, a.icon-btn.on-list { width: auto; padding: 0 .5rem; display: inline-flex; align-items: center; gap: .1rem; }
 .shop-tabs a.tag, .shop-filter a.tag { display: inline-flex; align-items: baseline; gap: .35rem; }
 .shop-tabs a.tag small, .shop-filter a.tag small { display: inline; font-size: .8em; opacity: .75; }
+.star.cart { display: inline-flex; align-items: center; height: 2.2rem; text-decoration: none; }
+.title form { margin: 0; }
