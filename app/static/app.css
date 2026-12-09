@@ -14,7 +14,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem;
 .brand { display: flex; align-items: center; font-weight: 700; font-size: 1.15rem; color: var(--text); }
 .brand img { display: block; height: 36px; width: auto; }
 nav { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: .25rem 1rem; }
-main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+main { max-width: 100rem; margin: 0 auto; padding: 1rem; }
 h1 { font-size: 1.5rem; margin: .4rem 0; overflow-wrap: anywhere; }
 h2 { font-size: 1.1rem; margin: 1.4rem 0 .5rem; }
 h3 { font-size: 1rem; margin: .5rem 0 0; }
@@ -92,7 +92,7 @@ label.choice img { background: #fff; border-radius: 4px; max-width: 100%; height
 label.choice input { position: absolute; opacity: 0; pointer-events: none; }
 label.choice span { font-size: .9rem; text-align: center; }
 
-footer { max-width: 60rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }
+footer { max-width: 100rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }
 
 form.stepper { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
 form.stepper input { width: 6rem; text-align: center; font-size: 1.4rem; }
@@ -270,3 +270,20 @@ h1 .kico { width: 1.5rem; height: 1.5rem; color: var(--accent); }
 .tpl-row .button { padding: .25rem .6rem; }
 .add-inline { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
 .add-inline input[name=name] { flex: 1; min-width: 8rem; }
+/* Count next to a page title: a small pill on the same line */
+h1 small { display: inline-block; vertical-align: middle; margin-left: .4rem; padding: .05rem .55rem; font-size: .85rem; font-weight: 400;
+  border: 1px solid var(--line); border-radius: 1rem; }
+/* Empty-state text inside a list box */
+.list > p { margin: 0; padding: .8rem; }
+#thing-filter { display: block; width: 100%; margin: 0 0 .6rem; }
+/* Wide screens: forms stay readable, flat lists use the width in columns */
+form.stack, details > form.stack, .narrow { max-width: 46rem; }
+main.wide form.stack { max-width: none; }
+@media (min-width: 1100px) {
+  main { padding: 1rem 2rem; }
+  #thing-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); }
+  #thing-list > p { grid-column: 1 / -1; }
+  #thing-list .thing-item { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+  #thing-list .row { border-top: 0; }
+  nav.tiles { max-width: none; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+}
