@@ -23,3 +23,17 @@
   {% for k in kinds %}<option value="{{ k }}" {{ "selected" if k == selected }}>{{ _(kind_label[k]) }}</option>{% endfor %}
 </select>
 {% endmacro %}
+
+{% macro photo_input(_, max=6) %}
+<div class="multi" data-multi data-max="{{ max }}">
+  <div class="thumbs"></div>
+  <div class="actions">
+    <label class="button"><span class="add-label" data-first="{{ _('Take photo') }}" data-more="{{ _('Add another photo') }}">{{ _("Take photo") }}</span>
+      <input type="file" name="photo" accept="image/*" capture="environment" multiple hidden>
+    </label>
+    <label class="button">{{ _("Choose from gallery") }}
+      <input type="file" accept="image/*" multiple hidden>
+    </label>
+  </div>
+</div>
+{% endmacro %}

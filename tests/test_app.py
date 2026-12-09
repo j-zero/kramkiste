@@ -194,3 +194,40 @@ def test_adjust_quantity(client):
     assert "3 pcs" in client.get(f"/i/{thing}").text
     assert 'class="stepper"' in client.get(f"/i/{thing}").text
     assert client.post(f"/i/{thing}/adjust", data={"amount": "x", "direction": "-"}).status_code == 303
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
+
+
+def test_multiple_photos(client, monkeypatch):
+    from app import ai, db
+    seen = {}
+
+    def fake_recognize(images, language, text=""):
+        seen["n"], seen["text"] = len(images), text
+        return ai.Recognition(kind="container", contents="Compartment 1: pot 10k", name="Pot box", description="blue",
+                              quantity="", visible_text="POTS", search_terms=["pot"])
+
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", fake_recognize)
+    monkeypatch.setattr(ai, "match", lambda found, candidates, language: ai.Match(verdict="new", item_id=0, reason="x"))
+    two = [("photo", ("a.jpg", JPEG, "image/jpeg")), ("photo", ("b.jpg", JPEG, "image/jpeg"))]
+    r = client.post("/api/structure", data={"text": "my note"}, files=two)
+    data = r.json()
+    assert r.status_code == 200 and seen == {"n": 2, "text": "my note"}
+    assert data["kind"] == "container" and data["contents"].startswith("Compartment 1") and len(data["photos"]) == 2
+    assert "POTS" in data["description"]
+    # saving attaches both photos that the AI call stored
+    r = client.post("/new", data={"kind": "container", "name": "Pot box", "pending_photo": ",".join(data["photos"])},
+                    follow_redirects=False)
+    item = int(r.headers["location"].rsplit("/", 1)[1])
+    con = db.connect()
+    assert con.execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (item,)).fetchone()[0] == 2
+    # identify with two photos: form is prefilled and the kind follows the AI
+    page = client.post("/identify", files=two + [("photo", ("c.jpg", JPEG, "image/jpeg"))]).text
+    assert seen["n"] == 3 and "Pot box" in page and "Compartment 1: pot 10k" in page
+    # plain upload of several photos with the form, and onto an existing item
+    r = client.post("/new", data={"kind": "place", "name": "Shelf"}, files=two, follow_redirects=False)
+    shelf = int(r.headers["location"].rsplit("/", 1)[1])
+    client.post(f"/i/{shelf}/photo", files=two)
+    assert con.execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (shelf,)).fetchone()[0] == 4

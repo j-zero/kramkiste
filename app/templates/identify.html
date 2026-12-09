@@ -1,13 +1,15 @@
 {% extends "base.html" %}
+{% from "_macros.html" import photo_input with context %}
 {% block content %}
 <h1>{{ _("Take photo") }}</h1>
 {% if ai %}
-<p>{{ _("Photograph a thing or a handwritten label. The AI suggests a name and checks whether it is already stored somewhere. Everything can be corrected before saving.") }}</p>
+<p>{{ _("Photograph a thing, a box, a shelf or a handwritten label, as many photos as help (angles, close-ups, labels). The AI suggests a name and contents and checks whether it is already stored somewhere. Everything can be corrected before saving.") }}</p>
 {% else %}
-<p>{{ _("AI is not set up. The photo is attached to a new item and the details are filled in by hand.") }}</p>
+<p>{{ _("AI is not set up. The photos are attached to a new item and the details are filled in by hand.") }}</p>
 {% endif %}
 <form method="post" action="/identify" enctype="multipart/form-data" class="stack" data-busy="{{ _('Working…') }}">
-  <input type="file" name="photo" accept="image/*" capture="environment" data-shrink required>
+  {{ photo_input(_) }}
+  {% if ai %}<label>{{ _("Note for the AI (optional)") }}<input name="text" autocomplete="off"></label>{% endif %}
   <button class="primary">{{ _("Continue") }}</button>
 </form>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker with context %}
+{% from "_macros.html" import row, picker, photo_input with context %}
 {% block title %}{{ item.name }} – {{ app_name }}{% endblock %}
 {% block content %}
 <p class="crumbs">
@@ -64,8 +64,8 @@
 <details>
   <summary>{{ _("Photos") }}</summary>
   <form method="post" action="/i/{{ item.id }}/photo" enctype="multipart/form-data" class="stack">
-    <input type="file" name="photo" accept="image/*" capture="environment" data-shrink required>
-    <button class="primary">{{ _("Add photo") }}</button>
+    {{ photo_input(_) }}
+    <button class="primary">{{ _("Add photos") }}</button>
   </form>
 </details>
 

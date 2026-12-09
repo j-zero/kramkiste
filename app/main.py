@@ -229,11 +229,17 @@ def _store_photo(upload: UploadFile | None) -> tuple[str, bytes, str] | None:
     return name, data, kind[1]
 
 
-def _attach_pending(con, item_id: int, name: str) -> None:
-    """Attach a photo that was uploaded during recognition and is not linked yet."""
-    if (PHOTO_NAME.match(name) and (db.PHOTO_DIR / name).is_file()
-            and not con.execute("SELECT 1 FROM photo WHERE file=?", (name,)).fetchone()):
-        con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, name))
+def _store_photos(uploads: list[UploadFile] | None) -> list[tuple[str, bytes, str]]:
+    return [s for s in (_store_photo(u) for u in (uploads or [])[:ai.MAX_PHOTOS]) if s]
+
+
+def _attach_pending(con, item_id: int, names: str) -> None:
+    """Attach photos (comma separated file names) that were uploaded during recognition."""
+    for name in names.split(","):
+        name = name.strip()
+        if (PHOTO_NAME.match(name) and (db.PHOTO_DIR / name).is_file()
+                and not con.execute("SELECT 1 FROM photo WHERE file=?", (name,)).fetchone()):
+            con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, name))
 
 
 def _remove_stale_photos() -> None:
@@ -348,7 +354,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             photo: UploadFile | None = File(None)):
+             photo: list[UploadFile] = File(default=[])):
     parent = _resolve_target(c, parent_id, parent_text)
     if parent_text.strip() and not parent:
         return c.redirect("/new", "The storage location was not found or is ambiguous.")
@@ -369,8 +375,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     db.create_tree(c.con, outline.parse(contents), new_id)
     if code:
         db.assign_code(c.con, code, new_id)
-    stored = _store_photo(photo)
-    if stored:
+    for stored in _store_photos(photo):
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, stored[0]))
     if pending_photo:
         _attach_pending(c.con, new_id, pending_photo)
@@ -455,12 +460,13 @@ def set_item_collection(item_id: int, c: Ctx = Depends(ctx), collection_id: str 
 
 
 @app.post("/i/{item_id}/photo")
-def add_photo(item_id: int, c: Ctx = Depends(ctx), photo: UploadFile | None = File(None)):
+def add_photo(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[])):
     _get_item(c, item_id)
-    stored = _store_photo(photo)
+    stored = _store_photos(photo)
     if not stored:
         return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, stored[0]))
+    for s_ in stored:
+        c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (item_id, s_[0]))
     return c.redirect(f"/i/{item_id}")
 
 
@@ -712,17 +718,25 @@ def delete_user(uid: int, c: Ctx = Depends(admin_ctx)):
 # --------------------------------------------------------------------------- AI
 
 @app.post("/api/structure")
-def api_structure(c: Ctx = Depends(ctx), text: str = Form("")):
-    """Free text -> form fields. The browser fills the form; nothing is saved here."""
+def api_structure(c: Ctx = Depends(ctx), text: str = Form(""), photo: list[UploadFile] = File(default=[])):
+    """Free text and/or photos -> form fields. The browser fills the form; the photos are stored
+    (returned as "photos") and attached when the form is saved."""
     if not ai.enabled():
         return JSONResponse({"error": c.t("AI is not set up.")}, status_code=503)
-    if not text.strip():
+    stored = _store_photos(photo)
+    if not text.strip() and not stored:
         return JSONResponse({"error": c.t("A name or description is required.")}, status_code=400)
     try:
-        result = ai.structure(text.strip()[:6000], i18n.ai_language(c.locale))
+        if stored:
+            found = ai.recognize([(d, t) for _n, d, t in stored], i18n.ai_language(c.locale), text)
+            result = found.model_dump(exclude={"search_terms"})
+            if found.visible_text and found.visible_text.lower() not in found.description.lower():
+                result["description"] = (found.description + "\n" + found.visible_text).strip()
+            result["photos"] = [n for n, _d, _t in stored]
+            return result
+        return ai.structure(text.strip()[:6000], i18n.ai_language(c.locale)).model_dump()
     except ai.AIError as e:
         return JSONResponse({"error": c.t(str(e))}, status_code=502)
-    return result.model_dump()
 
 
 @app.get("/identify")
@@ -731,19 +745,20 @@ def identify_page(c: Ctx = Depends(ctx)):
 
 
 @app.post("/identify")
-def identify(c: Ctx = Depends(ctx), photo: UploadFile | None = File(None)):
-    """Photo -> prefilled "new item" form plus matching items already in the inventory."""
-    stored = _store_photo(photo)
+def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), text: str = Form("")):
+    """Photos -> prefilled "new item" form plus matching items already in the inventory."""
+    stored = _store_photos(photo)
     if not stored:
         return c.redirect("/identify", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    name, data, media_type = stored
-    form, candidates, verdict, error = {}, [], None, ""
+    name = ",".join(n for n, _d, _t in stored)
+    form, candidates, verdict, error, new_kind = {}, [], None, "", "thing"
     if ai.enabled():
         try:
             language = i18n.ai_language(c.locale)
-            found = ai.recognize(data, media_type, language)
+            found = ai.recognize([(d, t) for _n, d, t in stored], language, text)
             form = {"name": found.name, "description": found.description, "quantity": found.quantity,
-                    "visible_text": found.visible_text}
+                    "visible_text": found.visible_text, "contents": found.contents}
+            new_kind = found.kind
             # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
             exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
             candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
@@ -763,7 +778,7 @@ def identify(c: Ctx = Depends(ctx), photo: UploadFile | None = File(None)):
     return c.render(
         "new.html", parent=suggested,
         parent_path=db.path_text(c.con, suggested["id"], True) if suggested else "",
-        code="", kind="thing", form=form, pending_photo=name, candidates=candidates,
+        code="", kind=new_kind, form=form, pending_photo=name, candidates=candidates,
         verdict=verdict, error=error,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
     )

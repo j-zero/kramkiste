@@ -44,6 +44,59 @@ document.querySelectorAll("input[type=file][data-shrink]").forEach((input) => {
   });
 });
 
+// Several photos in one form: every pick (camera or gallery) is added to the list, shown as
+// thumbnails and submitted together with the form. A frozen thumbnail was already sent to the AI.
+document.querySelectorAll("[data-multi]").forEach((box) => {
+  const main = box.querySelector("input[name=photo]");
+  const thumbs = box.querySelector(".thumbs");
+  const label = box.querySelector(".add-label");
+  const max = Number(box.dataset.max) || 6;
+  let files = [];
+  let frozen = [];
+  const sync = () => {
+    const transfer = new DataTransfer();
+    files.forEach((f) => transfer.items.add(f));
+    main.files = transfer.files;
+    const cell = (url, remove) => {
+      const fig = document.createElement("figure");
+      const img = document.createElement("img");
+      img.src = url;
+      fig.append(img);
+      if (remove) {
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "remove";
+        x.textContent = "×";
+        x.addEventListener("click", () => { remove(); sync(); });
+        fig.append(x);
+      }
+      return fig;
+    };
+    thumbs.replaceChildren(
+      ...frozen.map((url) => cell(url)),
+      ...files.map((f) => cell(URL.createObjectURL(f), () => files.splice(files.indexOf(f), 1))),
+    );
+    label.textContent = files.length + frozen.length ? label.dataset.more : label.dataset.first;
+  };
+  box.querySelectorAll("input[type=file]").forEach((input) => {
+    input.addEventListener("change", async () => {
+      const picked = [...input.files];
+      if (input !== main) input.value = "";
+      for (const f of picked) {
+        if (files.length + frozen.length >= max) break;
+        try { files.push(await shrink(f)); } catch { files.push(f); }
+      }
+      sync();
+    });
+  });
+  box.photos = () => files.slice();
+  box.freeze = () => {
+    frozen = frozen.concat(files.map((f) => URL.createObjectURL(f)));
+    files = [];
+    sync();
+  };
+});
+
 // Location picker: type a name or code, choose from live suggestions.
 document.querySelectorAll(".picker").forEach((picker) => {
   const [idInput, textInput] = picker.querySelectorAll("input");
@@ -90,6 +143,9 @@ if (aiBox) {
   button.addEventListener("click", async () => {
     const body = new FormData();
     body.set("text", document.getElementById("ai-text").value);
+    const widget = form.querySelector("[data-multi]");
+    const sent = widget ? widget.photos() : [];
+    sent.forEach((f) => body.append("photo", f));
     button.disabled = true;
     status.textContent = aiBox.dataset.working;
     try {
@@ -100,6 +156,12 @@ if (aiBox) {
         form.elements[key].value = data[key] ?? "";
       }
       if (data.contents) form.elements.contents.closest("details").open = true;
+      if (data.photos && data.photos.length) {
+        // Stored on the server already: attach them on save instead of uploading again.
+        const pending = form.elements.pending_photo;
+        pending.value = [pending.value, ...data.photos].filter(Boolean).join(",");
+        widget.freeze();
+      }
       status.textContent = "";
     } catch (err) {
       status.textContent = err.message || aiBox.dataset.failed;

@@ -33,6 +33,8 @@ class Structure(BaseModel):
 
 
 class Recognition(BaseModel):
+    kind: Literal["place", "container", "compartment", "thing"]
+    contents: str
     name: str
     description: str
     quantity: str
@@ -106,28 +108,41 @@ def structure(text: str, language: str) -> Structure:
     return _ask(Structure, system, text)
 
 
-def recognize(image: bytes, media_type: str, language: str) -> Recognition:
-    """Look at a photo of an object or of a handwritten/printed label."""
+MAX_PHOTOS = 6
+
+
+def recognize(images: list[tuple[bytes, str]], language: str, text: str = "") -> Recognition:
+    """Look at one or more photos of the same object, storage item, place or label."""
     system = (
         "You help catalogue a home inventory (electronic parts, hardware, tools, household "
-        "supplies, frozen food). You get one photo: either an object to be catalogued, or a "
-        "label or handwritten note on a box or bag.\n"
+        "supplies, frozen food). You get one or more photos of the SAME subject, for example "
+        "from different angles, a close-up of a label, or an overview and details: an object, "
+        "a box, bag or organizer, a shelf or room, or a label or handwritten note. Combine all "
+        "photos into one answer. The user may add a note; trust it over your guess.\n"
+        "- kind: thing (a single item or a pile of identical ones), container (box, bag, jar, "
+        "organizer), compartment, or place (shelf, cabinet, freezer, room)\n"
         "- name: short, specific, searchable (type plus the key value or size)\n"
         "- description: further details you can actually see (markings, colour, dimensions)\n"
         "- quantity: a count if several identical pieces are visible, otherwise empty\n"
-        "- visible_text: text readable in the photo, transcribed exactly (labels, handwriting, "
-        "part numbers, dates); empty if none. If the photo mainly shows a label, also use that "
+        "- contents: only for container or place: what can be seen inside or on it, in the outline "
+        "notation below; empty for a thing or if nothing can be made out\n"
+        "- visible_text: text readable in the photos, transcribed exactly (labels, handwriting, "
+        "part numbers, dates); empty if none. If the photos mainly show a label, also use that "
         "text as the name.\n"
         "- search_terms: 3 to 8 single words or values someone would have used when storing "
         "the same or a similar item, including synonyms\n\n"
-        f"Write name, description and search_terms in {language}. Say only what the photo "
-        "supports; if unsure what the object is, describe it plainly instead of guessing a part number."
+        f"{OUTLINE_RULES}\n\n"
+        f"Write name, description, contents and search_terms in {language}. Say only what the photos "
+        "support; if unsure what the object is, describe it plainly instead of guessing a part number."
     )
-    content = [
-        {"type": "image", "source": {"type": "base64", "media_type": media_type,
-                                     "data": base64.standard_b64encode(image).decode()}},
-        {"type": "text", "text": "Catalogue this photo."},
-    ]
+    content: list = []
+    for number, (image, media_type) in enumerate(images[:MAX_PHOTOS], 1):
+        if len(images) > 1:
+            content.append({"type": "text", "text": f"Photo {number}:"})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": media_type,
+                                                    "data": base64.standard_b64encode(image).decode()}})
+    note = f"\nNote from the user: {text.strip()[:2000]}" if text.strip() else ""
+    content.append({"type": "text", "text": "Catalogue this." + note})
     return _ask(Recognition, system, content)
 
 

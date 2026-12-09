@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, kind_select with context %}
+{% from "_macros.html" import row, picker, kind_select, photo_input with context %}
 {% block content %}
 <h1>{{ _("New item") }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if pending_photo %}
-<img class="preview" src="/media/{{ pending_photo }}" alt="">
+<div class="thumbs">{% for p in pending_photo.split(",") if p %}<img src="/media/{{ p }}" alt="">{% endfor %}</div>
 {% if form.visible_text %}<p class="muted">{{ _("Text in the photo") }}: <span class="pre">{{ form.visible_text }}</span></p>{% endif %}
 {% endif %}
 
@@ -31,29 +31,29 @@
   </label>
   {% if ai and not pending_photo %}
   <section class="box" id="ai-box" data-working="{{ _('Working…') }}" data-failed="{{ _('That did not work.') }}">
-    <label>{{ _("Describe it in your own words") }}
+    <label>{{ _("Describe it in your own words, add photos, or both") }}
       <textarea id="ai-text" rows="3" placeholder="{{ _('Organizer with 8 compartments, linear pots 1k, 10k, 20k, 50k, 100k, 200k, 500k, 1M') }}"></textarea>
     </label>
+    {{ photo_input(_) }}
     <button type="button" id="ai-button">{{ _("Fill in the form with AI") }}</button>
     <span id="ai-status" class="muted"></span>
   </section>
+  {% else %}
+  <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   {% endif %}
   <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
   <label>{{ _("Quantity") }}<input name="quantity" value="{{ form.quantity }}"></label>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>
-  <details {{ "open" if kind != "thing" }}>
+  <details {{ "open" if kind != "thing" or form.contents }}>
     <summary>{{ _("Contents and compartments") }}</summary>
     <label>{{ _("One line per thing or compartment") }}
-      <textarea name="contents" rows="5" placeholder="{{ _('Compartment 1: pot 10k linear') }}&#10;{{ _('5x M3 screw 12 mm') }}"></textarea>
+      <textarea name="contents" rows="5" placeholder="{{ _('Compartment 1: pot 10k linear') }}&#10;{{ _('5x M3 screw 12 mm') }}">{{ form.contents }}</textarea>
     </label>
     <label>{{ _("Add empty compartments") }}<input name="compartments" type="number" min="1" max="200" inputmode="numeric"></label>
   </details>
   <details {{ "open" if code }}>
-    <summary>{{ _("Code, photo, collection") }}</summary>
+    <summary>{{ _("Code, collection") }}</summary>
     <label>{{ _("Code of a printed label") }}<input name="code" value="{{ code }}" class="code" autocapitalize="characters" autocomplete="off"></label>
-    {% if not pending_photo %}
-    <label>{{ _("Photo") }}<input type="file" name="photo" accept="image/*" capture="environment" data-shrink></label>
-    {% endif %}
     {% if collections %}
     <label>{{ _("Collection (only for the top level)") }}
       <select name="collection_id">
