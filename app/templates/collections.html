@@ -9,6 +9,7 @@
       <input name="name" value="{{ col.name }}" required>
       <button class="link">{{ _("Rename") }}</button>
     </form>
+    <a class="button" href="/inventory?by=thing&col={{ col.id }}">{{ _("Show things") }}</a>
     <small class="muted">{{ _("{n} items", n=col["items"]) }}{% if col.owner %} · {{ col.owner }}{% endif %}</small>
     <form method="post" action="/collections/{{ col.id }}/toggle"><button>{{ _("Show") if col.is_hidden else _("Hide") }}</button></form>
     <form method="post" action="/collections/{{ col.id }}/delete" data-confirm="{{ _('Delete this collection? Its items are kept.') }}"><button class="link">{{ _("Delete") }}</button></form>

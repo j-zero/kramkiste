@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import searchbar, invseg with context %}
+{% from "_macros.html" import colfilter, searchbar, invseg with context %}
 {% block content %}
 <h1>{{ _("Inventory") }}</h1>
 {{ invseg(_, "container", counts) }}
-{{ searchbar(_, "", "container") }}
+{{ searchbar(_, "", "container", "", col) }}
+{{ colfilter(_, cols, col, "/inventory?by=container") }}
 <input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">
 <div class="list" id="thing-list">
   {% for i in items %}<div class="thing-item" data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path ~ ' ' ~ i.codes|join(' ') ~ ' ' ~ i.inside|join(' '))|lower }}">

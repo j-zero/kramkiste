@@ -460,26 +460,37 @@ def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
 
 
 @app.get("/inventory")
-def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = "", tag: str = ""):
-    """The whole tree of places, boxes and things (by place), or a flat list of things (by thing)."""
+def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = "", tag: str = "", col: str = ""):
+    """The whole tree of places, boxes and things (by place), or a flat list of things (by thing); col narrows
+    the lists and the search to one collection (0: without collection)."""
     if by == "place":
         return c.render("inventory.html", counts=_inv_counts(c), **_tree(c, everything, False))
     if by == "container":
-        return containers(c, everything)
-    return things(c, everything, tag)          # the list of things is the default view
+        return containers(c, everything, col)
+    return things(c, everything, tag, col)          # the list of things is the default view
+
+
+def _col_filter(c: Ctx, rows: list, col: str, everything: int) -> tuple[list, dict]:
+    """Rows of one collection (col: its id, "0" without one) or, without col, those not hidden; and the chips."""
+    hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+    if col.isdigit():
+        wanted = int(col) or None
+        rows = [r for r in rows if r["collection_id"] == wanted]
+    elif not everything:
+        rows = [r for r in rows if r["collection_id"] not in hidden]
+    cols = [dict(r) for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE")]
+    return rows, {"cols": cols, "col": col if col.isdigit() else ""}
 
 
 def _inv_counts(c: Ctx) -> dict:
     return {k: c.con.execute("SELECT COUNT(*) FROM item WHERE kind=?", (k,)).fetchone()[0] for k in ("container", "thing")}
 
 
-def containers(c: Ctx, everything: int = 0):
+def containers(c: Ctx, everything: int = 0, col: str = ""):
     """Flat list of every container with its place and a line of what is inside."""
     rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
                          "FROM item i WHERE kind='container' ORDER BY name COLLATE NOCASE").fetchall()
-    if not everything:
-        hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
-        rows = [r for r in rows if r["collection_id"] not in hidden]
+    rows, colbar = _col_filter(c, rows, col, everything)
     items = []
     for r in rows:
         d = db._hit(c.con, r)
@@ -492,22 +503,20 @@ def containers(c: Ctx, everything: int = 0):
         d["codes"] = db.codes_of(c.con, r["id"])
         d["compartments"] = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0]
         items.append(d)
-    return c.render("containers.html", items=items, counts=_inv_counts(c))
+    return c.render("containers.html", items=items, counts=_inv_counts(c), **colbar)
 
 
-def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = ""):
+def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = "", col: str = ""):
     """Flat list of every thing with its place, filtered on the page."""
     # a tag from the address only preselects the tag filter of the page
     rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
-    if not everything:
-        hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
-        rows = [r for r in rows if r["collection_id"] not in hidden]
+    rows, colbar = _col_filter(c, rows, col, everything)
     items = []
     for r in rows:
         d = db._hit(c.con, r)
         d["image"] = None
         items.append(d)
-    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c), **_template_bar(c, items))
+    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c), **colbar, **_template_bar(c, items))
 
 
 @app.get("/things")
@@ -562,7 +571,7 @@ def _template_bar(c: Ctx, hits: list[dict], tpl: str = "", scoped: bool = False)
 
 
 @app.get("/search")
-def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = "", cat: str = ""):
+def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = "", cat: str = "", col: str = ""):
     code = db.norm_code(q)
     if db.code_valid(code) and " " not in q.strip():
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
@@ -597,11 +606,21 @@ def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: s
             hits = [db._hit(c.con, r) for r in c.con.execute(
                 "SELECT * FROM item WHERE kind='thing' AND draft=0 AND category_id IS ? ORDER BY name COLLATE NOCASE", (cid,))
                 if r["collection_id"] not in hidden]
+    if col.isdigit():                               # one collection: search everything in it, hidden or not
+        if q.strip():
+            hits = [h for h in db.search(c.con, q, c.user["id"], True, limit=1000) if h["collection_id"] == (int(col) or None)]
+        elif not tpl.isdigit() and not cat.isdigit():
+            hits = [db._hit(c.con, r) for r in c.con.execute(
+                "SELECT * FROM item WHERE kind='thing' AND draft=0 AND collection_id IS ? ORDER BY name COLLATE NOCASE", (int(col) or None,))]
+        else:
+            hits = [h for h in hits if h["collection_id"] == (int(col) or None)]
+        hidden_hits = 0
+    _rows, colbar = _col_filter(c, [], col, 1)
     bar = _template_bar(c, hits, tpl, False)
     if q.strip():                                   # with words: only templates that have a match
         bar["tpls"] = [t for t in _template_bar(c, all_hits, "", True)["tpls"]] + [t for t in bar["tpls"] if bar["tpl"] and t["id"] == bar["tpl"]["id"]
                                                                                    and not any(h["vtemplate_id"] == t["id"] for h in all_hits)]
-    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, cat=cat, cat_name=cat_name, **bar)
+    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, cat=cat, cat_name=cat_name, **colbar, **bar)
 
 
 @app.get("/api/code-free")

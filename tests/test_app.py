@@ -1591,3 +1591,20 @@ def test_new_thing_with_a_range(client):
     t = db.connect().execute("SELECT id, quantity FROM item WHERE name='Zztüte Hähnchen'").fetchone()
     assert t["quantity"] == "10-12"
     assert 'name="value" value="10-12"' in client.get(f"/i/{t['id']}").text
+
+
+def test_inventory_and_search_by_collection(client):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zznahrung')").lastrowid
+    freezer = db.create(con, "place", "Zzgefrierer"); db.set_collection(con, freezer, food)
+    chicken = db.create(con, "thing", "Zzhähnchen", freezer, "", "10-12")
+    other = db.create(con, "thing", "Zzhähnchenfutter")                                       # same word, no collection
+    con.commit()
+    assert "/inventory?by=thing&amp;col=%d" % food in client.get("/collections").text or \
+           "/inventory?by=thing&col=%d" % food in client.get("/collections").text
+    page = client.get(f"/inventory?by=thing&col={food}").text
+    assert "Zzhähnchen<" in page and "Zzhähnchenfutter" not in page and 'name="col" value="%d"' % food in page
+    hits = client.get("/search", params={"q": "zzhähnchen", "col": str(food)}).text
+    assert f'/i/{chicken}"' in hits and f'/i/{other}"' not in hits
+    assert f'/i/{other}"' in client.get("/search", params={"q": "zzhähnchen", "col": "0"}).text
+    assert f'/i/{chicken}"' in client.get("/search", params={"col": str(food)}).text           # no words: all of it

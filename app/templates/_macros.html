@@ -95,9 +95,10 @@
 </div>
 {% endmacro %}
 
-{% macro searchbar(_, q="", kind="", cat="") %}
+{% macro searchbar(_, q="", kind="", cat="", col="") %}
 <form action="/search" class="searchbar" data-l-all="{{ _('Show all hits') }}">
   {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
+  {% if col != "" and col is not none %}<input type="hidden" name="col" value="{{ col }}">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}">
   <button class="primary search-go" title="{{ _('Search') }}" aria-label="{{ _('Search') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
 </form>
@@ -111,3 +112,11 @@
   <a class="{{ 'on' if active == 'place' }}" href="/inventory?by=place">{{ _("By place") }}</a>
 </div>
 {% endmacro %}
+
+{# Collection chips: narrow a list and its search to one collection. base: the address without col #}
+{% macro colfilter(_, cols, col, base) %}{% if cols %}{% set sep = "&" if "?" in base else "?" %}
+<div class="chips colfilter" aria-label="{{ _('Collection') }}">
+  <a class="tag check{{ ' on' if col == '' }}" href="{{ base }}">{{ _("All collections") }}</a>
+  {% for c in cols %}<a class="tag check{{ ' on' if col == c.id|string }}" href="{{ base }}{{ sep }}col={{ c.id }}">{{ c.name }}</a>{% endfor %}
+  <a class="tag check{{ ' on' if col == '0' }}" href="{{ base }}{{ sep }}col=0">{{ _("Without collection") }}</a>
+</div>{% endif %}{% endmacro %}
