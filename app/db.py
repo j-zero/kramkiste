@@ -143,6 +143,7 @@ def init() -> None:
                                ("item", "grid", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "proposal", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
+                               ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
@@ -940,7 +941,7 @@ def path_text(con, item_id: int | None, include_self: bool = False) -> str:
 
 def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
     rows = con.execute(
-        "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image, "
+        "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image, "
         "(SELECT COUNT(*) FROM item k WHERE k.parent_id=i.id) AS child_count "
         f"FROM item i WHERE (i.parent_id IS ? OR i.id IN (SELECT item_id FROM stock WHERE parent_id=?)) {extra_sql} "
         "ORDER BY i.pos, i.id", (item_id, item_id, *args)).fetchall()

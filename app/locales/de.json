@@ -490,5 +490,8 @@
  "Existing": "Vorhanden",
  "Type to filter, e.g. pot 10k": "Tippen zum Filtern, z. B. poti 10k",
  "No thing with this name. Type it into the field instead to create it.": "Kein Ding mit diesem Namen. Tipp es stattdessen ins Feld, um es neu anzulegen.",
- "Add a thing that exists already": "Ein Ding hinzufügen, das es schon gibt"
+ "Add a thing that exists already": "Ein Ding hinzufügen, das es schon gibt",
+ "Main photo": "Hauptfoto",
+ "Make main photo": "Als Hauptfoto",
+ "This photo is shown in lists.": "Dieses Foto erscheint in Listen."
 }

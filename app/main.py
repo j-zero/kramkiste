@@ -454,7 +454,7 @@ def _inv_counts(c: Ctx) -> dict:
 
 def containers(c: Ctx, everything: int = 0):
     """Flat list of every container with its place and a line of what is inside."""
-    rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image "
+    rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
                          "FROM item i WHERE kind='container' ORDER BY name COLLATE NOCASE").fetchall()
     if not everything:
         hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
@@ -620,7 +620,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
-        photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY id", (item_id,)).fetchall(),
+        photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY main DESC, id", (item_id,)).fetchall(),
         codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
@@ -1334,6 +1334,16 @@ def add_photo(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = Fil
     return c.redirect(f"/i/{item_id}")
 
 
+@app.post("/photo/{photo_id}/main")
+def main_photo(photo_id: int, c: Ctx = Depends(ctx)):
+    """This photo represents the item in lists and comes first on its page."""
+    p = c.con.execute("SELECT * FROM photo WHERE id=?", (photo_id,)).fetchone()
+    if not p:
+        return c.redirect("/")
+    c.con.execute("UPDATE photo SET main=(id=?) WHERE item_id=?", (photo_id, p["item_id"]))
+    return c.redirect(f"/i/{p['item_id']}")
+
+
 @app.post("/photo/{photo_id}/rotate")
 def rotate_photo(photo_id: int, c: Ctx = Depends(ctx), direction: str = Form("right")):
     """Turn a photo by a quarter. The turned picture gets a new file name, so no browser shows the old one."""
@@ -1745,7 +1755,7 @@ def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = N
 
 @app.get("/drafts")
 def drafts_page(c: Ctx = Depends(ctx)):
-    rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image "
+    rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
                          "FROM item i WHERE draft=1 ORDER BY id").fetchall()
     places = [db.path_text(c.con, r["id"], True) for r in c.con.execute("SELECT id FROM item WHERE kind!='thing' AND draft=0 ORDER BY id")]
     return c.render("drafts.html", drafts=[db._hit(c.con, r) for r in rows], places=sorted(places, key=str.lower))
@@ -1857,7 +1867,7 @@ def _export_rows(c: Ctx) -> list[dict]:
             if r["kind"] == "thing" else [],
             "codes": db.codes_of(c.con, r["id"]), "belongs_to": [h["id"] for h in db.links_of(c.con, r["id"])],
             "template": r["vtemplate_id"],
-            "photos": [p["file"] for p in c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY id", (r["id"],))],
+            "photos": [p["file"] for p in c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY main DESC, id", (r["id"],))],
             "created": r["created"], "updated": r["updated"],
         })
     return out

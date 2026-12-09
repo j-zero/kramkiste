@@ -1216,3 +1216,17 @@ def test_scanned_free_label_becomes_a_new_container_as_place(client):
 def test_instance_id_is_fixed_from_the_start():
     a = db.connect(); first = db.setting(a, "instance_id"); a.close()
     assert first and db.instance_id(db.connect()) == first
+
+
+def test_main_photo_can_be_chosen(client):
+    con = db.connect(); box = db.create(con, "container", "Mpbox"); con.commit(); con.close()
+    for _ in range(2):
+        client.post(f"/i/{box}/photo", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    first, second = [dict(r) for r in db.connect().execute("SELECT id, file FROM photo WHERE item_id=? ORDER BY id", (box,))]
+    image = lambda: db.children(db.connect(), None, "AND i.id=?", (box,))[0]["image"]
+    assert image() == first["file"] and "Make main photo" in client.get(f"/i/{box}").text
+    client.post(f"/photo/{second['id']}/main")
+    page = client.get(f"/i/{box}").text
+    assert image() == second["file"] and page.index(second["file"]) < page.index(first["file"])      # in lists and first on the page
+    client.post(f"/photo/{first['id']}/main")
+    assert image() == first["file"] and db.connect().execute("SELECT SUM(main) FROM photo WHERE item_id=?", (box,)).fetchone()[0] == 1

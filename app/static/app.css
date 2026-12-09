@@ -449,3 +449,4 @@ dialog.thing-dialog .thing-names .row { text-align: left; background: none; bord
 dialog.thing-dialog .thing-names .row:hover, dialog.thing-dialog .thing-names .row:focus-visible { background: var(--bg); color: var(--accent); }
 dialog.thing-dialog .thing-names p { padding: .6rem .5rem; }
 .obj-add + .obj-add { margin-left: .4rem; }
+.photos figcaption { flex-wrap: wrap; }
