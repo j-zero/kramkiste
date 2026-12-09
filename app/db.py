@@ -783,9 +783,9 @@ def stocks(con, item_id: int) -> list[dict]:
         # every container with its code: that is what the label on the box says
         s["inside_parts"] = [{"name": i["name"], "code": (codes_of(con, i["id"]) or [""])[0] if i["kind"] == "container" else ""}
                              for i in chain[first:]]
-        m = _NUMBER.match(s["quantity"] or "")
-        s["num"] = m.group(1).replace(",", ".") if m else ("" if (s["quantity"] or "").strip() else "0")
-        s["unit"] = m.group(2).strip() if m else ""
+        q = parse_qty(s["quantity"] or "")
+        s["num"] = qty_number(s["quantity"]) if q else ("" if (s["quantity"] or "").strip() else "0")
+        s["unit"] = q[3].strip() if q else ""
     return out
 
 
@@ -799,15 +799,21 @@ def piece_count(quantities: list[str]) -> str:
 
 
 def total_quantity(quantities: list[str]) -> str:
-    """Sum of the leading numbers ("40", "100 pcs"); the unit of the first one stays."""
-    total, unit, any_number = 0.0, "", False
+    """Sum of the leading numbers ("40", "100 pcs"; ranges add up: "10-12" and "5" are "15-17"); the unit of
+    the first one stays."""
+    total, top, unit, any_number, ranged, about = 0.0, 0.0, "", False, False, ""
     for q in quantities:
-        m = _NUMBER.match((q or "").strip())
-        if m:
-            total += float(m.group(1).replace(",", "."))
-            unit = unit or m.group(2)
+        p = parse_qty((q or "").strip())
+        if p:
+            total += p[1]
+            top += p[2] if p[2] is not None else p[1]
+            ranged = ranged or p[2] is not None
+            about = about or p[0]
+            unit = unit or p[3]
             any_number = True
-    return _fmt_number(total) + unit if any_number else (quantities[0] if quantities else "")
+    if not any_number:
+        return quantities[0] if quantities else ""
+    return about + _fmt_number(total) + (f"-{_fmt_number(top)}" if ranged else "") + unit
 
 
 # A thing with a code of its own or a serial number is one particular piece: two multimeters of the same name are two
@@ -891,7 +897,27 @@ def create_tree(con, nodes: list[dict], parent_id: int | None, link_existing: bo
     return ids
 
 
-_NUMBER = re.compile(r"^\s*(\d+(?:[.,]\d+)?)(.*)$", re.S)
+# A quantity is text: "40", "100 pcs", "2.5 kg", a range "10-12" or about "ca. 10". The leading (lowest) number counts.
+_NUMBER = re.compile(r"^\s*(?:(?:ca\.?|approx\.?|~|≈)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?(.*)$", re.S | re.I)
+_QTY = re.compile(r"^\s*((?:ca\.?|approx\.?|~|≈)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?(.*)$", re.S | re.I)
+
+
+def parse_qty(text: str) -> tuple[str, float, float | None, str] | None:
+    """"ca. 10 Stk" -> ("ca. ", 10, None, " Stk"); "10-12" -> ("", 10, 12, ""); None without a number."""
+    m = _QTY.match(text or "")
+    if not m:
+        return None
+    about, low, high, rest = m.groups()
+    return about or "", float(low.replace(",", ".")), float(high.replace(",", ".")) if high else None, rest
+
+
+def qty_number(text: str) -> str:
+    """The number part as shown in the stepper: "10", "10-12", "ca. 10"."""
+    q = parse_qty(text)
+    if not q:
+        return ""
+    about, low, high, _rest = q
+    return about + _fmt_number(low) + (f"-{_fmt_number(high)}" if high is not None else "")
 
 
 def _fmt_number(n: float) -> str:
@@ -907,13 +933,22 @@ def adjust_quantity(con, item_id: int, delta: float, stock_parent: int | None = 
         row = con.execute("SELECT quantity FROM item WHERE id=?", (item_id,)).fetchone()
     old = row["quantity"].strip()
     if old:
-        m = _NUMBER.match(old)
-        if not m:
+        q = parse_qty(old)
+        if not q:
             return None
-        n, rest = float(m.group(1).replace(",", ".")), m.group(2)
+        about, n, high, rest = q
     else:
-        n, rest = 0.0, ""
-    new = _fmt_number(max(0.0, n + delta)) + rest
+        about, n, high, rest = "", 0.0, None, ""
+    if high is not None:                                # a range moves as a whole: 10-12, one out: 9-11
+        low, top = max(0.0, n + delta), max(0.0, high + delta)
+        new = about + (_fmt_number(low) if low == top else f"{_fmt_number(low)}-{_fmt_number(top)}") + rest
+    else:
+        new = about + _fmt_number(max(0.0, n + delta)) + rest
+    return write_quantity(con, item_id, old, new, stock_parent)
+
+
+def write_quantity(con, item_id: int, old: str, new: str, stock_parent: int | None = None) -> tuple[str, str]:
+    """Store a new quantity text and log the change."""
     log(con, item_id, "quantity", f"{old or '0'} → {new}" + (f" ({path_text(con, stock_parent, True)})" if stock_parent else ""))
     if stock_parent:
         con.execute("UPDATE stock SET quantity=? WHERE item_id=? AND parent_id=?", (new, item_id, stock_parent))

@@ -75,6 +75,8 @@ pick an existing object or create a new one; nothing is free text.
 - **Categories.** Every thing has one category, typed or chosen on its page, in the form or given by
   its template (changing it there changes all its things). *Menu → Categories* renames, joins and
   deletes them; the AI proposes one.
+- **Uncertain quantities.** A quantity can be a range (`10-12`) or about (`ca. 10`); − and + move it
+  as a whole (`9-11`). Containers need no code: a name such as *Bag of chicken* is enough.
 - **Search suggestions.** While typing in the search the matching things appear with photo, place and
   quantity (`Potentiometer 5k`).
 - **Compartments and grids.** A box shows its compartments as a grid (`8x4`), with pieces / different

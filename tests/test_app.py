@@ -1556,3 +1556,31 @@ def test_converted_units_keep_their_writing_and_are_found_by_the_main_unit(clien
     assert abs(units.CONVERTED["yd"][0] - 0.9144) < 1e-9
     r = client.post("/units", data={"name": "zz", "factor": "2", "of_unit": "nonsense"}, follow_redirects=False)
     assert "zz" not in units.CONVERTED and "zz" not in {u["name"] for u in db.unit_defs(db.connect())}
+
+
+def test_quantities_can_be_a_range_or_about(client):
+    con = db.connect()
+    bag = db.create(con, "thing", "Zztüte Hähnchen", None, "", "10-12")
+    con.commit()
+    assert db.adjust_quantity(con, bag, -1) == ("10-12", "9-11")                   # the range moves as a whole
+    assert db.stocks(con, bag)[0]["num"] == "9-11"
+    assert db.total_quantity(["10-12 Stk", "5"]) == "15-17 Stk"
+    con.commit()
+    client.post(f"/i/{bag}/count", data={"value": "8-10"})
+    assert db.item(db.connect(), bag)["quantity"] == "8-10"
+    client.post(f"/i/{bag}/count", data={"value": "ca. 9"})
+    assert db.item(db.connect(), bag)["quantity"] == "ca. 9"
+    con = db.connect()
+    assert db.adjust_quantity(con, bag, 1) == ("ca. 9", "ca. 10")
+    con.rollback()
+    con = db.connect()
+    box = db.create(con, "container", "Zztüte ohne Code")                           # a container needs no code
+    con.commit()
+    assert db.codes_of(con, box) == []
+
+
+def test_a_range_in_the_contents_of_a_new_container(client):
+    client.post("/new", data={"kind": "container", "name": "Zztüte Hähnchen", "objects": "10-12x Zzschenkel; ca. 5x Zzflügel"})
+    con = db.connect()
+    assert con.execute("SELECT quantity FROM item WHERE name='Zzschenkel'").fetchone()[0] == "10-12"
+    assert con.execute("SELECT quantity FROM item WHERE name='Zzflügel'").fetchone()[0] == "ca. 5"

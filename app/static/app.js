@@ -1,3 +1,6 @@
+// A quantity in a row of objects: a number, a range (10-12) or about (ca. 10)
+const QTY_PART = "(?:(?:ca\\.?|~|≈)\\s*)?\\d+(?:[.,]\\d+)?(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?";
+const QTY_TEXT = new RegExp(`^${QTY_PART}$`, "i");
 // Units of the inventory (units page): those that take an SI prefix get the prefix menu behind the unit.
 const SI_UNITS = JSON.parse(document.body.dataset.siUnits || "[]");
 const SI_PREFIXES = ["p", "n", "µ", "m", "", "k", "M", "G"];
@@ -219,7 +222,7 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     hidden.value = [...list.children].map((r) => {
       const q = r.querySelector(".oq").value.trim();
       const n = r.querySelector(".on").value.trim().replace(/[;:\n]/g, " ");
-      return n ? (q && Number(q.replace(",", ".")) > 0 ? `${q}x ${n}` : n) : "";
+      return n ? (q && QTY_TEXT.test(q) && !/^(?:0+(?:[.,]0+)?)$/.test(q) ? `${q}x ${n}` : n) : "";
     }).filter(Boolean).join(separator);
     hidden.dispatchEvent(new Event("change"));
   };
@@ -242,7 +245,7 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     for (const part of (value || "").split(/[;\n]+/)) {
       const t = part.trim();
       if (!t) continue;
-      const m = t.match(/^(\d+(?:[.,]\d+)?)\s*(?:x|×|pcs\.?|stk\.?|stück)\s+(.+)$/i);
+      const m = t.match(new RegExp(`^(${QTY_PART})\\s*(?:x|×|pcs\\.?|stk\\.?|stück)\\s+(.+)$`, "i"));
       addObj(m ? m[1] : "", m ? m[2] : t);
     }
     serialize();
@@ -737,9 +740,18 @@ document.querySelectorAll("[data-stepper]").forEach((form) => {
   const place = form.elements.place;
   let timer;
   const save = () => { clearTimeout(timer); timer = setTimeout(() => form.requestSubmit(), 700); };
+  // a number, a range ("10-12": both ends move) or about ("ca. 10")
+  const shift = (text, step) => {
+    const m = String(text).trim().match(/^((?:ca\.?|~|≈)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?$/i);
+    const fix = (x) => String(Math.round(Math.max(0, x) * 1000) / 1000);
+    if (!m) return fix((parseFloat(String(text).replace(",", ".")) || 0) + step);
+    const low = parseFloat(m[2].replace(",", ".")) + step;
+    if (!m[3]) return (m[1] || "") + fix(low);
+    const high = parseFloat(m[3].replace(",", ".")) + step;
+    return (m[1] || "") + (fix(low) === fix(high) ? fix(low) : `${fix(low)}-${fix(high)}`);
+  };
   form.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
-    const n = Math.max(0, (parseFloat(String(input.value).replace(",", ".")) || 0) + Number(b.dataset.step));
-    input.value = String(Math.round(n * 1000) / 1000);
+    input.value = shift(input.value, Number(b.dataset.step));
     save();
   }));
   input.addEventListener("change", save);

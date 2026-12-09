@@ -1025,18 +1025,22 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
 def set_count(item_id: int, c: Ctx = Depends(ctx), value: str = Form(""), place: str = Form("")):
     """The stepper shows the total in the middle; +/- and typing set the new total for one place."""
     it = _get_item(c, item_id)
-    try:
-        new = max(0.0, float(value.strip().replace(",", ".")))
-    except ValueError:
+    if re.match(r"^\s*-\s*\d", value):                 # never below zero
+        value = "0"
+    typed = db.parse_qty(value)
+    if not typed or typed[3].strip():
         return c.redirect(f"/i/{item_id}", "Enter a number greater than zero.")
     sp = int(place) if place.isdigit() and int(place) != (it["parent_id"] or 0) else None
     q = (c.con.execute("SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (item_id, sp)).fetchone()["quantity"]
-         if sp else it["quantity"])
-    m = db._NUMBER.match(q or "")
-    current = float(m.group(1).replace(",", ".")) if m else 0.0
-    if new == current:
+         if sp else it["quantity"]) or ""
+    if db.qty_number(q) == db.qty_number(value) or (not q.strip() and value.strip() in ("0", "")):
         return c.redirect(f"/i/{item_id}")
-    result = db.adjust_quantity(c.con, item_id, new - current, sp)
+    current = db.parse_qty(q)
+    if current is None and q.strip():
+        result = None
+    else:                                           # the typed number (or range, "ca. 10") with the unit kept
+        rest = current[3] if current else ""
+        result = db.write_quantity(c.con, item_id, q.strip(), db.qty_number(value) + rest, sp)
     if result is None:
         return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
     return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=result[0] or "0", new=result[1]))

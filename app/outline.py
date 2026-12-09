@@ -31,7 +31,8 @@ WORDS = {
               "gefrierschrank", "kühlschrank", "kommode", "werkbank", "wand"),
 }
 KIND_BY_WORD = {w: kind for kind, words in WORDS.items() for w in words}
-QUANTITY = re.compile(r"^(\d+(?:[.,]\d+)?)\s*(?:x|×|pcs\.?|stk\.?|stück)\s+(.+)$", re.IGNORECASE)
+# "3x screws", "10-12x chicken legs", "ca. 20x nails"
+QUANTITY = re.compile(r"^((?:(?:ca\.?|~|≈)\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)\s*(?:x|×|pcs\.?|stk\.?|stück)\s+(.+)$", re.IGNORECASE)
 
 
 def guess_kind(name: str) -> str:
