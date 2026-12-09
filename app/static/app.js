@@ -655,3 +655,22 @@ document.querySelectorAll("[data-itemtpl]").forEach((box) => {
 
 // The suggestions of existing things are loaded once a page has a field that uses them.
 if (document.querySelector("input[list=thing-names]")) loadThingNames();
+
+// Quick +/- in lists: change the quantity without leaving the page.
+document.querySelectorAll("form[data-quick]").forEach((form) => form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = new FormData(form);
+  body.set("direction", e.submitter?.value || "+");
+  let data;
+  try { data = await (await fetch(form.action, { method: "POST", body, headers: { "X-Fetch": "1" } })).json(); } catch { location.reload(); return; }
+  if (data.error) { alert(data.error); return; }
+  const scope = form.closest(".it") || form.closest(".row-line");
+  let pill = scope.querySelector(".pill:not(.draft)");
+  if (!pill) {
+    pill = document.createElement("span");
+    pill.className = "pill";
+    const strong = scope.querySelector("strong");
+    if (strong) strong.after(" ", pill); else scope.querySelector("a").append(" ", pill);
+  }
+  pill.textContent = data.quantity;
+}));

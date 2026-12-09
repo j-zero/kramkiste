@@ -92,6 +92,13 @@ CREATE TABLE IF NOT EXISTS label_format(
   gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
   cut_lines INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS log(
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, user TEXT NOT NULL DEFAULT '',
+  item_id INTEGER, name TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS log_item ON log(item_id);
+CREATE TABLE IF NOT EXISTS trash(
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, user TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL);
 """
 
 # name, page w/h, margin left/top, cols, rows, label w/h, gap x/y, cut lines (all mm)
@@ -107,9 +114,14 @@ FORMATS = [
 ]
 
 
+class Con(sqlite3.Connection):
+    """Connection that knows who is signed in, for the change log."""
+    user = ""
+
+
 def connect() -> sqlite3.Connection:
     # One connection per request; FastAPI may run dependency and endpoint on different threads.
-    con = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
+    con = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False, factory=Con)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     return con
@@ -121,7 +133,8 @@ def init() -> None:
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
     for table, column, ddl in (("item", "vtemplate_id", "INTEGER"), ("item", "autoname", "INTEGER NOT NULL DEFAULT 0"),
-                               ("vtemplate", "pattern", "TEXT NOT NULL DEFAULT ''")):
+                               ("vtemplate", "pattern", "TEXT NOT NULL DEFAULT ''"),
+                               ("item", "min_quantity", "TEXT NOT NULL DEFAULT ''")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
     if not any(r[1] == "draft" for r in con.execute("PRAGMA table_info(item)")):
@@ -132,6 +145,7 @@ def init() -> None:
             "width,height,gap_x,gap_y,cut_lines) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             FORMATS,
         )
+    purge_trash(con)
     con.commit()
     con.close()
 
@@ -428,6 +442,7 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
         (kind, name, description.strip(), quantity.strip(),
          _search_text(name, description, quantity), parent_id or None, collection_id, pos),
     )
+    log(con, cur.lastrowid, "created", path_text(con, parent_id, True) if parent_id else "", name)
     return cur.lastrowid
 
 
@@ -475,6 +490,7 @@ def adjust_quantity(con, item_id: int, delta: float, stock_parent: int | None = 
     else:
         n, rest = 0.0, ""
     new = _fmt_number(max(0.0, n + delta)) + rest
+    log(con, item_id, "quantity", f"{old or '0'} → {new}" + (f" ({path_text(con, stock_parent, True)})" if stock_parent else ""))
     if stock_parent:
         con.execute("UPDATE stock SET quantity=? WHERE item_id=? AND parent_id=?", (new, item_id, stock_parent))
         return old, new
@@ -487,6 +503,10 @@ def update(con, item_id: int, kind: str, name: str, description: str, quantity: 
     name = name.strip() or "?"
     if kind != "thing":
         quantity = ""
+    before = item(con, item_id)
+    if before:
+        changes = [f"{before[k]} → {v}" for k, v in (("name", name), ("quantity", quantity.strip())) if before[k] != v]
+        log(con, item_id, "edited", "; ".join(changes), name)
     con.execute(
         "UPDATE item SET kind=?, name=?, description=?, quantity=?, search=?, "
         "updated=CURRENT_TIMESTAMP WHERE id=?",
@@ -518,17 +538,137 @@ def move(con, item_id: int, target_id: int | None) -> str | None:
         set_collection(con, item_id, target["collection_id"])
     con.execute("UPDATE item SET parent_id=?, updated=CURRENT_TIMESTAMP WHERE id=?",
                 (target_id or None, item_id))
+    log(con, item_id, "moved", path_text(con, target_id, True) if target_id else "")
     return None
 
 
+def log(con, item_id: int | None, action: str, detail: str = "", name: str | None = None) -> None:
+    """One line in the change log: who did what to which item."""
+    if name is None:
+        row = item(con, item_id) if item_id else None
+        name = row["name"] if row else ""
+    con.execute("INSERT INTO log(user,item_id,name,action,detail) VALUES(?,?,?,?,?)",
+                (getattr(con, "user", ""), item_id, name, action, detail))
+
+
+TRASH_DAYS = 30
+
+
 def delete(con, item_id: int) -> None:
+    """Deleting moves the item and everything inside it to the trash (a snapshot); photos stay on disk
+    until the trash entry expires."""
+    root = item(con, item_id)
+    if not root:
+        return
     ids = [item_id, *descendant_ids(con, item_id)]
     marks = ",".join("?" * len(ids))
-    files = [r["file"] for r in con.execute(
-        f"SELECT file FROM photo WHERE item_id IN ({marks})", ids)]
+    rows = lambda sql, args=ids: [dict(r) for r in con.execute(sql.format(m=marks), args)]
+    data = {
+        "root": item_id,
+        "items": rows("SELECT * FROM item WHERE id IN ({m})"),
+        "props": rows("SELECT * FROM prop WHERE item_id IN ({m})"),
+        "tags": rows("SELECT * FROM tag WHERE item_id IN ({m})"),
+        "photos": rows("SELECT item_id, file FROM photo WHERE item_id IN ({m})"),
+        "codes": rows("SELECT code, item_id FROM code WHERE item_id IN ({m})"),
+        "stock": rows("SELECT * FROM stock WHERE item_id IN ({m}) OR parent_id IN ({m})", ids + ids),
+    }
+    con.execute("INSERT INTO trash(user,name,kind,count,data) VALUES(?,?,?,?,?)",
+                (getattr(con, "user", ""), root["name"], root["kind"], len(ids), json.dumps(data)))
+    log(con, item_id, "deleted", path_text(con, root["parent_id"], True) if root["parent_id"] else "")
     con.execute("DELETE FROM item WHERE id=?", (item_id,))
-    for f in files:
-        (PHOTO_DIR / f).unlink(missing_ok=True)
+
+
+def restore(con, trash_id: int) -> int | None:
+    """Bring a trash entry back (with new ids). Returns the id of the restored item."""
+    row = con.execute("SELECT * FROM trash WHERE id=?", (trash_id,)).fetchone()
+    if not row:
+        return None
+    data = json.loads(row["data"])
+    cols = [r[1] for r in con.execute("PRAGMA table_info(item)") if r[1] != "id"]
+    exists = lambda table, value: bool(value) and con.execute(f"SELECT 1 FROM {table} WHERE id=?", (value,)).fetchone() is not None
+    new: dict[int, int] = {}
+    pending = data["items"]
+    while pending:
+        rest = []
+        for it in pending:
+            parent = it["parent_id"]
+            if it["id"] == data["root"]:
+                parent = parent if exists("item", parent) else None
+            elif parent in new:
+                parent = new[parent]
+            else:
+                rest.append(it)
+                continue
+            values = {c: it[c] for c in cols if c in it}
+            values["parent_id"] = parent
+            for column, table in (("vtemplate_id", "vtemplate"), ("collection_id", "collection")):
+                if values.get(column) and not exists(table, values[column]):
+                    values[column] = None
+            cur = con.execute(f"INSERT INTO item({','.join(values)}) VALUES({','.join('?' * len(values))})", list(values.values()))
+            new[it["id"]] = cur.lastrowid
+        if len(rest) == len(pending):
+            break
+        pending = rest
+    for p in data["props"]:
+        if p["item_id"] in new:
+            con.execute("INSERT OR IGNORE INTO prop(item_id,name,value) VALUES(?,?,?)", (new[p["item_id"]], p["name"], p["value"]))
+    for t in data["tags"]:
+        if t["item_id"] in new:
+            con.execute("INSERT OR IGNORE INTO tag(item_id,tag) VALUES(?,?)", (new[t["item_id"]], t["tag"]))
+    for p in data["photos"]:
+        if p["item_id"] in new and (PHOTO_DIR / p["file"]).is_file():
+            con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new[p["item_id"]], p["file"]))
+    for c in data["codes"]:
+        if c["item_id"] in new:
+            con.execute("INSERT OR IGNORE INTO code(code) VALUES(?)", (c["code"],))
+            con.execute("UPDATE code SET item_id=? WHERE code=? AND item_id IS NULL", (new[c["item_id"]], c["code"]))
+    for st in data["stock"]:
+        thing = new.get(st["item_id"]) or (st["item_id"] if exists("item", st["item_id"]) else None)
+        place = new.get(st["parent_id"]) or (st["parent_id"] if exists("item", st["parent_id"]) else None)
+        if thing and place:
+            con.execute("INSERT OR IGNORE INTO stock(item_id,parent_id,quantity) VALUES(?,?,?)", (thing, place, st["quantity"]))
+    con.execute("DELETE FROM trash WHERE id=?", (trash_id,))
+    root = new.get(data["root"])
+    if root:
+        log(con, root, "restored")
+    return root
+
+
+def trash_files(con) -> set[str]:
+    return {p["file"] for r in con.execute("SELECT data FROM trash") for p in json.loads(r["data"])["photos"]}
+
+
+def purge_trash(con, trash_id: int | None = None) -> None:
+    """Remove expired trash entries (or one on request) for good, including their photos."""
+    rows = con.execute("SELECT id, data FROM trash WHERE " + ("id=?" if trash_id else f"ts < datetime('now','-{TRASH_DAYS} days')"),
+                       (trash_id,) if trash_id else ()).fetchall()
+    for r in rows:
+        con.execute("DELETE FROM trash WHERE id=?", (r["id"],))
+    keep = trash_files(con) | {r[0] for r in con.execute("SELECT file FROM photo")}
+    for r in rows:
+        for p in json.loads(r["data"])["photos"]:
+            if p["file"] not in keep:
+                (PHOTO_DIR / p["file"]).unlink(missing_ok=True)
+
+
+def number(text: str) -> float | None:
+    m = _NUMBER.match(text or "")
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def low_stock(con) -> list[dict]:
+    """Things whose total over all places is below their minimum."""
+    out = []
+    for r in con.execute("SELECT * FROM item WHERE kind='thing' AND min_quantity!='' AND draft=0 ORDER BY name"):
+        limit = number(r["min_quantity"])
+        if limit is None:
+            continue
+        parts = [r["quantity"], *[s[0] for s in con.execute("SELECT quantity FROM stock WHERE item_id=?", (r["id"],))]]
+        if sum(number(q) or 0.0 for q in parts) < limit:
+            d = _hit(con, r)
+            d["quantity"] = f"{d['quantity'] or '0'} / {r['min_quantity']}"
+            out.append(d)
+    return out
 
 
 def path(con, item_id: int | None) -> list[sqlite3.Row]:

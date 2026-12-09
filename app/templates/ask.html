@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row with context %}
+{% block content %}
+<h1>{{ _("Ask") }}</h1>
+<form action="/ask" class="searchbar" data-busy="{{ _('Working…') }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="{{ _('e.g. Do I still have 10k pots, and where?') }}" autofocus>
+  <button class="primary">{{ _("Ask") }}</button>
+</form>
+{% if error %}<p class="msg">{{ error }}</p>{% endif %}
+{% if answer %}<p class="pre scanned">{{ answer }}</p>{% endif %}
+{% if hits %}<div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>{% endif %}
+{% if not q %}<p class="muted">{{ _("The AI reads the inventory list and answers with place and quantity.") }}</p>{% endif %}
+{% endblock %}

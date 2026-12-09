@@ -35,7 +35,12 @@
 </div>
 {% endif %}
 <p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>
+{% if item.kind != "thing" %}
+<form method="post" action="/series/start" class="series-start"><input type="hidden" name="item_id" value="{{ item.id }}">
+  <button title="{{ _('Every photo becomes a draft in here, without questions in between') }}">{{ _("Series mode: photograph things into here") }}</button></form>
+{% endif %}
 {% if item.kind == "thing" %}
+<form method="post" action="/i/{{ item.id }}/min" class="inline minrow"><label>{{ _("Minimum stock") }} <input name="value" value="{{ item.min_quantity }}" size="5" inputmode="decimal" placeholder="–"></label><button title="{{ _('Save') }}">✓</button></form>
 <h2>{{ _("Lies in") }}</h2>
 <div class="list stocks">
   {% for s in stocks %}
@@ -125,6 +130,7 @@
   <div class="row-wrap">
     <div class="row-line">
       <div class="row-main">{{ row(k) }}</div>
+      {% if k.kind == "thing" %}<form method="post" action="/i/{{ k.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ item.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
       <button type="button" class="icon-btn edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
       <form method="post" action="/i/{{ k.id }}/delete"{% if k.child_count %} data-confirm="{{ _('Delete {name} and everything inside it?', name=k.name) }}"{% endif %}>
         <button class="icon-btn del" title="{{ _('Delete') }}" aria-label="{{ _('Delete') }}">×</button>
@@ -140,7 +146,8 @@
       {% for g in grandkids.get(k.id, []) %}
       <div class="it">
         <a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.quantity %} <span class="pill">{{ g.quantity }}</span>{% endif %}</a>
-        <form method="post" action="/i/{{ g.id }}/leave"{% if g.kind != "thing" or not g.child_count %}{% endif %}><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
+        {% if g.kind == "thing" %}<form method="post" action="/i/{{ g.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
+        <form method="post" action="/i/{{ g.id }}/leave"><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
       </div>
       {% endfor %}
       <form method="post" action="/i/{{ k.id }}/addobject" class="add-inline">
@@ -229,6 +236,13 @@
     </select>
     <button class="primary">{{ _("Save") }}</button>
   </form>
+</details>
+{% endif %}
+
+{% if history %}
+<details>
+  <summary>{{ _("History") }}</summary>
+  <div class="list log">{% for r in history %}<div class="log-row"><span class="muted">{{ r.at[5:16] }}</span><span class="muted">{{ r.user }}</span><span>{{ _(log_label.get(r.action, r.action)) }}</span><span class="grow"><small class="muted">{{ r.detail }}</small></span></div>{% endfor %}</div>
 </details>
 {% endif %}
 

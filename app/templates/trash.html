@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ _("Trash") }}</h1>
+<p class="muted">{{ _("Deleted items stay here for {days} days, with everything that was inside them.", days=days) }}</p>
+<div class="list">
+  {% for r in rows %}
+  <div class="row"><span class="icon">{{ kind_icon[r.kind] }}</span>
+    <span class="grow"><strong>{{ r.name }}</strong>{% if r.count > 1 %} <span class="pill">{{ _("{n} items", n=r.count) }}</span>{% endif %}
+      <small class="muted">{{ r.at[:16] }} · {{ r.user }}</small></span>
+    <form method="post" action="/trash/{{ r.id }}/restore"><button class="primary">{{ _("Restore") }}</button></form>
+    <form method="post" action="/trash/{{ r.id }}/delete" data-confirm="{{ _('Delete for good?') }}"><button class="icon-btn del" title="{{ _('Delete for good') }}">×</button></form>
+  </div>
+  {% else %}<p class="muted">{{ _("The trash is empty.") }}</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ _("Labels") }}</h1>
+<ol class="howto">
+  <li>{{ _("Print a sheet of blank labels here and stick them on your boxes.") }}</li>
+  <li>{{ _("Scan a label: a free code asks what it belongs to, or creates the item right away.") }}</li>
+  <li>{{ _("From then on a scan opens the box.") }}</li>
+</ol>
 <form method="post" action="/labels/pdf" target="_blank" class="stack">
   {% if selected %}
   <input type="hidden" name="items" value="{{ selected|map(attribute='id')|join(',') }}">

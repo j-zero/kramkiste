@@ -46,6 +46,11 @@ class Recognition(BaseModel):
     values: list[str]
 
 
+class Answer(BaseModel):
+    answer: str
+    item_ids: list[int]
+
+
 class Match(BaseModel):
     verdict: Literal["same", "similar", "new"]
     item_id: int
@@ -188,4 +193,18 @@ def match(found: Recognition, candidates: list[dict], language: str) -> Match:
     result = _ask(Match, system, text)
     if result.item_id not in {c["id"] for c in candidates}:
         return Match(verdict="new", item_id=0, reason=result.reason)
+    return result
+
+
+def answer(question: str, listing: str, language: str) -> Answer:
+    """Answer a question about the inventory from a listing of its items."""
+    system = (
+        "You answer questions about a home inventory. Below the question you get the inventory as lines "
+        "'id | kind | name | quantity | where it lies | values | tags'. Answer only from these lines.\n"
+        "- answer: short and direct, with place and quantity where they matter; if nothing fits, say so plainly "
+        "and mention the closest thing if there is one\n"
+        "- item_ids: ids of the items the answer is about, most relevant first, at most 8; empty if none\n"
+        f"Write the answer in {language}. Never invent items, places or quantities."
+    )
+    result = _ask(Answer, system, f"Question: {question.strip()[:500]}\n\nInventory:\n{listing}")
     return result

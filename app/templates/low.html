@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import row with context %}
+{% block content %}
+<h1>{{ _("Running low") }} <small class="muted">{{ low|length }}</small></h1>
+<p class="muted">{{ _("Things below their minimum, shown as stock / minimum. Set the minimum on the page of a thing.") }}</p>
+<div class="list">{% for i in low %}{{ row(i, true) }}{% else %}<p class="muted">{{ _("Everything is above its minimum.") }}</p>{% endfor %}</div>
+{% endblock %}

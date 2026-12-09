@@ -4,6 +4,7 @@
 <form action="/search" class="searchbar">
   <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}" autofocus>
   <button class="primary">{{ _("Search") }}</button>
+  {% if ai %}<button formaction="/ask" title="{{ _('Ask a question, the AI answers from the inventory') }}">{{ _("Ask") }}</button>{% endif %}
 </form>
 <nav class="tiles" aria-label="{{ _('Start') }}">
   <a class="tile main" href="/scan"><span class="ti">{{ icon("scan") }}</span>{{ _("Scan") }}</a>
@@ -21,6 +22,10 @@
 {% if drafts %}
 <h2>{{ _("Drafts") }} <a class="muted" href="/drafts">{{ drafts|length }}</a></h2>
 <div class="list">{% for i in drafts %}{{ row(i, true) }}{% endfor %}</div>
+{% endif %}
+{% if low %}
+<h2>{{ _("Running low") }} <a class="muted" href="/low">{{ low|length }}</a></h2>
+<div class="list">{% for i in low %}{{ row(i, true) }}{% endfor %}</div>
 {% endif %}
 {% if favorites %}
 <h2>★ {{ _("Favorites") }}</h2>

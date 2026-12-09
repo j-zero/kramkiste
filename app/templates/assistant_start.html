@@ -3,6 +3,7 @@
 {% block content %}
 <h1>{{ icon_ai(28, ai) }} {{ _("AI assistant") if ai else _("New by photo or text") }}</h1>
 <p>{{ _("How do you want to start?") }}</p>
+{% if not series %}<p class="muted">{{ _("Many things for one box? Open the box and start series mode there.") }}</p>{% endif %}
 {% macro carry_fields() %}{% for k, v in carry.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endmacro %}
 <div class="assist-choices">
   <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">

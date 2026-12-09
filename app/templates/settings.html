@@ -54,4 +54,13 @@
   <button class="primary">{{ _("Create") }}</button>
 </form>
 {% endif %}
+<h2>{{ _("Data") }}</h2>
+<div class="actions">
+  <a class="button" href="/history">{{ _("History") }}</a>
+  <a class="button" href="/trash">{{ _("Trash") }}</a>
+  <a class="button" href="/low">{{ _("Running low") }}</a>
+  <a class="button" href="/export.csv">{{ _("Export as CSV") }}</a>
+  <a class="button" href="/export.json">{{ _("Export as JSON") }}</a>
+</div>
+<p class="muted">{{ _("The export contains every item with place, quantity, values, tags and codes. Photos are listed by file name.") }}</p>
 {% endblock %}

@@ -1,7 +1,9 @@
 """Kramkiste web application: routes, sessions and page rendering."""
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import hmac
 import json
 import os
@@ -28,6 +30,8 @@ PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp)$")
 from urllib.parse import urlencode
 
 KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
+LOG_LABEL = {"created": "created", "edited": "changed", "quantity": "quantity", "moved": "moved", "deleted": "deleted",
+             "restored": "restored"}
 KIND_ICON = {"place": "📍", "container": "📦", "compartment": "▦", "thing": "•"}
 
 
@@ -83,15 +87,24 @@ class Ctx:
         ):
             self.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?)", (name, "\n".join(lines), pattern))
 
+    def series(self) -> dict | None:
+        """Series mode: every new photo lands as a draft in this place until it is stopped."""
+        value = self.request.cookies.get("series", "")
+        it = db.item(self.con, int(value)) if value.isdigit() else None
+        if not it or it["kind"] == "thing":
+            return None
+        return {"id": it["id"], "name": it["name"], "path": db.path_text(self.con, it["id"], True)}
+
     def render(self, template: str, **data) -> Response:
         self.seed_templates()
         self.con.commit()
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
             "version": version.VERSION, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
-            "kind_label": KIND_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
+            "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
-            "vtemplates": db.templates(self.con), "itemtpls": db.itemtpls(self.con), **data,
+            "vtemplates": db.templates(self.con), "itemtpls": db.itemtpls(self.con),
+            "series": self.series() if self.user else None, **data,
         })
 
     def redirect(self, url: str, msg: str = "") -> Response:
@@ -118,6 +131,7 @@ def open_ctx(request: Request):
             user = con.execute(
                 "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id "
                 "WHERE s.token=? AND s.expires > datetime('now')", (token,)).fetchone()
+        con.user = user["name"] if user else ""
         yield Ctx(request, con, user)
     finally:
         con.close()
@@ -292,7 +306,7 @@ def _attach_pending(con, item_id: int, names: str) -> None:
 
 def _remove_stale_photos() -> None:
     con = db.connect()
-    known = {r[0] for r in con.execute("SELECT file FROM photo")}
+    known = {r[0] for r in con.execute("SELECT file FROM photo")} | db.trash_files(con)
     con.close()
     for f in db.PHOTO_DIR.iterdir():
         if f.name not in known and time.time() - f.stat().st_mtime > 86400:
@@ -322,7 +336,7 @@ def home(c: Ctx = Depends(ctx)):
     drafts = c.con.execute("SELECT * FROM item WHERE draft=1 ORDER BY id DESC LIMIT 20").fetchall()
     return c.render("home.html", roots=roots, collections=collections,
                     favorites=[db._hit(c.con, f) for f in favorites],
-                    drafts=[db._hit(c.con, r) for r in drafts])
+                    drafts=[db._hit(c.con, r) for r in drafts], low=db.low_stock(c.con)[:10])
 
 
 def _tree(c: Ctx, everything: int, places_only: bool) -> dict:
@@ -476,6 +490,16 @@ def _resolve_target(c: Ctx, target_id: str, target_text: str) -> int | None:
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if row and row["item_id"]:
             return row["item_id"]
+    # An exact name wins over the word search ("Box A" next to "Box B"), so does a full path "Room › Shelf".
+    exact = c.con.execute("SELECT id FROM item WHERE kind!='thing' AND name=? COLLATE NOCASE LIMIT 2", (text,)).fetchall()
+    if len(exact) == 1:
+        return exact[0]["id"]
+    if "›" in text:
+        wanted = " › ".join(p.strip() for p in text.split("›")).lower()
+        same = [r["id"] for r in c.con.execute("SELECT id FROM item WHERE kind!='thing'")
+                if db.path_text(c.con, r["id"], True).lower() == wanted]
+        if len(same) == 1:
+            return same[0]
     hit = db.unique_hit(c.con, db.search(c.con, text, None, True, storage_only=True, limit=40))
     return hit["id"] if hit else None
 
@@ -503,6 +527,8 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
                                (c.user["id"], item_id)).fetchone() is not None,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
         descendants=len(db.descendant_ids(c.con, item_id)),
+        history=c.con.execute("SELECT datetime(ts,'localtime') AS at, user, action, detail FROM log WHERE item_id=? "
+                              "ORDER BY id DESC LIMIT 15", (item_id,)).fetchall(),
     )
 
 
@@ -593,8 +619,10 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
 
 
 @app.post("/i/{item_id}/adjust")
-def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), direction: str = Form("+"), place: str = Form("")):
+def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), direction: str = Form("+"), place: str = Form(""),
+                back: str = Form("")):
     it = _get_item(c, item_id)
+    quick = c.request.headers.get("x-fetch") == "1"
     try:
         value = abs(float(amount.strip().replace(",", ".")))
     except ValueError:
@@ -603,10 +631,16 @@ def adjust_item(item_id: int, c: Ctx = Depends(ctx), amount: str = Form("1"), di
         return c.redirect(f"/i/{item_id}", "Enter a number greater than zero.")
     sp = int(place) if place.isdigit() and int(place) != (it["parent_id"] or 0) else None
     result = db.adjust_quantity(c.con, item_id, value if direction == "+" else -value, sp)
+    target = f"/i/{back}" if back.isdigit() else f"/i/{item_id}"
     if result is None:
-        return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
+        if quick:
+            return JSONResponse({"error": c.t("The quantity of this item is not a number. Change it with Edit.")})
+        return c.redirect(target, "The quantity of this item is not a number. Change it with Edit.")
     old, new = result
-    return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=old or "0", new=new))
+    if quick:
+        c.con.commit()
+        return JSONResponse({"quantity": new})
+    return c.redirect(target, c.t("{name}: {old} → {new}", name=it["name"], old=old or "0", new=new))
 
 
 @app.get("/i/{item_id}/edit")
@@ -932,7 +966,8 @@ def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
 def delete_item(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)
     db.delete(c.con, item_id)
-    return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] else "/")
+    return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] else "/",
+                      c.t("{name} is in the trash and can be restored for {days} days.", name=it["name"], days=db.TRASH_DAYS))
 
 
 @app.post("/i/{item_id}/favorite")
@@ -1322,12 +1357,16 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
     stored = _store_photos(photo)
     if not stored and not text.strip():
         return c.redirect("/assistant", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
-    new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text))
+    series = c.series()
+    new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text) or (series["id"] if series else None))
     if text.strip():
         c.con.execute("UPDATE item SET description=? WHERE id=?", (text.strip(), new_id))
         db.refresh_search(c.con, new_id)
     for n, _d, _t in stored:
         c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, n))
+    if series:      # no questions in between: straight on to the next one
+        count = c.con.execute("SELECT COUNT(*) FROM item WHERE draft=1 AND parent_id=?", (series["id"],)).fetchone()[0]
+        return c.redirect("/assistant", c.t("Saved as draft no. {n} in {place}. Next one.", n=count, place=series["name"]))
     return c.render("assistant.html", item=db.item(c.con, new_id), photos=[n for n, _d, _t in stored])
 
 
@@ -1346,8 +1385,172 @@ def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = N
 
 @app.get("/drafts")
 def drafts_page(c: Ctx = Depends(ctx)):
-    rows = c.con.execute("SELECT * FROM item WHERE draft=1 ORDER BY id DESC").fetchall()
-    return c.render("drafts.html", drafts=[db._hit(c.con, r) for r in rows])
+    rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.id LIMIT 1) AS image "
+                         "FROM item i WHERE draft=1 ORDER BY id").fetchall()
+    places = [db.path_text(c.con, r["id"], True) for r in c.con.execute("SELECT id FROM item WHERE kind!='thing' AND draft=0 ORDER BY id")]
+    return c.render("drafts.html", drafts=[db._hit(c.con, r) for r in rows], places=sorted(places, key=str.lower))
+
+
+@app.post("/drafts")
+async def drafts_save(c: Ctx = Depends(ctx)):
+    """The drafts table: name, kind, quantity, template and place of every row at once."""
+    form = await c.request.form()
+    finish_all = bool(form.get("finish_all"))
+    saved = finished = 0
+    problems: list[str] = []
+    for raw in form.getlist("ids"):
+        it = db.item(c.con, int(raw)) if str(raw).isdigit() else None
+        if not it or not it["draft"]:
+            continue
+        get = lambda key: str(form.get(f"{key}_{it['id']}", "")).strip()
+        name, kind, qty = get("name") or it["name"], get("kind") or it["kind"], get("qty")
+        if (name, kind, qty) != (it["name"], it["kind"], it["quantity"]):
+            db.update(c.con, it["id"], kind, name, it["description"], qty)
+            if name != it["name"]:
+                c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (it["id"],))
+            saved += 1
+        tpl = get("tpl")
+        if tpl.isdigit() and int(tpl) != (it["vtemplate_id"] or 0):
+            db.link_template(c.con, it["id"], int(tpl), False)
+        if get("place"):
+            target = _resolve_target(c, "", get("place"))
+            error = db.move(c.con, it["id"], target) if target else "?"
+            if error:
+                problems.append(name)
+        if (finish_all or get("done")) and name not in problems:
+            c.con.execute("UPDATE item SET draft=0 WHERE id=?", (it["id"],))
+            finished += 1
+    msg = c.t("{saved} changed, {finished} finished.", saved=saved, finished=finished)
+    if problems:
+        msg += " " + c.t("Place not found for: {names}", names=", ".join(problems))
+    return c.redirect("/drafts" if c.con.execute("SELECT 1 FROM item WHERE draft=1").fetchone() else "/", msg)
+
+
+@app.post("/series/start")
+def series_start(c: Ctx = Depends(ctx), item_id: int = Form(0)):
+    it = _get_item(c, item_id)
+    if it["kind"] == "thing":
+        return c.redirect(f"/i/{item_id}")
+    response = c.redirect("/assistant")
+    response.set_cookie("series", str(item_id), max_age=43200, samesite="lax")
+    return response
+
+
+@app.post("/series/stop")
+def series_stop(c: Ctx = Depends(ctx)):
+    series = c.series()
+    response = c.redirect(f"/i/{series['id']}" if series else "/")
+    response.delete_cookie("series")
+    return response
+
+
+@app.post("/i/{item_id}/min")
+def set_minimum(item_id: int, c: Ctx = Depends(ctx), value: str = Form("")):
+    _get_item(c, item_id)
+    value = value.strip()
+    if value and db.number(value) is None:
+        return c.redirect(f"/i/{item_id}", "Enter a number greater than zero.")
+    c.con.execute("UPDATE item SET min_quantity=? WHERE id=?", (value, item_id))
+    return c.redirect(f"/i/{item_id}")
+
+
+@app.get("/low")
+def low_page(c: Ctx = Depends(ctx)):
+    return c.render("low.html", low=db.low_stock(c.con))
+
+
+@app.get("/history")
+def history_page(c: Ctx = Depends(ctx)):
+    rows = c.con.execute("SELECT l.id, datetime(l.ts,'localtime') AS at, l.user, l.item_id, l.name, l.action, l.detail, "
+                         "(SELECT 1 FROM item i WHERE i.id=l.item_id) AS alive FROM log l ORDER BY l.id DESC LIMIT 300").fetchall()
+    return c.render("history.html", rows=rows)
+
+
+@app.get("/trash")
+def trash_page(c: Ctx = Depends(ctx)):
+    rows = c.con.execute("SELECT id, datetime(ts,'localtime') AS at, user, name, kind, count FROM trash ORDER BY id DESC").fetchall()
+    return c.render("trash.html", rows=rows, days=db.TRASH_DAYS)
+
+
+@app.post("/trash/{trash_id}/restore")
+def trash_restore(trash_id: int, c: Ctx = Depends(ctx)):
+    new_id = db.restore(c.con, trash_id)
+    return c.redirect(f"/i/{new_id}" if new_id else "/trash", "Restored." if new_id else "")
+
+
+@app.post("/trash/{trash_id}/delete")
+def trash_delete(trash_id: int, c: Ctx = Depends(ctx)):
+    db.purge_trash(c.con, trash_id)
+    return c.redirect("/trash")
+
+
+def _export_rows(c: Ctx) -> list[dict]:
+    out = []
+    for r in c.con.execute("SELECT * FROM item ORDER BY id"):
+        hit = db._hit(c.con, r)
+        out.append({
+            "id": r["id"], "kind": r["kind"], "name": r["name"], "quantity": hit["quantity"], "minimum": r["min_quantity"],
+            "path": hit["path"], "also_in": hit.get("also", []), "parent_id": r["parent_id"], "draft": bool(r["draft"]),
+            "description": r["description"], "tags": db.tags_of(c.con, r["id"]),
+            "values": {p["name"]: p["value"] for p in db.props_of(c.con, r["id"])},
+            "places": [{"parent_id": s["parent_id"], "path": s["path"], "quantity": s["quantity"]} for s in db.stocks(c.con, r["id"])]
+            if r["kind"] == "thing" else [],
+            "codes": db.codes_of(c.con, r["id"]),
+            "photos": [p["file"] for p in c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY id", (r["id"],))],
+            "created": r["created"], "updated": r["updated"],
+        })
+    return out
+
+
+@app.get("/export.json")
+def export_json(c: Ctx = Depends(ctx)):
+    data = {"app": "kramkiste", "instance": db.instance_id(c.con), "exported": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "items": _export_rows(c), "templates": db.templates(c.con), "item_templates": db.itemtpls(c.con)}
+    return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="kramkiste-{time.strftime("%Y%m%d")}.json"'})
+
+
+@app.get("/export.csv")
+def export_csv(c: Ctx = Depends(ctx)):
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    w.writerow(["id", "kind", "name", "quantity", "minimum", "place", "also in", "tags", "values", "codes", "description"])
+    for r in _export_rows(c):
+        w.writerow([r["id"], r["kind"], r["name"], r["quantity"], r["minimum"], r["path"], " | ".join(r["also_in"]), ", ".join(r["tags"]),
+                    "; ".join(f"{k}: {v}" for k, v in r["values"].items()), ", ".join(r["codes"]), r["description"]])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="kramkiste-{time.strftime("%Y%m%d")}.csv"'})
+
+
+ASK_LINES = 400
+
+
+@app.get("/ask")
+def ask_page(c: Ctx = Depends(ctx), q: str = ""):
+    """A question in plain words ("do I still have 10k pots?"), answered by the AI from the inventory."""
+    q = q.strip()
+    answer, hits, error = "", [], ""
+    if q and not ai.enabled():
+        error = c.t("AI is not set up.")
+    elif q:
+        rows = c.con.execute("SELECT * FROM item WHERE draft=0 AND kind!='compartment' ORDER BY id").fetchall()
+        if len(rows) > ASK_LINES:       # large inventory: only what the words of the question point to
+            found = db.search(c.con, q, None, True, limit=150) + db.similar(c.con, [q], limit=ASK_LINES)
+            ids = list(dict.fromkeys(h["id"] for h in found))[:ASK_LINES]
+            rows = [db.item(c.con, i) for i in ids]
+        lines = []
+        for r in rows:
+            h = db._hit(c.con, r)
+            where = " + ".join(x for x in [h["path"], *h.get("also", [])] if x)
+            values = ", ".join(f"{p['name']} {p['value']}" for p in db.props_of(c.con, r["id"]))
+            lines.append(f"{r['id']} | {r['kind']} | {r['name']} | {h['quantity']} | {where} | {values} | {', '.join(db.tags_of(c.con, r['id']))}")
+        try:
+            result = ai.answer(q, "\n".join(lines), i18n.ai_language(c.locale))
+            answer = result.answer
+            hits = [db._hit(c.con, it) for it in (db.item(c.con, i) for i in result.item_ids[:8]) if it]
+        except ai.AIError as e:
+            error = c.t(str(e))
+    return c.render("ask.html", q=q, answer=answer, hits=hits, error=error)
 
 
 @app.post("/i/{item_id}/done")

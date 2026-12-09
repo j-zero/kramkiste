@@ -14,7 +14,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem;
 .brand { display: flex; align-items: center; font-weight: 700; font-size: 1.15rem; color: var(--text); }
 .brand img { display: block; height: 36px; width: auto; }
 nav { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: .25rem 1rem; }
-main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 h1 { font-size: 1.5rem; margin: .4rem 0; overflow-wrap: anywhere; }
 h2 { font-size: 1.1rem; margin: 1.4rem 0 .5rem; }
 h3 { font-size: 1rem; margin: .5rem 0 0; }
@@ -92,7 +92,7 @@ label.choice img { background: #fff; border-radius: 4px; max-width: 100%; height
 label.choice input { position: absolute; opacity: 0; pointer-events: none; }
 label.choice span { font-size: .9rem; text-align: center; }
 
-footer { max-width: 46rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }
+footer { max-width: 60rem; margin: 1rem auto 2rem; padding: 0 1rem; color: var(--muted); font-size: .8rem; text-align: center; }
 
 form.stepper { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
 form.stepper input { width: 6rem; text-align: center; font-size: 1.4rem; }
@@ -235,3 +235,26 @@ nav.tiles.two { grid-template-columns: repeat(2, 1fr); }
 .add-inline input[name=qty] { width: 3.5rem; }
 .add-inline input[name=name] { flex: 1; min-width: 0; }
 .scanned { font-size: 1.15rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+main.wide { max-width: 90rem; }
+.banner.series { background: var(--card); position: sticky; top: 0; z-index: 5; }
+.banner .grow { flex: 1 1 12rem; }
+.quick { display: flex; gap: .25rem; }
+.quick button { min-width: 2.4rem; padding: .3rem .5rem; font-size: 1.1rem; line-height: 1; }
+.minrow { margin: .4rem 0; align-items: center; gap: .4rem; }
+.minrow label { display: inline-flex; align-items: center; gap: .4rem; }
+.series-start { margin: .4rem 0; }
+.howto { color: var(--muted); padding-left: 1.2rem; margin: .4rem 0 1rem; }
+.log-row { display: flex; gap: .7rem; padding: .35rem .2rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: baseline; }
+.draft-row { display: grid; grid-template-columns: 3rem 3fr 8rem 6rem 10rem 3fr 4rem; gap: .5rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.draft-row.head { color: var(--muted); font-size: .85rem; }
+.draft-row input, .draft-row select { min-width: 0; width: 100%; }
+.draft-row .check input { width: auto; }
+.dthumb { display: block; width: 3rem; height: 3rem; text-align: center; line-height: 3rem; overflow: hidden; border-radius: 6px; background: var(--card); }
+.dthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.narrow-only { display: none; }
+@media (max-width: 800px) {
+  .draft-row { grid-template-columns: 3rem 1fr 1fr; }
+  .draft-row.head { display: none; }
+  .draft-row input[name^=name_] { grid-column: 2 / 4; }
+  .narrow-only { display: inline; }
+}

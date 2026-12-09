@@ -26,7 +26,14 @@
   </nav>
   {% endif %}
 </header>
-<main>
+<main class="{% block mainclass %}{% endblock %}">
+{% if series %}
+<div class="banner series"><span class="grow"><strong>{{ _("Series mode") }}</strong> · {{ _("every photo becomes a draft in") }} <a href="/i/{{ series.id }}">{{ series.path }}</a></span>
+  <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+    <label class="button primary">{{ _("Next photo") }}<input type="file" name="photo" accept="image/*" capture="environment" hidden></label></form>
+  <form method="post" action="/series/stop"><button>{{ _("Stop") }}</button></form>
+</div>
+{% endif %}
 {% if msg %}<p class="msg">{{ _(msg) }}</p>{% endif %}
 {% block content %}{% endblock %}
 </main>

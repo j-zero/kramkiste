@@ -750,3 +750,74 @@ def test_scan_result_codes_barcodes_and_text(client, monkeypatch):
     assert "not in the inventory yet" in page and "Qqunknownthing" in page
     scan = client.get("/scan").text
     assert "/scan/analyze" in scan
+
+
+def test_series_mode_drafts_table_and_place_by_exact_name(client):
+    from app import db
+    con = db.connect()
+    box_a = db.create(con, "container", "Qbox A"); box_b = db.create(con, "container", "Qbox B"); con.commit(); con.close()
+    assert "Series mode" in client.get(f"/i/{box_a}").text
+    r = client.post("/series/start", data={"item_id": box_a})
+    assert r.headers["location"] == "/assistant" and "series=" in r.headers["set-cookie"]
+    client.cookies.set("series", str(box_a))
+    assert "every photo becomes a draft in" in client.get("/assistant").text
+    r = client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    assert r.status_code == 303 and r.headers["location"].startswith("/assistant?msg=")      # straight on to the next photo
+    con = db.connect()
+    draft = con.execute("SELECT * FROM item WHERE draft=1 AND parent_id=?", (box_a,)).fetchone(); con.close()
+    assert draft is not None
+    client.post("/series/stop"); client.cookies.delete("series")
+    page = client.get("/drafts").text
+    assert f'name="name_{draft["id"]}"' in page and "Save and finish all" in page and "Qbox B" in page
+    # "Qbox B" is found although "Qbox A" shares a word with it
+    r = client.post("/drafts", data={"ids": str(draft["id"]), f"name_{draft['id']}": "Qthing one", f"kind_{draft['id']}": "thing",
+                                     f"qty_{draft['id']}": "7", f"place_{draft['id']}": "Qbox B", f"done_{draft['id']}": "1"})
+    assert r.status_code == 303
+    con = db.connect(); it = db.item(con, draft["id"]); con.close()
+    assert (it["name"], it["quantity"], it["parent_id"], it["draft"]) == ("Qthing one", "7", box_b, 0)
+
+
+def test_quick_adjust_minimum_history_trash_and_export(client):
+    from app import db
+    con = db.connect()
+    box = db.create(con, "container", "Wbox"); thing = db.create(con, "thing", "Wscrew", box, "", "5")
+    db.set_props(con, thing, [("Thread", "M3")]); db.add_tags(con, thing, ["wtag"]); code = db.ensure_code(con, thing); con.commit(); con.close()
+    assert 'data-quick' in client.get(f"/i/{box}").text
+    r = client.post(f"/i/{thing}/adjust", data={"direction": "-", "place": str(box)}, headers={"X-Fetch": "1"})
+    assert r.json() == {"quantity": "4"}
+    client.post(f"/i/{thing}/min", data={"value": "10"})
+    assert "Wscrew" in client.get("/low").text and "4 / 10" in client.get("/low").text and "Running low" in client.get("/").text
+    client.post(f"/i/{thing}/min", data={"value": "2"})
+    assert "Wscrew" not in client.get("/low").text
+    history = client.get("/history").text
+    assert "Wscrew" in history and "5 → 4" in history and "anna" in history
+    assert "5 → 4" in client.get(f"/i/{thing}").text
+    csv_text = client.get("/export.csv").text
+    assert "Wscrew" in csv_text and "Thread: M3" in csv_text and code in csv_text
+    exported = [i for i in client.get("/export.json").json()["items"] if i["name"] == "Wscrew"][0]
+    assert exported["values"] == {"Thread": "M3"} and exported["tags"] == ["wtag"] and exported["path"] == "Wbox"
+    # deleting the box moves it and the thing to the trash; restoring brings everything back
+    r = client.post(f"/i/{box}/delete")
+    assert "trash" in r.headers["location"]
+    assert client.get(f"/i/{box}").status_code == 303 and "Wbox" in client.get("/trash").text
+    con = db.connect(); tid = con.execute("SELECT id FROM trash WHERE name='Wbox'").fetchone()["id"]; con.close()
+    new_box = int(client.post(f"/trash/{tid}/restore").headers["location"].split("?")[0].rsplit("/", 1)[1])
+    con = db.connect()
+    back = con.execute("SELECT * FROM item WHERE name='Wscrew'").fetchone()
+    assert back["parent_id"] == new_box and back["quantity"] == "4" and back["min_quantity"] == "2"
+    assert db.tags_of(con, back["id"]) == ["wtag"] and db.props_of(con, back["id"])[0]["value"] == "M3" and db.codes_of(con, back["id"]) == [code]
+    con.close()
+    assert "Wbox" not in client.get("/trash").text
+
+
+def test_ask_answers_from_the_inventory(client, monkeypatch):
+    from app import ai, db
+    con = db.connect(); thing = db.create(con, "thing", "Ypot 10k", None, "", "3"); con.commit(); con.close()
+    seen = {}
+    def fake(question, listing, language):
+        seen["listing"] = listing
+        return ai.Answer(answer="Yes, three of them.", item_ids=[thing, 999999])
+    monkeypatch.setattr(ai, "enabled", lambda: True); monkeypatch.setattr(ai, "answer", fake)
+    page = client.get("/ask", params={"q": "Do I have 10k pots?"}).text
+    assert "Yes, three of them." in page and f"/i/{thing}" in page and "Ypot 10k" in seen["listing"]
+    assert 'formaction="/ask"' in client.get("/").text
