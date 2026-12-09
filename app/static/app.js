@@ -184,7 +184,6 @@ function objectList(wrap, hidden, text, separator, addLabel) {
     row.querySelector(".oq").value = q;
     row.querySelector(".on").value = n;
     row.addEventListener("input", serialize);
-    row.addEventListener("change", serialize);
     row.querySelector(".remove").addEventListener("click", () => { row.remove(); serialize(); });
     list.append(row);
     return row;
@@ -762,6 +761,36 @@ document.querySelectorAll("[data-valrows]").forEach((box) => {
       row.classList.add("with-free");
     } else row.append(nameInput, middle, unitInput, remove);
     row.addEventListener("input", serialize);
+    row.addEventListener("change", serialize);
+    // Reorder: drag the handle (mouse or finger) or use the arrow keys on it.
+    const handle = el("button", "vhandle", { type: "button", textContent: "⠿", title: box.dataset.lMove || "" });
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      row.classList.add("dragging");
+      const move = (ev) => {
+        const other = [...rows.children].find((r) => { const b = r.getBoundingClientRect(); return r !== row && ev.clientY >= b.top && ev.clientY <= b.bottom; });
+        if (!other) return;
+        const b = other.getBoundingClientRect();
+        rows.insertBefore(row, ev.clientY < b.top + b.height / 2 ? other : other.nextSibling);
+      };
+      const up = () => {
+        document.removeEventListener("pointermove", move);
+        document.removeEventListener("pointerup", up);
+        document.removeEventListener("pointercancel", up);
+        row.classList.remove("dragging");
+        serialize();
+      };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+      document.addEventListener("pointercancel", up);
+    });
+    handle.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp" && row.previousElementSibling) rows.insertBefore(row, row.previousElementSibling);
+      else if (e.key === "ArrowDown" && row.nextElementSibling) rows.insertBefore(row.nextElementSibling, row);
+      else return;
+      e.preventDefault(); handle.focus(); serialize();
+    });
+    row.prepend(handle);
     rows.append(row);
     return row;
   };

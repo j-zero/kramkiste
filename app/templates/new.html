@@ -43,7 +43,7 @@
   </label>
   {{ tplbox(_, form.tplcurrent, form.tplid or 0, form.tplapply) }}
   <div>{{ _("Values") }}
-  <div class="valrows" data-valrows="values" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Value') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
+  <div class="valrows" data-valrows="values" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Value') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-move="{{ _('Drag to move') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
     <textarea name="values" hidden>{{ form.get('values', '') }}</textarea>
   </div>
   </div>

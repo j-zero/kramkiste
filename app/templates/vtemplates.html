@@ -20,7 +20,7 @@
   <label>{{ _("Kind") }}{{ kind_select(_, edit.data.kind if edit else "thing") }}</label>
   <div><strong>{{ _("Values") }}</strong>
   <p class="muted">{{ _("One row per value: its name, the suggestions to tap (type one and press Enter) and, if you like, a unit.") }} {{ _("The listed values are fixed unless allow input is checked. As text: one line per value, Name [unit]: value | value; a final | … allows input.") }}</p>
-  <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
+  <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-move="{{ _('Drag to move') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
     <textarea name="fields" hidden>{{ edit.text if edit }}</textarea>
   </div>
   </div>

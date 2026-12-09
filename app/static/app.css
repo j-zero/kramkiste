@@ -323,3 +323,15 @@ p.muted { overflow-wrap: anywhere; }
 .valrow input { background: var(--bg); }
 .valrow.with-free { grid-template-columns: minmax(9rem, 2fr) minmax(12rem, 6fr) minmax(5rem, 1fr) auto 2.2rem; }
 main.wide form.stack > label, main.wide form.stack > details { max-width: 60rem; }
+/* Value rows can be moved by their handle */
+.valrow { grid-template-columns: 1.6rem minmax(7rem, 2fr) minmax(8rem, 4fr) minmax(4rem, 1fr) 2.2rem; }
+.valrow.with-free { grid-template-columns: 1.6rem minmax(9rem, 2fr) minmax(12rem, 6fr) minmax(5rem, 1fr) auto 2.2rem; }
+.valrow .vhandle { cursor: grab; touch-action: none; background: none; border: 0; padding: 0; height: 2.6rem; color: var(--muted); font-size: 1.2rem; }
+.valrow.dragging { border-color: var(--accent); opacity: .85; }
+.valrow.dragging .vhandle { cursor: grabbing; }
+@media (max-width: 520px) {
+  .valrow { grid-template-columns: 1.6rem 1fr 5rem 2.2rem; }
+  .valrow.with-free { grid-template-columns: 1.6rem 1fr 5rem auto 2.2rem; }
+  .valrow .vname { grid-column: 2 / -1; }
+  .valrow .vmiddle { grid-column: 1 / 3; }
+}
