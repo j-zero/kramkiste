@@ -28,7 +28,7 @@
   <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" {{ "autofocus" if not ai }}></label>
   <label>{{ _("Stored in") }}
-    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path) }}
+    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, parent.id if parent else "", parent_path, allow_top=true) }}
   </label>
   {% if ai and not pending_photo %}
   <section class="box" id="ai-box" data-working="{{ _('Working…') }}" data-failed="{{ _('That did not work.') }}">

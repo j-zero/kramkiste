@@ -29,7 +29,7 @@
       <textarea name="names" rows="6" placeholder="{{ _('House') }}&#10;{{ _('  Ground floor') }}&#10;{{ _('    Workshop') }}&#10;{{ _('      Shelf 4') }}"></textarea>
     </label>
     <label>{{ _("Inside (empty: top level)") }}
-      {{ picker(_, "parent_id", "parent_text", _("Code or name of the place"), 1) }}
+      {{ picker(_, "parent_id", "parent_text", _("Code or name of the place"), 1, allow_top=true) }}
     </label>
     <button class="primary">{{ _("Create places") }}</button>
   </form>

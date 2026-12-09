@@ -338,3 +338,9 @@ def test_storage_list_and_quantity_only_for_things(client):
     db.update(con, thing, "container", "Qty thing", "", "5")
     assert con.execute("SELECT quantity FROM item WHERE id=?", (thing,)).fetchone()[0] == ""
     con.commit()
+
+
+def test_chooser_texts_on_new_page(client):
+    page = client.get("/new").text
+    assert 'data-top="Top level (no place)"' in page and 'data-title="Where does it belong?"' in page
+    assert 'data-top=""' in client.get("/i/1").text            # no "top level" choice when moving

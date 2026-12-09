@@ -210,5 +210,8 @@
  "Scan with the camera": "Mit der Kamera scannen",
  "Take a photo of the code": "Foto vom Code aufnehmen",
  "Start": "Start",
- "Choose a place from the list": "Ort aus der Liste wählen"
+ "Choose a place from the list": "Ort auswählen …",
+ "Where does it belong?": "Wo gehört es hin?",
+ "Filter, e.g. workshop shelf 4": "Filtern, z. B. werkstatt regal 4",
+ "Top level (no place)": "Ganz oben (kein Ort)"
 }

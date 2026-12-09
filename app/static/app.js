@@ -143,28 +143,80 @@ document.querySelectorAll(".picker").forEach((picker) => {
     if (!picker.contains(e.target)) list.classList.remove("open");
   });
 
-  // Choose from the list of all places and boxes (indented like the tree), no code needed.
-  storageList().then((items) => {
-    if (!items.length) return;
-    const select = document.createElement("select");
-    select.className = "picker-select";
-    select.setAttribute("aria-label", picker.dataset.choose || "");
-    select.append(new Option(picker.dataset.choose || "…", ""));
-    for (const it of items) {
-      const option = new Option("\u00a0\u00a0".repeat(it.depth) + it.icon + " " + it.name, it.id);
-      option.dataset.path = it.path;
-      select.append(option);
-    }
-    select.value = idInput.value;
-    select.addEventListener("change", () => {
-      const option = select.selectedOptions[0];
-      idInput.value = select.value;
-      textInput.value = select.value ? option.dataset.path : "";
-    });
-    textInput.addEventListener("input", () => (select.value = ""));
-    picker.append(select);
-  });
+  // A button opens the chooser overlay: all places as full paths with a filter.
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "picker-open";
+  open.textContent = picker.dataset.choose;
+  open.addEventListener("click", () => chooseStorage(picker, (item) => {
+    idInput.value = item ? item.id : "";
+    textInput.value = item ? item.path : "";
+  }));
+  picker.append(open);
 });
+
+// Overlay to pick a place: flat list of paths (not a tree), filtered while typing.
+let chooser = null;
+async function chooseStorage(picker, done) {
+  if (!chooser) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "chooser";
+    dialog.innerHTML = '<header><strong class="title"></strong><button type="button" class="close" aria-label="×">×</button></header>' +
+      '<input type="search" class="filter" autocomplete="off"><div class="results"></div>';
+    document.body.append(dialog);
+    dialog.querySelector(".close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    chooser = dialog;
+  }
+  const dialog = chooser;
+  const filter = dialog.querySelector(".filter");
+  const results = dialog.querySelector(".results");
+  dialog.querySelector(".title").textContent = picker.dataset.title;
+  filter.placeholder = picker.dataset.filter;
+  filter.value = "";
+  const items = (await storageList()).slice().sort((x, y) => x.path.localeCompare(y.path));
+  const pick = (item) => { dialog.close(); done(item); };
+  const render = () => {
+    const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = items.filter((it) => words.every((w) => it.path.toLowerCase().includes(w))).slice(0, 200);
+    const rows = [];
+    if (picker.dataset.top && !words.length) {
+      const top = document.createElement("button");
+      top.type = "button";
+      top.className = "result top";
+      top.textContent = picker.dataset.top;
+      top.addEventListener("click", () => pick(null));
+      rows.push(top);
+    }
+    for (const it of shown) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "result";
+      const cut = it.path.lastIndexOf(" › ");
+      const name = document.createElement("strong");
+      name.textContent = it.icon + " " + it.name;
+      button.append(name);
+      if (cut >= 0) {
+        const small = document.createElement("small");
+        small.textContent = it.path.slice(0, cut);
+        button.append(small);
+      }
+      button.addEventListener("click", () => pick(it));
+      rows.push(button);
+    }
+    if (!rows.length) {
+      const none = document.createElement("p");
+      none.className = "muted";
+      none.textContent = picker.dataset.empty;
+      rows.push(none);
+    }
+    results.replaceChildren(...rows);
+  };
+  filter.oninput = render;
+  render();
+  dialog.showModal();
+  filter.focus();
+}
 
 // "Describe it in your own words": the AI fills the form, the user corrects and saves.
 const aiBox = document.getElementById("ai-box");
