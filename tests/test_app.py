@@ -1050,3 +1050,11 @@ def test_ai_takes_labels_as_compartment_names_and_only_proposes_things(client, m
     con = db.connect(); nut = con.execute("SELECT * FROM item WHERE name='Lbl nut M3'").fetchone()
     assert nut["quantity"] == "5" and con.execute("SELECT name FROM item WHERE id=?", (nut["parent_id"],)).fetchone()[0] == "Compartment 3"
     assert con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (box,)).fetchone()[0] == 4      # no doubled compartments
+
+
+def test_grid_cell_shows_pieces_and_kinds(client):
+    con = db.connect(); box = db.create(con, "container", "Pcbox 2x1")
+    a = db.create(con, "compartment", "Fach 1", box); db.create(con, "compartment", "Fach 2", box)
+    db.create(con, "thing", "Pc pot 10k", a, "", "12"); db.create(con, "thing", "Pc pot 100k", a, "", "3 Stk"); db.create(con, "thing", "Pc knob", a)
+    con.commit(); con.close()
+    assert ">16/3</small>" in client.get(f"/i/{box}").text        # 12 + 3 + one without a number, three different things

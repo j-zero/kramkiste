@@ -540,6 +540,15 @@ def stocks(con, item_id: int) -> list[dict]:
     return out
 
 
+def piece_count(quantities: list[str]) -> str:
+    """Pieces in a compartment: the sum of the leading numbers; a thing without a number counts as one."""
+    total = 0.0
+    for q in quantities:
+        m = _NUMBER.match((q or "").strip())
+        total += float(m.group(1).replace(",", ".")) if m else 1
+    return _fmt_number(total)
+
+
 def total_quantity(quantities: list[str]) -> str:
     """Sum of the leading numbers ("40", "100 pcs"); the unit of the first one stays."""
     total, unit, any_number = 0.0, "", False
