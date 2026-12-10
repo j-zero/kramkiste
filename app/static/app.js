@@ -1919,3 +1919,10 @@ document.querySelectorAll("[data-desc]").forEach((form) => {
 document.querySelectorAll("details.add-more").forEach((d) => {
   d.addEventListener("toggle", () => { if (d.open) d.querySelector("input[name=name]")?.focus(); });
 });
+
+// Copy buttons (the new access key)
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  const input = b.parentElement.querySelector("input");
+  try { await navigator.clipboard.writeText(b.dataset.copy); } catch (e) { input?.select(); document.execCommand?.("copy"); }
+  b.textContent = "✓";
+}));

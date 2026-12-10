@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Access keys") }} – {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/settings">{{ _("Settings") }}</a></p>
+<h1>{{ _("Access keys") }}</h1>
+<p class="muted">{{ _("With an access key another program, e.g. Home Assistant or a script, uses Kramkiste in your name: search, look up, book quantities, the shopping list and questions to the AI. It is sent as the header Authorization: Bearer followed by the key.") }}</p>
+{% if new_key %}
+<div class="banner key-new">
+  <strong>{{ _("Your new key. Copy it now, it is not shown again:") }}</strong>
+  <div class="key-copy"><input readonly value="{{ new_key }}" aria-label="{{ _('Access key') }}" onfocus="this.select()"><button type="button" data-copy="{{ new_key }}">{{ _("Copy") }}</button></div>
+</div>
+{% endif %}
+{% if keys %}
+<div class="list">
+  {% for k in keys %}
+  <div class="row">
+    <div class="grow">
+      <strong>{{ k.name }}</strong> <span class="key-prefix">{{ k.prefix }}…</span><br>
+      <small class="muted">{{ _("Collection") }}: {{ k.collection_name or _("the one you work in") }} · {{ _("made") }} {{ k.created[:10] }} · {% if k.last_used %}{{ _("last used") }} {{ k.last_used[:16] }}{% else %}{{ _("never used") }}{% endif %}</small>
+    </div>
+    <form method="post" action="/keys/{{ k.id }}/delete" data-confirm="{{ _('Revoke this key? Programs using it can no longer get in.') }}"><button class="link">{{ _("Revoke") }}</button></form>
+  </div>
+  {% endfor %}
+</div>
+{% else %}<p class="muted">{{ _("No keys yet.") }}</p>{% endif %}
+<h2>{{ _("New key") }}</h2>
+<form method="post" action="/keys" class="stack">
+  <label>{{ _("Name") }} <input name="name" placeholder="{{ _('e.g. Home Assistant') }}" required></label>
+  <label>{{ _("Collection") }}
+    <select name="collection_id">
+      <option value="">{{ _("the one chosen at the top") }}</option>
+      {% for col in collections %}<option value="{{ col.id }}">{{ col.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="primary">{{ _("Create") }}</button>
+</form>
+<h2>{{ _("Interface") }}</h2>
+<p class="muted">{{ _("Every request can choose another collection with ?collection= (id or name).") }}</p>
+<pre class="api-doc">GET    /api/v1/me
+GET    /api/v1/collections
+GET    /api/v1/search?q=pot 10k&amp;kind=thing&amp;everything=false
+GET    /api/v1/items/{id}
+POST   /api/v1/items/{id}/quantity   {"delta": -2, "place_id": 12}
+GET    /api/v1/shopping
+POST   /api/v1/shopping              {"name": "Lötzinn", "quantity": "1"}  /  {"item_id": 7}
+PATCH  /api/v1/shopping/{id}         {"done": true, "quantity": "2"}
+DELETE /api/v1/shopping/{id}
+GET    /api/v1/low
+POST   /api/v1/ask                   {"q": "Habe ich noch 10k-Potis?"}
+
+curl -H "Authorization: Bearer kk_…" {{ base }}/api/v1/search?q=poti</pre>
+{% endblock %}

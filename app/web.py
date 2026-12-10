@@ -108,6 +108,15 @@ class Ctx:
         self.collection = {"id": row["id"], "name": row["name"]}
         self.con.collection = row["id"]
 
+    def work_in(self, collection_id: int) -> bool:
+        """Work in this collection for this request only (the API); the user's choice in the header stays."""
+        row = self.con.execute("SELECT id, name FROM collection WHERE id=?", (collection_id,)).fetchone()
+        if not row:
+            return False
+        self.collection = {"id": row["id"], "name": row["name"]}
+        self.con.collection = row["id"]
+        return True
+
     def seed_templates(self) -> None:
         """Two example value templates, once, in the user's language."""
         if not self.user or db.setting(self.con, "templates_seeded"):
@@ -218,6 +227,40 @@ def ctx(c: Ctx = Depends(open_ctx)) -> Ctx:
         has_users = c.con.execute("SELECT 1 FROM users").fetchone()
         raise Redirect("/login" if has_users else "/setup")
     return c
+
+
+class ApiError(Exception):
+    """An error of the API, answered as JSON {"error": message} with this status."""
+
+    def __init__(self, status: int, message: str):
+        self.status, self.message = status, message
+
+
+def api_ctx(request: Request):
+    """Context for /api/v1: signed in with "Authorization: Bearer kk_…" (a key from Settings › Access keys).
+    The collection: ?collection= (id or name), else the one of the key, else the one the user works in."""
+    con = db.connect()
+    try:
+        auth = request.headers.get("authorization", "")
+        scheme, _sep, token = auth.partition(" ")
+        row = db.token_user(con, token.strip()) if scheme.lower() == "bearer" else None
+        if not row:
+            raise ApiError(401, "A valid access key is needed: Authorization: Bearer kk_…")
+        user = con.execute("SELECT * FROM users WHERE id=?", (row["id"],)).fetchone()
+        con.user = user["name"]
+        c = Ctx(request, con, user)
+        wanted = request.query_params.get("collection", "").strip()
+        if wanted:
+            hit = con.execute("SELECT id FROM collection WHERE id=? OR name=? COLLATE NOCASE ORDER BY id LIMIT 1",
+                              (int(wanted) if wanted.isdigit() else -1, wanted)).fetchone()
+            if not hit:
+                raise ApiError(404, f"No collection {wanted!r}.")
+            c.work_in(hit["id"])
+        elif row["token_collection"]:
+            c.work_in(row["token_collection"])
+        yield c
+    finally:
+        con.close()
 
 
 def admin_ctx(c: Ctx = Depends(ctx)) -> Ctx:

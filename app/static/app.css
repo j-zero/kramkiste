@@ -830,3 +830,10 @@ details.add-contents .assist-btn { max-width: 100%; }
 .searchbox > .sb-btn:hover { color: var(--accent); }
 .searchbox > .sb-btn.go { background: var(--accent); color: var(--bg); }
 .searchbox > .sb-btn.go:hover { color: var(--bg); filter: brightness(1.08); }
+
+/* Access keys */
+.key-new { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.key-copy { display: flex; gap: .4rem; }
+.key-copy input { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
+pre.api-doc { overflow-x: auto; font-size: .8rem; background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .7rem; }
+.key-prefix { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; color: var(--muted, #999); }

@@ -251,6 +251,26 @@ small **K** sits in the middle of every QR code, so a glance tells a Kramkiste c
 The codes use the highest QR error correction, so they stay readable with the K in place
 (checked with a decoder on all layouts, down to 38 × 21 mm labels).
 
+## API
+
+Other programs (Home Assistant, scripts) use Kramkiste through a JSON API under `/api/v1`, signed in with an
+access key: *Settings › Access keys* makes one (shown once, only its hash is stored, can be revoked) and
+optionally binds it to a collection. Send it as `Authorization: Bearer kk_…`. Every request works in one
+collection: `?collection=` (id or name), else the key's, else the one the user works in.
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/me`, `GET /api/v1/collections` | the user, the collection worked in, all collections |
+| `GET /api/v1/search?q=&kind=&everything=` | items by words, code or value (`everything=true`: all collections) |
+| `GET /api/v1/items/{id}` | one item with places, quantities, values, tags, codes, contents |
+| `POST /api/v1/items/{id}/quantity` `{"delta": -2, "place_id": 12}` | take out or put in |
+| `GET/POST /api/v1/shopping`, `PATCH/DELETE /api/v1/shopping/{id}` | the collection's shopping list |
+| `GET /api/v1/low` | running low and soon empty |
+| `POST /api/v1/ask` `{"q": "…"}` | the AI's answer as plain text (to read out) and with links; bookings only proposed |
+
+Errors come as `{"error": "…"}` with a status (401 without a valid key, 404, 400 …).
+
+
 ## AI (optional)
 
 | Variable | Default | |

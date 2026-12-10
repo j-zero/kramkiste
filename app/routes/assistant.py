@@ -155,29 +155,41 @@ def ask_page(c: Ctx = Depends(ctx), q: str = ""):
     if q and not ai.enabled():
         error = c.t("AI is not set up.")
     elif q:
-        where, args = db.scope(c.con)       # the collection worked in, and the places
-        rows = c.con.execute(f"SELECT * FROM item i WHERE draft=0 AND kind!='compartment'{where} ORDER BY id", args).fetchall()
-        if len(rows) > ASK_LINES:       # large inventory: only what the words of the question point to
-            found = db.search(c.con, q, None, False, limit=150) + db.similar(c.con, [q], limit=ASK_LINES)
-            ids = list(dict.fromkeys(h["id"] for h in found))[:ASK_LINES]
-            rows = [db.item(c.con, i) for i in ids]
-        lines = []
-        for r in rows:
-            h = db._hit(c.con, r)
-            # where it lies, with ids, so the answer can link boxes, compartments and places
-            parents = [r["parent_id"], *[s[0] for s in c.con.execute("SELECT parent_id FROM stock WHERE item_id=?", (r["id"],))]]
-            where = " + ".join(" › ".join(f"{p['name']}#{p['id']}" for p in reversed(db.path(c.con, pid))) for pid in parents if pid)
-            values = ", ".join(f"{p['name']} {p['value']}" for p in db.props_of(c.con, r["id"]))
-            stock = "; ".join(f"{s['parent_id']}: {s['quantity'] or '?'} @ {s['path']}" for s in db.stocks(c.con, r["id"])) if r["kind"] == "thing" else ""
-            lines.append(f"{r['id']} | {r['kind']} | {r['name']} | {h['quantity']} | {where} | {values} | {', '.join(db.tags_of(c.con, r['id']))} | {stock}")
         try:
-            result = ai.answer(q, "\n".join(lines), i18n.ai_language(c.locale))
-            answer = _linked_answer(c, result.answer)
-            hits = [db._hit(c.con, it) for it in (db.item(c.con, i) for i in result.item_ids[:8]) if it]
-            bookings = [b for b in (_booking(c, x.item_id, x.place_id, x.delta) for x in result.bookings[:10]) if b]
+            text, item_ids, bookings = ask_inventory(c, q)
+            answer = _linked_answer(c, text)
+            hits = [db._hit(c.con, it) for it in (db.item(c.con, i) for i in item_ids[:8]) if it]
         except ai.AIError as e:
             error = c.t(str(e))
     return c.render("ask.html", q=q, answer=answer, hits=hits, error=error, bookings=bookings)
+
+
+def ask_inventory(c: Ctx, q: str) -> tuple[str, list[int], list[dict]]:
+    """Ask the AI about the inventory of the collection worked in (and the places): (answer with "[name](#id)"
+    links, ids of the items it names, checked bookings it proposes). Raises ai.AIError."""
+    where, args = db.scope(c.con)
+    rows = c.con.execute(f"SELECT * FROM item i WHERE draft=0 AND kind!='compartment'{where} ORDER BY id", args).fetchall()
+    if len(rows) > ASK_LINES:       # large inventory: only what the words of the question point to
+        found = db.search(c.con, q, None, False, limit=150) + db.similar(c.con, [q], limit=ASK_LINES)
+        ids = list(dict.fromkeys(h["id"] for h in found))[:ASK_LINES]
+        rows = [db.item(c.con, i) for i in ids]
+    lines = []
+    for r in rows:
+        h = db._hit(c.con, r)
+        # where it lies, with ids, so the answer can link boxes, compartments and places
+        parents = [r["parent_id"], *[s[0] for s in c.con.execute("SELECT parent_id FROM stock WHERE item_id=?", (r["id"],))]]
+        at = " + ".join(" › ".join(f"{p['name']}#{p['id']}" for p in reversed(db.path(c.con, pid))) for pid in parents if pid)
+        values = ", ".join(f"{p['name']} {p['value']}" for p in db.props_of(c.con, r["id"]))
+        stock = "; ".join(f"{s['parent_id']}: {s['quantity'] or '?'} @ {s['path']}" for s in db.stocks(c.con, r["id"])) if r["kind"] == "thing" else ""
+        lines.append(f"{r['id']} | {r['kind']} | {r['name']} | {h['quantity']} | {at} | {values} | {', '.join(db.tags_of(c.con, r['id']))} | {stock}")
+    result = ai.answer(q, "\n".join(lines), i18n.ai_language(c.locale))
+    bookings = [b for b in (_booking(c, x.item_id, x.place_id, x.delta) for x in result.bookings[:10]) if b]
+    return result.answer, list(result.item_ids), bookings
+
+
+def plain_answer(text: str) -> str:
+    """The answer without its links, to read out or show as text: "[Pot 10k](#11)" -> "Pot 10k"."""
+    return _ANSWER_LINK.sub(lambda m: m.group(1), text)
 
 
 _ANSWER_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(#(\d+)\)")

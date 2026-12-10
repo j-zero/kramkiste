@@ -84,6 +84,31 @@ def units_delete(uid: int, c: Ctx = Depends(ctx)):
 # ------------------------------------------------------------------ collections
 
 
+@router.get("/keys")
+def keys_page(c: Ctx = Depends(ctx)):
+    return _keys(c, None)
+
+
+def _keys(c: Ctx, new_key: str | None):
+    return c.render("keys.html", keys=db.tokens_of(c.con, c.user["id"]), new_key=new_key, base=c.base_url(),
+                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
+
+
+@router.post("/keys")
+def keys_create(c: Ctx = Depends(ctx), name: str = Form(""), collection_id: str = Form("")):
+    """A new access key for another program; it is shown once, on this answer only."""
+    cid = int(collection_id) if collection_id.isdigit() and c.con.execute("SELECT 1 FROM collection WHERE id=?", (int(collection_id),)).fetchone() else None
+    token = db.create_token(c.con, c.user["id"], name.strip() or c.t("Access key"), cid)
+    c.con.commit()
+    return _keys(c, token)
+
+
+@router.post("/keys/{key_id}/delete")
+def keys_delete(key_id: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM api_token WHERE id=? AND user_id=?", (key_id, c.user["id"]))
+    return c.redirect("/keys", "The key no longer works.")
+
+
 @router.get("/lists")
 def lists_page(c: Ctx = Depends(ctx)):
     lists = db.choice_lists(c.con)

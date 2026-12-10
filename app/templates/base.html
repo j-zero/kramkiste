@@ -21,7 +21,7 @@
     {{ tab("/new", _("New"), "plus", ["/new", "/assistant", "/drafts"]) }}
     {{ tab("/shopping", _("Shopping list"), "cart", ["/shopping", "/low"]) }}
     {% if ai %}{{ tab("/ask", _("Ask the AI or book"), "chat", ["/ask"]) }}{% endif %}
-    {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units", "/lists", "/templates", "/labels", "/collections"]) }}
+    {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units", "/lists", "/keys", "/templates", "/labels", "/collections"]) }}
   </nav>
   {% if current_col %}<form class="colbar" method="post" action="/collections/switch" title="{{ _('Collection') }}">
     {{ icon("folder", 18) }}<select name="cid" data-switch aria-label="{{ _('Collection') }}">{% for col in switch_collections %}<option value="{{ col.id }}"{{ " selected" if col.id == current_col.id }}>{{ col.name }}</option>{% endfor %}</select>

@@ -32,7 +32,7 @@ def clean_inventory():
     if not db.DB_PATH.is_file():
         return
     con = db.connect()
-    for table in ("item", "code", "collection", "trash", "log", "vtemplate", "choice_list"):
+    for table in ("item", "code", "collection", "trash", "log", "vtemplate", "choice_list", "api_token", "shop"):
         con.execute(f"DELETE FROM {table}")
     con.execute("DELETE FROM setting WHERE key='templates_seeded'")
     con.commit()
@@ -2039,3 +2039,61 @@ def test_each_user_can_hide_collections_from_the_switch(client):
     for col in db.connect().execute("SELECT id FROM collection").fetchall():
         client.post(f"/collections/{col[0]}/hide", data={"hide": "0"})
     assert not db.hidden_collections(db.connect(), 1)
+
+
+def test_api_with_access_keys(client, monkeypatch):
+    from app import ai
+    con = db.connect()
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzapi-elektro')").lastrowid
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzapi-essen')").lastrowid
+    shelf = db.create(con, "place", "Zzapiregal")
+    box = db.create(con, "container", "Zzapikiste", shelf, collection_id=elec)
+    pot = db.create(con, "thing", "Zzapipoti 10k", box, "", "12", elec)
+    db.create(con, "thing", "Zzapierbsen", shelf, "", "3", food)
+    con.commit(); con.close()
+    # no key, a wrong key: no entry, as JSON
+    assert client.get("/api/v1/me").status_code == 401
+    r = client.get("/api/v1/me", headers={"Authorization": "Bearer kk_wrong"})
+    assert r.status_code == 401 and "error" in r.json()
+    # a key made on the page is shown once; only its hash is kept
+    page = client.post("/keys", data={"name": "Home Assistant", "collection_id": str(elec)}).text
+    key = re.search(r'value="(kk_[\w-]+)"', page).group(1)
+    assert db.connect().execute("SELECT COUNT(*) FROM api_token WHERE hash=?", (key,)).fetchone()[0] == 0
+    assert key not in client.get("/keys").text and "Home Assistant" in client.get("/keys").text
+    h = {"Authorization": f"Bearer {key}"}
+    me = client.get("/api/v1/me", headers=h).json()
+    assert me["user"]["name"] == "anna" and me["collection"]["id"] == elec
+    # search in the collection of the key; another one by name; the user's own choice stays
+    before = db.connect().execute("SELECT collection_id FROM users WHERE name='anna'").fetchone()[0]
+    items = client.get("/api/v1/search", params={"q": "zzapi"}, headers=h).json()["items"]
+    assert {i["name"] for i in items} >= {"Zzapipoti 10k", "Zzapikiste"} and "Zzapierbsen" not in {i["name"] for i in items}
+    other = client.get("/api/v1/search", params={"q": "zzapierbsen", "collection": "zzapi-essen"}, headers=h).json()
+    assert [i["name"] for i in other["items"]] == ["Zzapierbsen"] and other["collection"]["id"] == food
+    assert client.get("/api/v1/search", params={"q": "x", "collection": "nope"}, headers=h).status_code == 404
+    assert db.connect().execute("SELECT collection_id FROM users WHERE name='anna'").fetchone()[0] == before
+    # one item in detail, then booked
+    detail = client.get(f"/api/v1/items/{pot}", headers=h).json()
+    assert detail["quantity"] == "12" and "Zzapikiste" in detail["path"] and detail["places"][0]["quantity"] == "12"
+    r = client.post(f"/api/v1/items/{pot}/quantity", json={"delta": -2}, headers=h).json()
+    assert (r["before"], r["after"]) == ("12", "10") and db.item(db.connect(), pot)["quantity"] == "10"
+    assert client.post(f"/api/v1/items/{box}/quantity", json={"delta": 1}, headers=h).status_code == 400
+    assert client.get("/api/v1/items/999999", headers=h).status_code == 404
+    # shopping list of the collection: add, tick off, delete
+    e = client.post("/api/v1/shopping", json={"name": "Lötzinn", "quantity": "1"}, headers=h)
+    assert e.status_code == 201 and e.json()["collection"]["id"] == elec
+    t = client.post("/api/v1/shopping", json={"item_id": pot}, headers=h).json()
+    lst = client.get("/api/v1/shopping", headers=h).json()
+    assert {x["name"] for x in lst["entries"]} == {"Lötzinn", "Zzapipoti 10k"} and lst["open"] == 2
+    assert client.patch(f"/api/v1/shopping/{t['id']}", json={"done": True}, headers=h).json()["done"] is True
+    assert client.get("/api/v1/shopping", headers=h).json()["open"] == 1
+    assert client.patch(f"/api/v1/shopping/{t['id']}", json={"done": True}, headers=h, params={"collection": str(food)}).status_code == 404
+    assert client.delete(f"/api/v1/shopping/{e.json()['id']}", headers=h).json() == {"ok": True}
+    # a question: plain text to read out, the links separately; bookings only proposed
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "answer", lambda q, listing, lang: ai.Answer(answer=f"Ja, 10 Stück in [Zzapikiste](#{box}).", item_ids=[pot]))
+    a = client.post("/api/v1/ask", json={"q": "Habe ich noch 10k-Potis?"}, headers=h).json()
+    assert a["answer"] == "Ja, 10 Stück in Zzapikiste." and f"(#{box})" in a["answer_markdown"] and a["items"][0]["id"] == pot
+    # revoked: no more entry
+    kid = db.connect().execute("SELECT id FROM api_token").fetchone()[0]
+    client.post(f"/keys/{kid}/delete")
+    assert client.get("/api/v1/me", headers=h).status_code == 401

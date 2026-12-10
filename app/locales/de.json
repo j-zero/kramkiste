@@ -796,5 +796,22 @@
  "hidden for you": "für dich ausgeblendet",
  "One collection has to stay shown.": "Eine Sammlung muss sichtbar bleiben.",
  "Tags, photos, serial mode, move, label, history": "Tags, Fotos, Serienmodus, Verschieben, Etikett, Verlauf",
- "A new size places all compartments in order again.": "Eine neue Größe ordnet alle Fächer wieder der Reihe nach an."
+ "A new size places all compartments in order again.": "Eine neue Größe ordnet alle Fächer wieder der Reihe nach an.",
+ "Access key": "Zugangsschlüssel",
+ "Access keys": "Zugangsschlüssel",
+ "Every request can choose another collection with ?collection= (id or name).": "Jede Anfrage kann mit ?collection= (Nummer oder Name) eine andere Sammlung wählen.",
+ "Interface": "Schnittstelle",
+ "New key": "Neuer Schlüssel",
+ "No keys yet.": "Noch keine Schlüssel.",
+ "Revoke": "Widerrufen",
+ "Revoke this key? Programs using it can no longer get in.": "Diesen Schlüssel widerrufen? Programme, die ihn nutzen, kommen dann nicht mehr hinein.",
+ "With an access key another program, e.g. Home Assistant or a script, uses Kramkiste in your name: search, look up, book quantities, the shopping list and questions to the AI. It is sent as the header Authorization: Bearer followed by the key.": "Mit einem Zugangsschlüssel nutzt ein anderes Programm, z. B. Home Assistant oder ein Skript, Kramkiste in deinem Namen: suchen, nachschlagen, Mengen buchen, die Einkaufsliste und Fragen an die KI. Er wird im Header Authorization: Bearer gefolgt vom Schlüssel mitgeschickt.",
+ "Your new key. Copy it now, it is not shown again:": "Dein neuer Schlüssel. Kopier ihn jetzt, er wird nicht noch einmal angezeigt:",
+ "e.g. Home Assistant": "z. B. Home Assistant",
+ "last used": "zuletzt benutzt",
+ "made": "angelegt",
+ "never used": "noch nie benutzt",
+ "the one you work in": "die, in der du arbeitest",
+ "The key no longer works.": "Der Schlüssel funktioniert nicht mehr.",
+ "the one chosen at the top": "die oben gewählte"
 }

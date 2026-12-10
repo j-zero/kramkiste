@@ -8,12 +8,12 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import db, version
 from .routes import ROUTERS
-from .web import APP_NAME, HERE, LOG, Redirect, _remove_stale_photos
+from .web import APP_NAME, HERE, LOG, ApiError, Redirect, _remove_stale_photos
 
 
 @asynccontextmanager
@@ -62,6 +62,11 @@ async def log_requests(request: Request, call_next):
 @app.exception_handler(Redirect)
 async def _redirect_handler(_: Request, exc: Redirect):
     return RedirectResponse(exc.url, status_code=303)
+
+
+@app.exception_handler(ApiError)
+async def _api_error_handler(_: Request, exc: ApiError):
+    return JSONResponse({"error": exc.message}, status_code=exc.status)
 
 
 for router in ROUTERS:

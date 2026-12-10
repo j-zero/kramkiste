@@ -1,6 +1,7 @@
 """SQLite database: schema, connection and the domain logic around items."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -129,6 +130,15 @@ CREATE TABLE IF NOT EXISTS label_format(
   gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
   cut_lines INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS api_token(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '',
+  hash TEXT NOT NULL UNIQUE,
+  prefix TEXT NOT NULL DEFAULT '',
+  collection_id INTEGER REFERENCES collection(id) ON DELETE SET NULL,
+  created TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used TEXT);
 CREATE TABLE IF NOT EXISTS col_hidden(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   collection_id INTEGER NOT NULL REFERENCES collection(id) ON DELETE CASCADE,
@@ -277,6 +287,40 @@ def default_collection(con, name: str = "General") -> int:
     """The first collection; one is made when there is none yet (every thing and box belongs to one)."""
     row = con.execute("SELECT id FROM collection ORDER BY id LIMIT 1").fetchone()
     return row["id"] if row else con.execute("INSERT INTO collection(name) VALUES(?)", (name,)).lastrowid
+
+
+# ------------------------------------------------- access keys for other programs (Home Assistant …)
+TOKEN_PREFIX = "kk_"
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_token(con, user_id: int, name: str, collection_id: int | None = None) -> str:
+    """A new access key of a user; only its hash is kept, so it is shown once."""
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    con.execute("INSERT INTO api_token(user_id, name, hash, prefix, collection_id) VALUES(?,?,?,?,?)",
+                (user_id, " ".join((name or "").split())[:60], _token_hash(token), token[:7], collection_id))
+    return token
+
+
+def token_user(con, token: str):
+    """(user, collection_id of the key or None) for a valid key, else None. Notes when it was used."""
+    if not token.startswith(TOKEN_PREFIX):
+        return None
+    row = con.execute("SELECT t.id AS token_id, t.collection_id AS token_collection, u.* FROM api_token t "
+                      "JOIN users u ON u.id=t.user_id WHERE t.hash=?", (_token_hash(token),)).fetchone()
+    if not row:
+        return None
+    con.execute("UPDATE api_token SET last_used=datetime('now') WHERE id=?", (row["token_id"],))
+    con.commit()
+    return row
+
+
+def tokens_of(con, user_id: int) -> list:
+    return con.execute("SELECT t.*, c.name AS collection_name FROM api_token t LEFT JOIN collection c ON c.id=t.collection_id "
+                       "WHERE t.user_id=? ORDER BY t.created DESC, t.id DESC", (user_id,)).fetchall()
 
 
 def hidden_collections(con, user_id: int) -> set[int]:
