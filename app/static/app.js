@@ -922,19 +922,41 @@ document.querySelectorAll("form[data-quick]").forEach((form) => form.addEventLis
   pill.textContent = data.quantity;
 }));
 
-// "Photograph label" next to the code field: read the QR code from a photo into the field.
+// Read a label: in the Android app its code scanner, in the browser a photo whose QR code is read.
+// Call it from a click. Resolves to our code, "" if none was found, null if cancelled.
+let labelFile = null;
+function scanLabel() {
+  if (window.KramkisteApp && KramkisteApp.scanCode) {
+    return new Promise((resolve) => {
+      window.kramkisteCode = (text) => { window.kramkisteCode = null; resolve(text == null ? null : codeFromQr(text)); };
+      KramkisteApp.scanCode();
+    });
+  }
+  if (!labelFile) {
+    labelFile = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+    labelFile.capture = "environment";
+    document.body.append(labelFile);
+  }
+  const file = labelFile;
+  file.value = "";
+  return new Promise((resolve) => {
+    file.onchange = async () => resolve(file.files[0] ? codeFromQr(await readQr(file.files[0])) : null);
+    file.oncancel = () => resolve(null);
+    file.click();
+  });
+}
+// A scan button: scanLabel, then use(code); no code found: the button's data-notfound.
+const onLabel = (button, use) => button.addEventListener("click", async (e) => {
+  e.preventDefault();
+  const code = await scanLabel();
+  if (code === null) return;
+  if (code) use(code); else alert(button.dataset.notfound);
+});
+
+// "Photograph label" next to the code field: the code of the label goes into the field.
 document.querySelectorAll("[data-code-scan]").forEach((button) => {
   const input = button.closest("label, form").querySelector("input[name=code]");
-  const file = document.createElement("input");
-  file.type = "file"; file.accept = "image/*"; file.capture = "environment"; file.hidden = true;
-  button.after(file);
-  button.addEventListener("click", () => file.click());
-  file.addEventListener("change", async () => {
-    if (!file.files[0]) return;
-    const code = codeFromQr(await readQr(file.files[0]));
-    file.value = "";
-    if (code) { input.value = code; input.dispatchEvent(new Event("change")); } else alert(button.dataset.notfound);
-  });
+  onLabel(button, (code) => { input.value = code; input.dispatchEvent(new Event("change")); });
 });
 
 // Value rows: one row per value with name, value(s) and an optional unit instead of typing "Name: value" lines.
@@ -1294,15 +1316,7 @@ document.querySelectorAll("[data-layout]").forEach((wrap) => {
 document.querySelectorAll("[data-place-scan]").forEach((button) => {
   const wrap = button.closest(".place-scan");
   const form = button.closest("form");
-  const file = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
-  file.capture = "environment";
-  button.after(file);
-  button.addEventListener("click", (e) => { e.preventDefault(); file.click(); });
-  file.addEventListener("change", async () => {
-    if (!file.files[0]) return;
-    const code = codeFromQr(await readQr(file.files[0]));
-    file.value = "";
-    if (!code) { alert(button.dataset.notfound); return; }
+  onLabel(button, (code) => {
     wrap.querySelector("input[name=parent_code]").value = code;
     form.elements.parent_id.value = "";
     form.elements.parent_text.value = code;
@@ -1312,21 +1326,18 @@ document.querySelectorAll("[data-place-scan]").forEach((button) => {
   form.elements.parent_text.addEventListener("input", () => { wrap.querySelector("input[name=parent_code]").value = ""; wrap.querySelector("[data-place-note]").textContent = ""; });
 });
 
-// "Scan a code" on a draft: the code from a photo of the label goes to the server, which decides.
-document.querySelectorAll("[data-code-scan]").forEach((button) => {
-  const form = button.closest("form");
-  const file = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
-  file.capture = "environment";
-  button.after(file);
-  button.addEventListener("click", () => file.click());
-  file.addEventListener("change", async () => {
-    if (!file.files[0]) return;
-    const code = codeFromQr(await readQr(file.files[0]));
-    file.value = "";
-    if (!code) { alert(button.dataset.notfound); return; }
-    form.elements.code.value = code;
-    form.submit();
+// Only inside the Android app: open its list of servers (switch, add an https address).
+if (window.KramkisteApp && KramkisteApp.changeServer) {
+  document.querySelectorAll("[data-app-server]").forEach((el) => {
+    el.hidden = false;
+    if (el.tagName === "BUTTON") el.addEventListener("click", () => KramkisteApp.changeServer());
   });
+}
+
+// "Scan a code" on a draft: the code of the label goes to the server, which decides.
+document.querySelectorAll("[data-draft-scan]").forEach((button) => {
+  const form = button.closest("form");
+  onLabel(button, (code) => { form.elements.code.value = code; form.submit(); });
 });
 
 // Chooser for a thing that exists already: a filter field and the names of all things. onPick gets the name.

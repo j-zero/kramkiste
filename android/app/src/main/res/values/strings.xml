@@ -23,4 +23,7 @@
     <string name="setup_not_found">No Kramkiste server found at this address. Check the address, or enter the instance ID (web app, Settings).</string>
     <string name="instance_remove">Remove</string>
     <string name="instance_remove_confirm">Remove %1$s from this app? The data on the server stays.</string>
+    <string name="cert_title">The certificate of the server is not trusted</string>
+    <string name="cert_untrusted">The server uses https with a certificate this phone does not trust. Install the CA certificate of your server (Settings › Security › Install certificate › CA certificate), or use the http address.</string>
+    <string name="cert_help">If the server has a certificate of your own (home) CA: download the CA certificate, install it under Settings › Security › Encryption &amp; credentials › Install a certificate › CA certificate, then tap Retry. Check that the address is right and the certificate has not expired.</string>
 </resources>

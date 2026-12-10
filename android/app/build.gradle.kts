@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.j_zero.kramkiste"
         minSdk = 29          // Android 10: photos and PDFs go through MediaStore, no storage permission needed
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     buildTypes {

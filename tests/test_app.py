@@ -2481,7 +2481,7 @@ def test_a_code_scanned_on_a_draft_puts_it_into_the_box(client):
     screw = new(kind="thing", name="Lone screw", code="LS33")
     draft = new(kind="thing", name="Mystery part", draft="1")
     page = client.get(f"/i/{draft}").text
-    assert "data-code-scan" in page and f'action="/i/{draft}/scanned"' in page
+    assert "data-draft-scan" in page and "data-code-scan" not in page and f'action="/i/{draft}/scanned"' in page
     # a box without compartments: straight in
     r = client.get(f"/i/{draft}/scanned", params={"code": "pb11"})
     assert r.headers["location"].startswith(f"/i/{draft}")
@@ -2496,3 +2496,9 @@ def test_a_code_scanned_on_a_draft_puts_it_into_the_box(client):
     assert con.execute("SELECT parent_id FROM item WHERE id=?", (draft,)).fetchone()[0] == top
     client.get(f"/i/{draft}/scanned", params={"code": "FR44"})
     assert db.codes_of(con, draft) == ["FR44"] and screw
+    # with a fact source in the collection, "Look up facts" sits next to "Let the AI fill it in"
+    col = con.execute("SELECT collection_id FROM item WHERE id=?", (draft,)).fetchone()[0]
+    client.post(f"/collections/{col}/sources", data={"source": ["openlibrary"]})
+    page = client.get(f"/i/{draft}").text
+    assert page.index(f'href="/i/{draft}/facts"') < page.index("data-draft-scan")
+    client.post(f"/collections/{col}/sources", data={})

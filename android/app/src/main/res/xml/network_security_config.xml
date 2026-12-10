@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Kramkiste server at home often has plain http, or https with a certificate of an own CA
+     (home CA, step-ca, ...). Such a CA is installed on the phone by the user (Settings › Security ›
+     Install certificate › CA certificate); Android apps trust these only when they say so, here. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

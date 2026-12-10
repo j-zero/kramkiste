@@ -945,5 +945,7 @@
  "Code {code} belongs to the thing “{name}”, not to a place.": "Der Code {code} gehört zum Ding „{name}“, nicht zu einem Ort oder Behälter.",
  "It now lies in {place}.": "Liegt jetzt in {place}.",
  "Where in it does “{name}” go?": "Wohin darin kommt „{name}“?",
- "Into {name} itself": "Direkt in {name}"
+ "Into {name} itself": "Direkt in {name}",
+ "Change server": "Server wechseln",
+ "This app: switch between Kramkiste servers or add one, e.g. the https address.": "Nur in der App: zwischen Kramkiste-Servern wechseln oder einen hinzufügen, z. B. die https-Adresse."
 }

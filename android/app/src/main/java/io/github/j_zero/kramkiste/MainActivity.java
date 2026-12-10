@@ -24,6 +24,7 @@ import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -51,6 +52,7 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import javax.net.ssl.SSLException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
@@ -491,19 +493,22 @@ public class MainActivity extends Activity {
                     connect.setEnabled(true);
                     message.setTextColor(RED);
                     String ids = found != null ? found : typed;
+                    if (found == null && certProblem) {
+                        message.setText(R.string.cert_untrusted);    // https with a CA the phone does not know
+                        return;
+                    }
                     if (ids.isEmpty()) {
                         message.setText(R.string.setup_not_found);
                         return;
                     }
                     String label = name.getText().toString().trim();
+                    // the same instance under another address (http → https) replaces every older entry
                     List<Instance> all = instances();
-                    Instance existing = find(all, ids);
-                    if (existing != null) {
-                        all.remove(existing);
-                    }
-                    all.add(new Instance(label.isEmpty() ? Uri.parse(normalized).getHost() : label, normalized, ids));
+                    all.removeIf(i -> i.id.equalsIgnoreCase(ids));
+                    Instance added = new Instance(label.isEmpty() ? Uri.parse(normalized).getHost() : label, normalized, ids);
+                    all.add(added);
                     saveInstances(all);
-                    open(find(all, ids));
+                    open(added);
                 });
             }).start();
         };
@@ -521,9 +526,13 @@ public class MainActivity extends Activity {
         return info == null ? null : info[0];
     }
 
+    /** Set by the last fetchInstanceInfo: the server has https, but its certificate is not trusted. */
+    private static volatile boolean certProblem = false;
+
     /** {id, aliases as "A,B"} of a server; null if it is not a reachable Kramkiste. */
     private static String[] fetchInstanceInfo(String baseUrl) {
         HttpURLConnection conn = null;
+        certProblem = false;
         try {
             conn = (HttpURLConnection) new URL(baseUrl + "/instance.json").openConnection();
             conn.setConnectTimeout(6000);
@@ -551,6 +560,9 @@ public class MainActivity extends Activity {
                 }
                 return "kramkiste".equals(o.optString("app")) && id.matches("[A-Z0-9]{3,12}") ? new String[]{id, aliases.toString()} : null;
             }
+        } catch (SSLException e) {
+            certProblem = true;
+            return null;
         } catch (Exception e) {
             return null;
         } finally {
@@ -575,7 +587,7 @@ public class MainActivity extends Activity {
                     .setMessage(getString(R.string.instance_remove_confirm, i.name))
                     .setPositiveButton(R.string.instance_remove, (d, w) -> {
                         List<Instance> all = instances();
-                        all.remove(find(all, i.id));
+                        all.removeIf(x -> x.id.equalsIgnoreCase(i.id) && x.url.equals(i.url));   // exactly this entry
                         saveInstances(all);
                         if (prefs().getString(KEY_CURRENT, "").equalsIgnoreCase(i.id)) {
                             prefs().edit().remove(KEY_CURRENT).apply();
@@ -589,7 +601,10 @@ public class MainActivity extends Activity {
                     })
                     .setNegativeButton(android.R.string.cancel, null)
                     .show());
-            line.addView(del);
+            LinearLayout.LayoutParams small = new LinearLayout.LayoutParams(dp(56), LinearLayout.LayoutParams.MATCH_PARENT);
+            small.topMargin = dp(12);
+            small.leftMargin = dp(8);
+            line.addView(del, small);       // a narrow button: the name keeps the width
             col.addView(line);
         }
         col.addView(text(getString(R.string.instances_help), 12, MUTED, false));
@@ -600,9 +615,17 @@ public class MainActivity extends Activity {
     }
 
     private void showError() {
+        showError(false);
+    }
+
+    /** cert: the server answered with a certificate the phone does not trust (own CA not installed). */
+    private void showError(boolean cert) {
         LinearLayout col = column();
-        col.addView(text(getString(R.string.error_title), 20, TEXT, true));
+        col.addView(text(getString(cert ? R.string.cert_title : R.string.error_title), 20, TEXT, true));
         col.addView(text(serverUrl, 14, MUTED, false));
+        if (cert) {
+            col.addView(text(getString(R.string.cert_help), 14, TEXT, false));
+        }
         Button retry = button(getString(R.string.error_retry), true);
         retry.setOnClickListener(v -> showWeb(serverUrl));
         col.addView(retry);
@@ -683,7 +706,15 @@ public class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) {
-                showError();
+                showError(error.getErrorCode() == ERROR_FAILED_SSL_HANDSHAKE);
+            }
+        }
+
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, android.net.http.SslError error) {
+            handler.cancel();                              // never load a page with a bad certificate
+            if (sameServer(Uri.parse(error.getUrl()))) {
+                showError(true);
             }
         }
 
@@ -868,6 +899,13 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startScan());
         }
 
+        /** Scan for a form field (label of a place, code of a new item): the text goes back to the page as
+         *  window.kramkisteCode(text), null when cancelled; nothing is opened. */
+        @JavascriptInterface
+        public void scanCode() {
+            runOnUiThread(() -> startCodeScan());
+        }
+
         @JavascriptInterface
         public void changeServer() {
             runOnUiThread(() -> showInstances());
@@ -881,6 +919,17 @@ public class MainActivity extends Activity {
         GmsBarcodeScanning.getClient(this, options).startScan()
                 .addOnSuccessListener(barcode -> onScanned(barcode.getRawValue()))
                 .addOnFailureListener(e -> callWeb("window.kramkisteScanFailed && window.kramkisteScanFailed()"));
+    }
+
+    private void startCodeScan() {
+        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).enableAutoZoom().build();
+        String back = "window.kramkisteCode && window.kramkisteCode(%s)";
+        GmsBarcodeScanning.getClient(this, options).startScan()
+                .addOnSuccessListener(barcode -> callWeb(String.format(back, JSONObject.quote(
+                        barcode.getRawValue() == null ? "" : barcode.getRawValue()))))
+                .addOnCanceledListener(() -> callWeb(String.format(back, "null")))
+                .addOnFailureListener(e -> callWeb(String.format(back, "\"\"")));
     }
 
     private void onScanned(String text) {

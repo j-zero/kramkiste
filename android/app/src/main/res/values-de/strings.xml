@@ -23,4 +23,7 @@
     <string name="setup_not_found">Unter dieser Adresse wurde kein Kramkiste-Server gefunden. Prüfe die Adresse oder trage die Instanz-ID ein (Web-App, Einstellungen).</string>
     <string name="instance_remove">Entfernen</string>
     <string name="instance_remove_confirm">%1$s aus dieser App entfernen? Die Daten auf dem Server bleiben.</string>
+    <string name="cert_title">Das Zertifikat des Servers ist nicht vertrauenswürdig</string>
+    <string name="cert_untrusted">Der Server nutzt https mit einem Zertifikat, dem dieses Handy nicht vertraut. Installiere das CA-Zertifikat deines Servers (Einstellungen › Sicherheit › Zertifikat installieren › CA-Zertifikat) oder nimm die http-Adresse.</string>
+    <string name="cert_help">Hat der Server ein Zertifikat deiner eigenen (Heim-)CA: Lade das CA-Zertifikat herunter, installiere es unter Einstellungen › Sicherheit › Verschlüsselung &amp; Anmeldedaten › Zertifikat installieren › CA-Zertifikat und tippe dann auf „Erneut versuchen“. Prüfe auch, ob die Adresse stimmt und das Zertifikat nicht abgelaufen ist.</string>
 </resources>
