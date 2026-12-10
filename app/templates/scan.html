@@ -2,7 +2,7 @@
 {% from "_macros.html" import icon_ai %}
 {% block content %}
 <h1>{{ _("Scan") }}</h1>
-<p class="muted">{{ _("QR codes and barcodes. Analyze recognizes things and reads text from a photo.") }}</p>
+<p class="muted">{{ _("QR codes and barcodes, or a photo of the thing itself.") }}</p>
 <video id="scan-video" playsinline muted></video>
 <p id="scan-status" class="muted"
    data-starting="{{ _('Starting camera…') }}"
@@ -12,18 +12,21 @@
    data-reading="{{ _('Reading the photo…') }}"
    data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}"
    data-nocamera="{{ _('No live camera here (the browser needs https for that). Take a photo of the code, or type it.') }}"></p>
-<div class="actions">
-  <button type="button" id="scan-native" class="primary" hidden>{{ _("Scan with the camera") }}</button>
+<div class="scan-ways">
+  <button type="button" id="scan-native" class="primary big" hidden>{{ _("Scan a code") }}</button>
   <label id="scan-photo" class="button" hidden>{{ _("Take a photo of the code") }}
     <input type="file" accept="image/*" capture="environment" hidden>
   </label>
+  {% if ai %}
+  <form method="post" action="/scan/analyze" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+    <label class="button big">{{ icon_ai(22) }} {{ _("Recognise a thing (photo)") }}
+      <input type="file" name="photo" accept="image/*" capture="environment" hidden>
+    </label>
+  </form>
+  {% endif %}
 </div>
 {% if ai %}
-<form method="post" action="/scan/analyze" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
-  <label class="button">{{ icon_ai(18) }} {{ _("Analyze (photo)") }}
-    <input type="file" name="photo" accept="image/*" capture="environment" hidden>
-  </label>
-</form>
+<p class="muted">{{ _("Recognise a thing: photograph it, the AI says what it is and looks whether it is already stored.") }}</p>
 {% else %}
 <p class="muted">{{ _("Analyzing needs the AI, which is not set up.") }}</p>
 {% endif %}

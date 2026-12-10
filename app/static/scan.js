@@ -68,13 +68,13 @@
     photoLabel.hidden = false;
   };
 
+  // In the app the code scanner is a full screen of its own: it starts on a tap only, so the page's
+  // other way in ("Recognise a thing") stays visible.
   if (window.KramkisteApp && KramkisteApp.scan) {
     video.hidden = true;
     nativeButton.hidden = false;
-    photoLabel.hidden = false;
     status.textContent = "";
     nativeButton.addEventListener("click", () => KramkisteApp.scan());
-    KramkisteApp.scan();
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {

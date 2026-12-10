@@ -874,3 +874,7 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .draft-scan input[name=code] { max-width: 9rem; text-transform: uppercase; }
 .place-choice form { margin: 0; }
 .place-choice button { width: 100%; text-align: left; }
+.scan-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; margin: .6rem 0; }
+.scan-ways > *, .scan-ways form label { width: 100%; margin: 0; box-sizing: border-box; }
+.scan-ways .big { min-height: 4.2rem; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; gap: .4rem; text-align: center; }
+.scan-ways [hidden] { display: none !important; }
