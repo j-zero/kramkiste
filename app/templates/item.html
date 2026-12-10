@@ -77,7 +77,7 @@
   <div class="actions">
     {% if not ai %}{% if fact_sources and item.kind == "thing" %}<a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a>{% endif %}
     <button type="button" form="draft-scan" data-draft-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Scan the box") }}</button>{% endif %}
-    <small class="muted">{{ _("The label of a box: the thing goes in there, you choose the compartment. A free code becomes its own code.") }}</small>
+    <small class="muted">{{ _("The label of a box: the thing goes in there, you choose the compartment. A free code becomes a new box or the thing's own code.") }}</small>
   </div>
   <details>
     <summary>{{ _("Type the code") }}</summary>

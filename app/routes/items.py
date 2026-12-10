@@ -759,8 +759,32 @@ def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
     return c.redirect(f"/i/{item_id}", error or "")
 
 
+@router.post("/i/{item_id}/scanned/box")
+def scanned_new_box(item_id: int, c: Ctx = Depends(ctx), code: str = Form(""), name: str = Form(""),
+                    parent_id: str = Form(""), parent_text: str = Form(""), compartments: str = Form("")):
+    """A free code scanned on a draft: a new box with this code, the thing goes into it (or, with
+    compartments, the compartments are offered as for any scanned box)."""
+    _get_item(c, item_id)
+    code = db.norm_code(code)
+    taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    if not db.code_valid(code) or (taken and taken["item_id"]):
+        return c.redirect(f"/i/{item_id}", "This code is invalid or already in use.")
+    where = _resolve_target(c, parent_id, parent_text)
+    if parent_text.strip() and not where:
+        return c.redirect(f"/i/{item_id}/scanned?code={code}&new=1", "The storage location was not found or is ambiguous.")
+    box = db.create(c.con, "container", name.strip() or f"{c.t('Container')} {code}", where)
+    db.assign_code(c.con, code, box)
+    if compartments.isdigit() and int(compartments) > 0:
+        db.create_tree(c.con, outline.empty_compartments(min(int(compartments), 200), c.t("Compartment")), box)
+        c.con.commit()
+        return c.redirect(f"/i/{item_id}/scanned?code={code}")
+    error = db.move(c.con, item_id, box)
+    c.con.commit()
+    return c.redirect(f"/i/{item_id}", error or c.t("It now lies in {place}.", place=db.path_text(c.con, box, True)))
+
+
 @router.get("/i/{item_id}/scanned")
-def scanned_code(item_id: int, c: Ctx = Depends(ctx), code: str = ""):
+def scanned_code(item_id: int, c: Ctx = Depends(ctx), code: str = "", new: str = "", own: str = ""):
     """A code scanned on the page of a draft (or any thing). The code of a box or place: the thing goes there;
     if the box has compartments, they are offered first. A free code becomes the code of the thing."""
     it = _get_item(c, item_id)
@@ -770,7 +794,11 @@ def scanned_code(item_id: int, c: Ctx = Depends(ctx), code: str = ""):
         return c.redirect(back, "No code found in the photo. Try again, closer and sharper.")
     row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
     target = db.item(c.con, row["item_id"]) if row and row["item_id"] else None
-    if not target:                                        # free (or printed and unused): it is the thing's own code
+    if not target and not own:                            # free: a new box with this code, or the thing's own code
+        where = db.item(c.con, it["parent_id"]) if it["parent_id"] else None
+        return c.render("scanned_free.html", item=it, code=code, where=where,
+                        where_path=db.path_text(c.con, where["id"], True) if where else "")
+    if not target:                                        # chosen: it is the thing's own code
         db.assign_code(c.con, code, item_id)
         c.con.commit()
         return c.redirect(back, c.t("Code {code} now belongs to this item.", code=code))

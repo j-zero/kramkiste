@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import picker with context %}
+{% block content %}
+<h1>{{ _("Code {code} is still free", code=code) }}</h1>
+<p>{{ _("What should it become for “{name}”?", name=item.name) }}</p>
+<form method="post" action="/i/{{ item.id }}/scanned/box" class="stack scanned-free">
+  <input type="hidden" name="code" value="{{ code }}">
+  <strong>{{ _("A new container with this code, “{name}” goes in it", name=item.name) }}</strong>
+  <label>{{ _("Name of the container (optional)") }}<input name="name" autocomplete="off" placeholder="{{ _('Container') }} {{ code }}"></label>
+  <label>{{ _("The container stands in") }}
+    {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, where.id if where else "", where_path, allow_top=true, scan=true) }}</label>
+  <label>{{ _("Compartments (optional)") }}<input name="compartments" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0"></label>
+  <button class="primary" data-busy-text="{{ _('Working…') }}">{{ _("Create the container") }}</button>
+</form>
+<form method="get" action="/i/{{ item.id }}/scanned" class="stack">
+  <input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="own" value="1">
+  <button>{{ _("Give the code to “{name}” itself", name=item.name) }}</button>
+</form>
+<p><a href="/i/{{ item.id }}">{{ _("Cancel") }}</a></p>
+{% endblock %}

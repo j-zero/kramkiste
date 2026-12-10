@@ -2494,8 +2494,21 @@ def test_a_code_scanned_on_a_draft_puts_it_into_the_box(client):
     # the code of a thing is no place; a free code becomes the draft's own
     client.get(f"/i/{draft}/scanned", params={"code": "LS33"})
     assert con.execute("SELECT parent_id FROM item WHERE id=?", (draft,)).fetchone()[0] == top
-    client.get(f"/i/{draft}/scanned", params={"code": "FR44"})
+    page = client.get(f"/i/{draft}/scanned", params={"code": "FR44"}).text      # free: asks first
+    assert "Code FR44 is still free" in page and f'action="/i/{draft}/scanned/box"' in page and not db.codes_of(con, draft)
+    client.get(f"/i/{draft}/scanned", params={"code": "FR44", "own": "1"})
     assert db.codes_of(con, draft) == ["FR44"] and screw
+    # or a new box with the code: the thing goes in; it stands where it is said
+    client.post(f"/i/{draft}/scanned/box", data={"code": "nb55", "name": "Red box", "parent_id": str(drawers)})
+    box = con.execute("SELECT item_id FROM code WHERE code='NB55'").fetchone()[0]
+    assert db.item(con, box)["name"] == "Red box" and db.item(con, box)["parent_id"] == drawers
+    assert con.execute("SELECT parent_id FROM item WHERE id=?", (draft,)).fetchone()[0] == box
+    # with compartments: they are made and offered
+    r = client.post(f"/i/{draft}/scanned/box", data={"code": "NB66", "compartments": "3"})
+    assert r.headers["location"] == f"/i/{draft}/scanned?code=NB66"
+    page = client.get(r.headers["location"]).text
+    assert "Compartment 3" in page and "Into Container NB66 itself" in page
+    assert "already in use" in client.post(f"/i/{draft}/scanned/box", data={"code": "NB66"}, follow_redirects=True).text
     # with a fact source in the collection, "Look up facts" sits next to "Let the AI fill it in"
     col = con.execute("SELECT collection_id FROM item WHERE id=?", (draft,)).fetchone()[0]
     client.post(f"/collections/{col}/sources", data={"source": ["openlibrary"]})
