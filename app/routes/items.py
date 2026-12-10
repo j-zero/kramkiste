@@ -31,6 +31,10 @@ router = APIRouter()
 @router.get("/i/{item_id}")
 def item_page(item_id: int, c: Ctx = Depends(ctx)):
     it = _get_item(c, item_id)
+    if it["kind"] != "place" and it["collection_id"] and it["collection_id"] != c.collection["id"]:
+        # a box or thing of another collection (a scanned label, a hit of the extended search): work there
+        c.use_collection(it["collection_id"])
+        return c.redirect(f"/i/{item_id}", c.t("Now working in {name}.", name=c.collection["name"]))
     stocks = db.stocks(c.con, item_id) if it["kind"] == "thing" else []
     col_name, col_fields = db.collection_fields(c.con, item_id) if it["kind"] == "thing" else ("", [])
     col_groups = db.collection_rows(c.con, item_id) if it["kind"] == "thing" else []
@@ -427,7 +431,9 @@ def add_object(item_id: int, c: Ctx = Depends(ctx), qty: str = Form(""), name: s
             db.apply_pattern(c.con, new_id)
         return c.redirect(target)
     name = name.strip()
-    known = c.con.execute("SELECT id, parent_id FROM item WHERE kind='thing' AND name=? COLLATE NOCASE " + db.SORT_ONLY + "ORDER BY id LIMIT 1", (name,)).fetchone() if name else None
+    where, args = db.scope(c.con)
+    known = c.con.execute(f"SELECT id, parent_id FROM item i WHERE kind='thing' AND name=? COLLATE NOCASE{where} " + db.SORT_ONLY + "ORDER BY id LIMIT 1",
+                          (name, *args)).fetchone() if name else None
     text = (f"{qty.strip()}x " if qty.strip() and name else "") + name
     nodes = outline.parse_things(text)
     if nodes:
@@ -474,8 +480,9 @@ def link_add(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""), tar
     _get_item(c, item_id)
     other = int(target_id) if target_id.isdigit() and db.item(c.con, int(target_id)) else None
     if not other and target_text.strip():
-        hit = db.unique_hit(c.con, db.search(c.con, target_text, None, True, limit=40))
-        exact = c.con.execute("SELECT id FROM item WHERE name=? COLLATE NOCASE LIMIT 2", (target_text.strip(),)).fetchall()
+        hit = db.unique_hit(c.con, db.search(c.con, target_text, None, False, limit=40))
+        where, args = db.scope(c.con)
+        exact = c.con.execute(f"SELECT id FROM item i WHERE name=? COLLATE NOCASE{where} LIMIT 2", (target_text.strip(), *args)).fetchall()
         other = exact[0]["id"] if len(exact) == 1 else (hit["id"] if hit else None)
     if not other or other == item_id:
         return c.redirect(f"/i/{item_id}", "The item was not found or is ambiguous.")
@@ -750,10 +757,13 @@ def toggle_favorite(item_id: int, c: Ctx = Depends(ctx)):
 
 @router.post("/i/{item_id}/collection")
 def set_item_collection(item_id: int, c: Ctx = Depends(ctx), collection_id: str = Form("")):
-    """The collection of an item and everything in it; things put in later take it over."""
-    _get_item(c, item_id)
-    db.set_collection(c.con, item_id, int(collection_id) if collection_id.isdigit() else None)
-    return c.redirect(f"/i/{item_id}")
+    """A box or thing goes into another collection with everything in it (places are shared, they stay)."""
+    it = _get_item(c, item_id)
+    if it["kind"] == "place" or not collection_id.isdigit() or not c.con.execute("SELECT 1 FROM collection WHERE id=?", (int(collection_id),)).fetchone():
+        return c.redirect(f"/i/{item_id}")
+    db.set_collection(c.con, item_id, int(collection_id))
+    c.use_collection(int(collection_id))
+    return c.redirect(f"/i/{item_id}", c.t("Moved to {name}.", name=c.collection["name"]))
 
 
 @router.post("/i/{item_id}/min")

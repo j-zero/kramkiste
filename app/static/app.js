@@ -1052,6 +1052,11 @@ function unitValue(value, unit) {
   return /\d/.test(value) ? `${value} ${unit}` : `${value}${unit}`;
 }
 
+// The collection worked in: choosing another one switches at once.
+document.querySelectorAll("select[data-switch]").forEach((select) => {
+  select.addEventListener("change", () => select.form.submit());
+});
+
 // "Fill in the recognised things": the AI's guess of the contents goes into the compartment editor only on request.
 document.querySelectorAll("[data-fill-things]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -1526,9 +1531,9 @@ document.querySelectorAll("[data-bulk]").forEach((list) => {
 // Fields of the collection on a thing page: typed values are saved when a field is left ("Name: value unit").
 // Repeatable fields come as rows (one per supplier); row n is stored as "name n".
 document.querySelectorAll("[data-colvalues]").forEach((form) => {
-  const start = new Map([...form.querySelectorAll("input[data-field]")].map((i) => [i, i.value]));
+  const start = new Map([...form.querySelectorAll("[data-field]")].map((i) => [i, i.value]));
   const save = () => {
-    const inputs = [...form.querySelectorAll("input[data-field]")];
+    const inputs = [...form.querySelectorAll("[data-field]")];
     if (inputs.every((i) => i.value === (start.get(i) ?? ""))) return;
     form.elements.values.value = inputs.filter((i) => i.value.trim()).map((i) => {
       const v = i.value.trim(), unit = i.dataset.unit;
@@ -1538,28 +1543,48 @@ document.querySelectorAll("[data-colvalues]").forEach((form) => {
     form.requestSubmit();
   };
   // saved when the fields are left (not when moving from one to the next) or with Enter
+  // a column from a list (supplier …): its entry's address, filled with the row's values, as a link
+  const relink = (row) => {
+    const cells = [...row.querySelectorAll("[data-field]")];
+    cells.forEach((cell, n) => {
+      if (cell.tagName !== "SELECT") return;
+      const link = cell.parentElement.querySelector(".col-link");
+      const url = cell.selectedOptions[0]?.dataset.url || "";
+      const values = Object.fromEntries(cells.map((c) => [c.dataset.base.toLowerCase(), c.value.trim()]));
+      let missing = !url;
+      const href = url.replace(/\{([^{}]*)\}/g, (_m, name) => {
+        const v = name.trim() ? values[name.trim().toLowerCase()] || "" : (cells[n + 1]?.value || "").trim();
+        if (!v) missing = true;
+        return encodeURIComponent(v);
+      });
+      link.hidden = missing || !/^https?:\/\/\S+$/i.test(href);
+      if (!link.hidden) link.href = href;
+    });
+  };
   const wire = (i) => {
     i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+    i.addEventListener(i.tagName === "SELECT" ? "change" : "input", () => relink(i.closest(".col-row")));
   };
   form.addEventListener("focusout", (e) => {
     if (e.relatedTarget && form.contains(e.relatedTarget)) return;
     setTimeout(() => { if (!form.contains(document.activeElement)) save(); }, 150);
   });
   window.addEventListener("pagehide", save);
-  form.querySelectorAll("input[data-field]").forEach(wire);
+  form.querySelectorAll("[data-field]").forEach(wire);
   form.querySelectorAll("[data-colrows]").forEach((rows) => {
   rows.querySelector(".col-row-add")?.addEventListener("click", () => {
     const all = rows.querySelectorAll(".col-row:not(.col-head)");
     const last = all[all.length - 1];
     const row = last.cloneNode(true);
-    row.querySelectorAll(".col-link").forEach((a) => a.remove());
-    row.querySelectorAll("input[data-field]").forEach((i) => { i.value = ""; i.dataset.field = `${i.dataset.base} ${all.length + 1}`; wire(i); });
+    row.querySelectorAll(".col-link:not([data-list-link])").forEach((a) => a.remove());
+    row.querySelectorAll("[data-list-link]").forEach((a) => { a.hidden = true; });
+    row.querySelectorAll("[data-field]").forEach((i) => { i.value = ""; i.dataset.field = `${i.dataset.base} ${all.length + 1}`; wire(i); });
     row.querySelector(".col-row-off").addEventListener("click", () => row.remove());
     last.after(row);
     row.querySelector("input").focus();
   });
   rows.querySelectorAll(".col-row:not(.col-head)").forEach((row) => row.querySelector(".col-row-off")?.addEventListener("click", () => {
-    row.querySelectorAll("input[data-field]").forEach((i) => { i.value = ""; });
+    row.querySelectorAll("[data-field]").forEach((i) => { i.value = ""; });
     save();
   }));
   });
@@ -1570,10 +1595,15 @@ document.querySelectorAll("[data-groups]").forEach((box) => {
   const area = box.querySelector("textarea");
   const add = box.querySelector(".group-add");
   const d = box.dataset;
+  const lists = JSON.parse(d.lists || "[]");
   const write = () => {
     area.value = [...box.querySelectorAll(".group-card")].map((card) => {
       const name = card.querySelector(".gname").value.replace(/[=+]/g, " ").trim();
-      const cols = [...card.querySelectorAll(".gcol")].map((i) => i.value.replace(/[,=]/g, " ").trim()).filter(Boolean);
+      const cols = [...card.querySelectorAll(".gcolwrap")].map((w) => {
+        const name = w.querySelector(".gcol").value.replace(/[,=@]/g, " ").trim();
+        const list = w.querySelector(".gtype").value;
+        return name && list ? `${name} @${list}` : name;
+      }).filter(Boolean);
       return name && cols.length ? `${name}${card.querySelector(".gmulti").checked ? " +" : ""} = ${cols.join(", ")}` : "";
     }).filter(Boolean).join("\n");
   };
@@ -1592,11 +1622,19 @@ document.querySelectorAll("[data-groups]").forEach((box) => {
     const plus = el("button", { type: "button", className: "link", textContent: "+ " + d.lAddColumn });
     const col = (value) => {
       const w = el("span", { className: "gcolwrap" });
-      const i = el("input", { className: "gcol", value, placeholder: d.lColumn, autocomplete: "off" });
+      const at = value.lastIndexOf("@");
+      const list = at > 0 ? value.slice(at + 1).trim() : "";
+      const i = el("input", { className: "gcol", value: at > 0 ? value.slice(0, at).trim() : value, placeholder: d.lColumn, autocomplete: "off" });
+      // what the column holds: free text, or an entry of one of the lists (suppliers …)
+      const type = el("select", { className: "gtype", title: d.lType });
+      type.append(el("option", { value: "", textContent: d.lFree }), ...lists.map((n) => el("option", { value: n, textContent: n })));
+      if (list && !lists.includes(list)) type.append(el("option", { value: list, textContent: list }));
+      type.value = list;
       const rm = el("button", { type: "button", className: "link", textContent: "×", title: d.lRemove });
       rm.addEventListener("click", () => { w.remove(); write(); });
       i.addEventListener("input", write);
-      w.append(i, rm);
+      type.addEventListener("change", write);
+      w.append(i, type, rm);
       plus.before(w);
       return i;
     };

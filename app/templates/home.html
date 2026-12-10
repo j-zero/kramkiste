@@ -27,17 +27,7 @@
 <div class="list">{% for i in favorites %}{{ row(i, true) }}{% endfor %}</div>
 {% endif %}
 
-{% for col in collections %}
-  {% set mine = heads.get(col.id, []) %}
-  <h2>{{ col.name }}</h2>
-  {% if mine %}<div class="list">{% for i in mine %}{{ row(i, true) }}{% endfor %}</div>
-  {% else %}<p class="muted">{{ _("Nothing here yet.") }}</p>{% endif %}
-{% endfor %}
-
-{% set loose = roots|selectattr("collection_id", "none")|list %}
-{% if loose or not collections %}
-  <h2>{{ _("Without collection") if collections else _("Places and items") }}</h2>
-  {% if loose %}<div class="list">{% for i in loose %}{{ row(i) }}{% endfor %}</div>
-  {% else %}<p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>{% endif %}
-{% endif %}
+<h2>{{ current_col.name }}</h2>
+{% if heads %}<div class="list">{% for i in heads %}{{ row(i, true) }}{% endfor %}</div>
+{% else %}<p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>{% endif %}
 {% endblock %}

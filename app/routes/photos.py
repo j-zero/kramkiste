@@ -34,7 +34,8 @@ def main_photo(photo_id: int, c: Ctx = Depends(ctx)):
 
 def _contents_tree(c: Ctx, root: int) -> list[dict]:
     """Everything inside an item in tree order, for "what is here on the photo": [{id, name, kind, depth}]."""
-    rows = c.con.execute("SELECT id, parent_id, kind, name FROM item WHERE draft=0 ORDER BY pos, id").fetchall()
+    where, args = db.scope(c.con)
+    rows = c.con.execute(f"SELECT id, parent_id, kind, name FROM item i WHERE draft=0{where} ORDER BY pos, id", args).fetchall()
     by_parent: dict = {}
     for r in rows:
         by_parent.setdefault(r["parent_id"], []).append(r)
@@ -77,7 +78,7 @@ def photo_mark_add(photo_id: int, c: Ctx = Depends(ctx), pick: str = Form(""), i
     if not target and item_text.strip():
         code = db.norm_code(item_text)
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone() if db.code_valid(code) else None
-        hits = [h for h in db.search(c.con, item_text, None, True, limit=5)
+        hits = [h for h in db.search(c.con, item_text, None, False, limit=5)
                 if h["name"].casefold() == item_text.strip().casefold()] if not (row and row["item_id"]) else []
         target = row["item_id"] if row and row["item_id"] else (hits[0]["id"] if len(hits) == 1 else None)
     try:

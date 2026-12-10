@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>{{ _("Collections") }}</h1>
-<p>{{ _("A collection groups places, for example one cabinet or all freezers. Hidden collections disappear from the home page and the normal search; the extended search still finds everything.") }}</p>
+<p>{{ _("A collection is an area of its own, for example electronics or food: its boxes, things, tags, templates and shopping list are only seen in it. The places (rooms, shelves) are shared by all collections. You always work in one collection, chosen at the top; the extended search looks into all of them.") }}</p>
 <div class="list">
   {% for col in collections %}
-  <div class="row">
+  <div class="row{{ ' current' if col.id == current_col.id }}">
     <form method="post" action="/collections/{{ col.id }}/rename" class="grow inline">
       <input name="name" value="{{ col.name }}" required>
       <button class="link">{{ _("Rename") }}</button>
     </form>
-    <a class="button" href="/inventory?by=thing&col={{ col.id }}">{{ _("Show things") }}</a>
-    <small class="muted">{{ _("{n} items", n=col["items"]) }}{% if col.owner %} · {{ col.owner }}{% endif %}</small>
-    <form method="post" action="/collections/{{ col.id }}/toggle"><button>{{ _("Show") if col.is_hidden else _("Hide") }}</button></form>
-    <form method="post" action="/collections/{{ col.id }}/delete" data-confirm="{{ _('Delete this collection? Its items are kept.') }}"><button class="link">{{ _("Delete") }}</button></form>
+    <small class="muted">{{ _("{n} items", n=col["items"]) }} · {{ _("{n} templates", n=col.tpls) }}{% if col.owner %} · {{ col.owner }}{% endif %}</small>
+    {% if col.id == current_col.id %}<span class="pill">{{ _("working in it") }}</span>
+    {% else %}<form method="post" action="/collections/switch"><input type="hidden" name="cid" value="{{ col.id }}"><input type="hidden" name="back" value="/collections"><button>{{ _("Work in it") }}</button></form>{% endif %}
+    {% if not col["items"] and collections|length > 1 %}<form method="post" action="/collections/{{ col.id }}/delete" data-confirm="{{ _('Delete this collection with its templates?') }}"><button class="link">{{ _("Delete") }}</button></form>{% endif %}
   </div>
   <details class="col-fields" {{ "open" if open_fields == col.id }}>
     <summary>{{ _("Fields of every thing") }}{% set names = col.fields.splitlines()|select|list %}{% if names %} <span class="muted">({{ names|length }})</span>{% endif %}</summary>
@@ -27,8 +27,9 @@
   <details class="col-fields col-tables">
     <summary>{{ _("Tables") }}{% set tables = col.repeat_fields.splitlines()|select|list %}{% if tables %} <span class="muted">({{ tables|length }})</span>{% endif %}</summary>
     <form method="post" action="/collections/{{ col.id }}/fields" class="stack">
-      <div class="groups" data-groups data-l-name="{{ _('Name of the table, e.g. Source') }}" data-l-column="{{ _('Column') }}" data-l-add-column="{{ _('Column') }}" data-l-multiple="{{ _('several rows allowed') }}" data-l-remove="{{ _('Remove') }}">
+      <div class="groups" data-groups data-l-name="{{ _('Name of the table, e.g. Source') }}" data-l-column="{{ _('Column') }}" data-l-add-column="{{ _('Column') }}" data-l-multiple="{{ _('several rows allowed') }}" data-l-remove="{{ _('Remove') }}" data-l-free="{{ _('free text') }}" data-l-type="{{ _('What the column holds: free text or an entry of a list') }}" data-lists="{{ list_names|tojson|forceescape }}">
         <p class="muted">{{ _("A table with several columns on every thing, e.g. supplier | order number | URL. With “several rows allowed” one row per supplier can be added.") }}</p>
+        <p class="muted">{{ _("A column can hold an entry of a list instead of free text, e.g. the supplier from the list “Suppliers”. With an address in the list entry, the thing gets a link to search the order number there.") }} <a href="/lists">{{ _("Lists") }}</a></p>
         <textarea name="repeat_fields" hidden>{{ col.repeat_fields }}</textarea>
         <button type="button" class="group-add">+ {{ _("New table") }}</button>
       </div>
@@ -43,5 +44,5 @@
   <input name="name" placeholder="{{ _('Name of the new collection') }}" required>
   <button class="primary">{{ _("Create") }}</button>
 </form>
-<p class="muted">{{ _("To put a place into a collection, open it and choose the collection there.") }}</p>
+<p class="muted">{{ _("To move a box or thing into another collection, open it and choose the collection there; everything in it goes along.") }}</p>
 {% endblock %}

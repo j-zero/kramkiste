@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import csv
 import io
 import json
@@ -82,30 +84,89 @@ def units_delete(uid: int, c: Ctx = Depends(ctx)):
 # ------------------------------------------------------------------ collections
 
 
+@router.get("/lists")
+def lists_page(c: Ctx = Depends(ctx)):
+    lists = db.choice_lists(c.con)
+    for l in lists:
+        l["text"] = "\n".join(f"{e['name']} | {e['url']}" if e["url"] else e["name"] for e in l["entries"])
+    return c.render("lists.html", lists=lists)
+
+
+@router.post("/lists")
+def lists_save(c: Ctx = Depends(ctx), lid: str = Form(""), name: str = Form(""), entries: str = Form("")):
+    """A list of choices for table columns: one entry per line, "Name | address with {} for the value"."""
+    name = re.sub(r"[@,=]", " ", name).strip()
+    if not name:
+        return c.redirect("/lists", "Please enter a name.")
+    same = c.con.execute("SELECT id FROM choice_list WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+    if lid.isdigit():
+        if same and same["id"] != int(lid):
+            return c.redirect("/lists", "A list with this name exists already.")
+        old = c.con.execute("SELECT name FROM choice_list WHERE id=?", (int(lid),)).fetchone()
+        if not old:
+            return c.redirect("/lists", "Not found.")
+        list_id = int(lid)
+        c.con.execute("UPDATE choice_list SET name=? WHERE id=?", (name, list_id))
+        if old["name"] != name:                 # the tables that use it follow the new name
+            for col in c.con.execute("SELECT id, repeat_fields FROM collection").fetchall():
+                text = re.sub(r"@\s*" + re.escape(old["name"]) + r"\s*(?=,|$)", "@" + name, col["repeat_fields"] or "", flags=re.I | re.M)
+                c.con.execute("UPDATE collection SET repeat_fields=? WHERE id=?", (text, col["id"]))
+    else:
+        if same:
+            return c.redirect("/lists", "A list with this name exists already.")
+        list_id = c.con.execute("INSERT INTO choice_list(name) VALUES(?)", (name,)).lastrowid
+    c.con.execute("DELETE FROM choice WHERE list_id=?", (list_id,))
+    seen = set()
+    for pos, line in enumerate(entries.splitlines()):
+        entry, _sep, url = line.partition("|")
+        entry, url = entry.strip(), url.strip()
+        if entry and entry.casefold() not in seen:
+            seen.add(entry.casefold())
+            c.con.execute("INSERT INTO choice(list_id, name, url, pos) VALUES(?,?,?,?)", (list_id, entry, url, pos))
+    return c.redirect("/lists", "Saved.")
+
+
+@router.post("/lists/{lid}/delete")
+def lists_delete(lid: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM choice_list WHERE id=?", (lid,))
+    return c.redirect("/lists", "Deleted.")
+
+
 @router.get("/collections")
 def collections_page(c: Ctx = Depends(ctx)):
     rows = c.con.execute(
         "SELECT c.*, COALESCE(NULLIF(u.display_name, ''), u.name) AS owner, "
         "(SELECT COUNT(*) FROM item i WHERE i.collection_id=c.id) AS items, "
-        "EXISTS(SELECT 1 FROM hidden h WHERE h.collection_id=c.id AND h.user_id=?) AS is_hidden "
-        "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name",
-        (c.user["id"],)).fetchall()
-    return c.render("collections.html", collections=rows)
+        "(SELECT COUNT(*) FROM vtemplate t WHERE t.collection_id=c.id) AS tpls "
+        "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name COLLATE NOCASE").fetchall()
+    return c.render("collections.html", collections=rows, list_names=[l["name"] for l in db.choice_lists(c.con)])
 
 
 @router.post("/collections")
 def create_collection(c: Ctx = Depends(ctx), name: str = Form()):
-    if name.strip():
-        c.con.execute("INSERT INTO collection(name,owner_id) VALUES(?,?)", (name.strip(), c.user["id"]))
-    return c.redirect("/collections")
+    """A new collection; one works in it at once."""
+    if not name.strip():
+        return c.redirect("/collections")
+    cid = c.con.execute("INSERT INTO collection(name,owner_id) VALUES(?,?)", (name.strip(), c.user["id"])).lastrowid
+    c.use_collection(cid)
+    return c.redirect("/collections", c.t("Now working in {name}.", name=name.strip()))
 
 
-@router.post("/collections/{cid}/toggle")
-def toggle_collection(cid: int, c: Ctx = Depends(ctx)):
-    key = (c.user["id"], cid)
-    if c.con.execute("DELETE FROM hidden WHERE user_id=? AND collection_id=?", key).rowcount == 0:
-        c.con.execute("INSERT OR IGNORE INTO hidden(user_id,collection_id) VALUES(?,?)", key)
-    return c.redirect("/collections")
+SWITCH_BACK_STAYS = re.compile(r"^/(inventory|search|shopping|new|scan|ask|labels|collections|settings|units|history|trash|templates/?$|$)")
+
+
+@router.post("/collections/switch")
+def switch_collection(c: Ctx = Depends(ctx), cid: int = Form(0), back: str = Form("/")):
+    """Work in another collection. A page that belongs to the old one (a box, a thing, a template) is left for
+    the start page; lists and search stay where they are."""
+    c.use_collection(cid)
+    back = back if back.startswith("/") and not back.startswith("//") else "/"
+    path = back.split("?", 1)[0]
+    if not SWITCH_BACK_STAYS.match(path):
+        back = "/"
+    elif path.startswith("/shopping"):
+        back = "/shopping"                       # the filters belong to the old collection
+    return c.redirect(back)
 
 
 @router.post("/collections/{cid}/rename")
@@ -127,9 +188,17 @@ def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str | None =
 
 @router.post("/collections/{cid}/delete")
 def delete_collection(cid: int, c: Ctx = Depends(ctx)):
-    # Items stay; they just no longer belong to a collection.
+    """Only an empty collection goes (with its templates and shopping list); the last one always stays."""
+    if c.con.execute("SELECT 1 FROM item WHERE collection_id=? LIMIT 1", (cid,)).fetchone():
+        return c.redirect("/collections", "This collection still holds boxes or things. Move them to another collection first.")
+    if c.con.execute("SELECT COUNT(*) FROM collection").fetchone()[0] <= 1:
+        return c.redirect("/collections", "The last collection cannot be deleted.")
+    c.con.execute("DELETE FROM shop WHERE collection_id=?", (cid,))
     c.con.execute("DELETE FROM collection WHERE id=?", (cid,))
-    return c.redirect("/collections")
+    if c.collection["id"] == cid:
+        c.use_collection(None)
+    return c.redirect("/collections", "Deleted.")
+
 
 # --------------------------------------------------------------------- settings
 

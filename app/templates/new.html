@@ -78,16 +78,8 @@
     </div>
   </details>
   <details>
-    <summary>{{ _("Kind, collection") }}</summary>
+    <summary>{{ _("Kind") }}</summary>
     <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
-    {% if collections %}
-    <label>{{ _("Collection (only for the top level)") }}
-      <select name="collection_id">
-        <option value="">{{ _("Without collection") }}</option>
-        {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if form.collection_id|string == col.id|string }}>{{ col.name }}</option>{% endfor %}
-      </select>
-    </label>
-    {% endif %}
   </details>
   <div class="actions savebar">
     <button class="primary">{{ _("Save") }}</button>

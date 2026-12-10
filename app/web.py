@@ -93,6 +93,20 @@ class Ctx:
         locale = user["locale"] if user else _browser_locale(request)
         self.locale = locale
         self.t = i18n.translator(locale)
+        self.collection = None
+        if user:
+            self.use_collection(user["collection_id"])
+
+    def use_collection(self, collection_id) -> None:
+        """Work in this collection (a missing one: the first; there is always one). Kept per user."""
+        row = self.con.execute("SELECT id, name FROM collection WHERE id=?", (collection_id,)).fetchone() if collection_id else None
+        if not row:
+            row = self.con.execute("SELECT id, name FROM collection WHERE id=?", (db.default_collection(self.con, self.t("General")),)).fetchone()
+        if row["id"] != (self.user["collection_id"] if self.user else None):
+            self.con.execute("UPDATE users SET collection_id=? WHERE id=?", (row["id"], self.user["id"]))
+            self.user = self.con.execute("SELECT * FROM users WHERE id=?", (self.user["id"],)).fetchone()
+        self.collection = {"id": row["id"], "name": row["name"]}
+        self.con.collection = row["id"]
 
     def seed_templates(self) -> None:
         """Two example value templates, once, in the user's language."""
@@ -113,7 +127,8 @@ class Ctx:
              [t("Value") + " [Ω]: 100 | 1k | 10k | 100k | 1M | …", t("Material") + ": " + t("Carbon") + " | " + t("Metal film") + " | " + t("Wire wound"),
               t("Power") + " [W]: 1/8 | 1/4 | 1/2 | 1", t("Tolerance") + " [%]: 1 | 5"]),
         ):
-            self.con.execute("INSERT INTO vtemplate(name,fields,pattern) VALUES(?,?,?)", (name, "\n".join(lines), pattern))
+            self.con.execute("INSERT INTO vtemplate(collection_id,name,fields,pattern) VALUES(?,?,?,?)",
+                             (db.current_collection(self.con), name, "\n".join(lines), pattern))
 
     def series(self) -> dict | None:
         """Series mode: every new photo lands as a draft in this place until it is stopped."""
@@ -154,6 +169,7 @@ class Ctx:
             "si_units": list(units.UNITS), "all_units": self.unit_options(), "themes": THEMES, "who": db.shown_names(self.con),
             "drawing_tpls": {r[0] for r in self.con.execute("SELECT id FROM vtemplate WHERE drawing!=''")} if self.user else set(),
             "bulk_collections": self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else [],
+            "current_col": self.collection,
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
             "msg": self.request.query_params.get("msg", ""),
@@ -356,16 +372,17 @@ def _resolve_target(c: Ctx, target_id: str, target_text: str) -> int | None:
         if row and row["item_id"]:
             return row["item_id"]
     # An exact name wins over the word search ("Box A" next to "Box B"), so does a full path "Room › Shelf".
-    exact = c.con.execute("SELECT id FROM item WHERE kind!='thing' AND name=? COLLATE NOCASE LIMIT 2", (text,)).fetchall()
+    where, args = db.scope(c.con)
+    exact = c.con.execute(f"SELECT id FROM item i WHERE kind!='thing' AND name=? COLLATE NOCASE{where} LIMIT 2", (text, *args)).fetchall()
     if len(exact) == 1:
         return exact[0]["id"]
     if "›" in text:
         wanted = " › ".join(p.strip() for p in text.split("›")).lower()
-        same = [r["id"] for r in c.con.execute("SELECT id FROM item WHERE kind!='thing'")
+        same = [r["id"] for r in c.con.execute(f"SELECT id FROM item i WHERE kind!='thing'{where}", args)
                 if db.path_text(c.con, r["id"], True).lower() == wanted]
         if len(same) == 1:
             return same[0]
-    hit = db.unique_hit(c.con, db.search(c.con, text, None, True, storage_only=True, limit=40))
+    hit = db.unique_hit(c.con, db.search(c.con, text, None, False, storage_only=True, limit=40))
     return hit["id"] if hit else None
 
 

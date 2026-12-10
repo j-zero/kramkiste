@@ -62,9 +62,8 @@ def _import_templates(c: Ctx, entries: list[dict], replace: bool) -> tuple[int, 
     for e in entries:
         data = dict(e["data"])
         data["compartments"] = int(data["compartments"]) if str(data["compartments"]).isdigit() else ""
-        data["collection_id"] = ""
         stored = json.dumps(data, ensure_ascii=False)
-        old = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (e["name"],)).fetchone()
+        old = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE AND collection_id=?", (e["name"], c.collection["id"])).fetchone()
         if old and not replace:
             skipped += 1
             continue
@@ -74,8 +73,8 @@ def _import_templates(c: Ctx, entries: list[dict], replace: bool) -> tuple[int, 
             db.apply_template_everywhere(c.con, old["id"])
             replaced += 1
         else:
-            c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data,drawing) VALUES(?,?,?,?,?)",
-                          (e["name"], e["fields"], e["pattern"], stored, e["drawing"]))
+            c.con.execute("INSERT INTO vtemplate(collection_id,name,fields,pattern,data,drawing) VALUES(?,?,?,?,?,?)",
+                          (c.collection["id"], e["name"], e["fields"], e["pattern"], stored, e["drawing"]))
             added += 1
     return added, replaced, skipped
 
@@ -170,8 +169,7 @@ def templates_catalog_add(c: Ctx = Depends(ctx), url: str = Form(""), names: lis
 
 @router.get("/templates/new")
 def template_new_page(c: Ctx = Depends(ctx)):
-    return c.render("vtemplates.html", page="edit", edit=None, new=1,
-                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
+    return c.render("vtemplates.html", page="edit", edit=None, new=1)
 
 
 @router.get("/templates/{tid}")
@@ -187,8 +185,7 @@ def template_page(tid: int, c: Ctx = Depends(ctx)):
     else:
         lines = [f"{f['name']}: {f['shown'][0] if f['shown'] else ''}".rstrip(": ") for f in tpl["fields"]]
     return c.render("vtemplates.html", page="edit", edit=tpl, new=0, drawing_examples=drawing_examples.EXAMPLES,
-                    drawing_sample="\n".join(lines),
-                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
+                    drawing_sample="\n".join(lines))
 
 
 def _svg_response(text: str) -> Response:
@@ -228,7 +225,7 @@ def drawing_preview(c: Ctx = Depends(ctx), code: str = Form(""), sample: str = F
 @router.post("/templates")
 def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(""), fields: str = Form(""), pattern: str = Form(""),
                    kind: str = Form("thing"), description: str = Form(""), tags: str = Form(""), compartments: str = Form(""),
-                   contents: str = Form(""), collection_id: str = Form(""),
+                   contents: str = Form(""),
                    drawing_code: str | None = Form(None)):
     """One template: value fields with suggestions, a name pattern and what a new item starts with."""
     name = name.strip()
@@ -236,21 +233,22 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
         return c.redirect("/templates", "A name is required.")
     data = json.dumps({"kind": kind if kind in db.KINDS else "thing", "description": description.strip(),
                        "tags": ", ".join(db.parse_tags(tags)),
-                       "collection_id": int(collection_id) if collection_id.isdigit() else "",
                        "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "",
                        "contents": contents.strip()}, ensure_ascii=False)
-    other = c.con.execute("SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE", (name,)).fetchone()
-    if tid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tid),)).fetchone():
+    mine = "(collection_id=? OR collection_id IS NULL)"
+    other = c.con.execute(f"SELECT id FROM vtemplate WHERE name=? COLLATE NOCASE AND {mine}", (name, c.collection["id"])).fetchone()
+    if tid.isdigit() and c.con.execute(f"SELECT 1 FROM vtemplate WHERE id=? AND {mine}", (int(tid), c.collection["id"])).fetchone():
         if other and other["id"] != int(tid):
             return c.redirect(f"/templates/{tid}", "A template with this name exists already.")
-        c.con.execute("UPDATE vtemplate SET name=?, fields=?, pattern=?, data=? WHERE id=?", (name, fields.strip(), pattern.strip(), data, int(tid)))
+        c.con.execute("UPDATE vtemplate SET name=?, fields=?, pattern=?, data=?, collection_id=? WHERE id=?",
+                      (name, fields.strip(), pattern.strip(), data, c.collection["id"], int(tid)))
         template_id = int(tid)
     elif other:
         c.con.execute("UPDATE vtemplate SET fields=?, pattern=?, data=? WHERE id=?", (fields.strip(), pattern.strip(), data, other["id"]))
         template_id = other["id"]
     else:
-        template_id = c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,?,?)",
-                                    (name, fields.strip(), pattern.strip(), data)).lastrowid
+        template_id = c.con.execute("INSERT INTO vtemplate(collection_id,name,fields,pattern,data) VALUES(?,?,?,?,?)",
+                                    (c.collection["id"], name, fields.strip(), pattern.strip(), data)).lastrowid
     if drawing_code is not None:
         c.con.execute("UPDATE vtemplate SET drawing=? WHERE id=?", (drawing_code.strip()[:60000], template_id))
     n = db.apply_template_everywhere(c.con, template_id)
@@ -270,14 +268,16 @@ def save_item_template(item_id: int, c: Ctx = Depends(ctx), name: str = Form("")
     known = {f["name"].casefold() for f in base["fields"]} if base else set()
     lines = ([base["text"]] if base and base["text"] else []) + [
         f"{p['name']}: {p['value']}" for p in db.props_of(c.con, item_id) if p["name"].casefold() not in known]
-    c.con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,?,?) "
-                  "ON CONFLICT(name) DO UPDATE SET fields=excluded.fields, data=excluded.data",
-                  (name, "\n".join(lines), base["pattern"] if base else "", data))
+    c.con.execute("INSERT INTO vtemplate(collection_id,name,fields,pattern,data) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(collection_id, name) DO UPDATE SET fields=excluded.fields, data=excluded.data",
+                  (it["collection_id"] or c.collection["id"], name, "\n".join(lines), base["pattern"] if base else "", data))
     return c.redirect(f"/i/{item_id}", c.t("Saved as template: {name}", name=name))
 
 
 @router.post("/templates/{tid}/delete")
 def templates_delete(tid: int, c: Ctx = Depends(ctx)):
+    if not c.con.execute("SELECT 1 FROM vtemplate WHERE id=? AND (collection_id=? OR collection_id IS NULL)", (tid, c.collection["id"])).fetchone():
+        return c.redirect("/templates", "Not found.")
     c.con.execute("UPDATE item SET vtemplate_id=NULL, autoname=0 WHERE vtemplate_id=?", (tid,))
     c.con.execute("DELETE FROM vtemplate WHERE id=?", (tid,))
     return c.redirect("/templates")

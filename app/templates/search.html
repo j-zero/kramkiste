@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row with context %}
-{% from "_macros.html" import colfilter, searchbar, tagfilter, tplfilter with context %}
+{% from "_macros.html" import searchbar, tagfilter, tplfilter with context %}
 {% block content %}
-{{ searchbar(_, q, kind, col) }}
-{{ colfilter(_, cols, col, "/search?q=" ~ (q|urlencode) ~ ("&tpl=" ~ tpl.id if tpl else "")) }}
+{{ searchbar(_, q, kind, everything) }}
+<p class="chips search-scope">
+  <a class="tag check{{ ' on' if not everything }}" href="/search?q={{ q|urlencode }}">{{ _("In {name}", name=current_col.name) }}</a>
+  <a class="tag check{{ ' on' if everything }}" href="/search?q={{ q|urlencode }}&amp;everything=1" title="{{ _('Extended search: also finds what went into the wrong collection') }}">{{ _("All collections") }}</a>
+</p>
 {{ tplfilter(_, tpls, tpl, tpl_fields, q) }}
 {% if hits %}
 {% set groups = [("thing", _("Things"), ["thing"]), ("container", _("Containers"), ["container", "compartment"]), ("place", _("Places"), ["place"])] %}
@@ -11,12 +14,12 @@
   {% for key, label, kinds in groups %}{% set n = hits|selectattr("kind", "in", kinds)|list|length %}{% if n %}<button type="button" class="tag check{{ ' on' if kind == key }}" data-kind="{{ key }}" aria-pressed="{{ 'true' if kind == key else 'false' }}">{{ label }} <small>{{ n }}</small></button>{% endif %}{% endfor %}
 </div>
 {{ tagfilter(_, "") }}
-<div class="list" id="thing-list" data-bulk>{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
-{% elif q or tpl or col %}
+<div class="list" id="thing-list" data-bulk>{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}{% if i.other_collection %}<span class="pill other-col" title="{{ _('Opening it switches to this collection') }}">{{ i.other_collection }}</span>{% endif %}</div>{% endfor %}</div>
+{% elif q or tpl %}
 <p>{{ _("Nothing found.") }}</p>
 {% endif %}
-{% if hidden_hits > 0 %}
-<p><a href="/search?q={{ q|urlencode }}&everything=1">{{ _("{n} more in hidden collections – show them", n=hidden_hits) }}</a></p>
+{% if other_hits > 0 %}
+<p><a href="/search?q={{ q|urlencode }}&amp;everything=1">{{ _("{n} more in other collections – show them", n=other_hits) }}</a></p>
 {% endif %}
 {% if q %}<p><a class="button" href="/new">{{ _("New item") }}</a></p>{% endif %}
 {% include "_bulk.html" %}

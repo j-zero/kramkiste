@@ -7,6 +7,7 @@ import re
 import secrets
 import sqlite3
 import time
+from urllib.parse import quote
 from pathlib import Path
 
 from . import units
@@ -33,10 +34,6 @@ CREATE TABLE IF NOT EXISTS sessions(
 CREATE TABLE IF NOT EXISTS collection(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL,
   owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL);
-CREATE TABLE IF NOT EXISTS hidden(
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  collection_id INTEGER NOT NULL REFERENCES collection(id) ON DELETE CASCADE,
-  PRIMARY KEY(user_id, collection_id));
 CREATE TABLE IF NOT EXISTS shop(
   id INTEGER PRIMARY KEY,
   collection_id INTEGER REFERENCES collection(id) ON DELETE SET NULL,
@@ -66,8 +63,13 @@ CREATE TABLE IF NOT EXISTS stock(
 CREATE INDEX IF NOT EXISTS stock_parent ON stock(parent_id);
 CREATE TABLE IF NOT EXISTS vtemplate(
   id INTEGER PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,
-  fields TEXT NOT NULL DEFAULT '');
+  collection_id INTEGER REFERENCES collection(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  fields TEXT NOT NULL DEFAULT '',
+  pattern TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL DEFAULT '{}',
+  drawing TEXT NOT NULL DEFAULT '',
+  UNIQUE(collection_id, name));
 CREATE TABLE IF NOT EXISTS itemtpl(
   id INTEGER PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
@@ -127,6 +129,13 @@ CREATE TABLE IF NOT EXISTS label_format(
   gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
   cut_lines INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS choice_list(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS choice(
+  id INTEGER PRIMARY KEY,
+  list_id INTEGER NOT NULL REFERENCES choice_list(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS choice_list_id ON choice(list_id);
 CREATE TABLE IF NOT EXISTS link(
   a INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
   b INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
@@ -154,8 +163,11 @@ FORMATS = [
 
 
 class Con(sqlite3.Connection):
-    """Connection that knows who is signed in, for the change log."""
+    """Connection that knows who is signed in (for the change log) and the collection worked in: with it,
+    lists, search, tags and templates hold only what belongs to that collection, and the places (which all
+    collections share). Without (None) everything is seen, as for maintenance and the tests."""
     user = ""
+    collection: int | None = None
 
 
 def connect() -> sqlite3.Connection:
@@ -191,7 +203,8 @@ def init() -> None:
                                ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "offset", "REAL NOT NULL DEFAULT 0"),
                                ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),
-                               ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'")):
+                               ("vtemplate", "data", "TEXT NOT NULL DEFAULT '{}'"),
+                               ("users", "collection_id", "INTEGER")):
         if not any(r[1] == column for r in con.execute(f"PRAGMA table_info({table})")):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
     if not any(r[1] == "draft" for r in con.execute("PRAGMA table_info(item)")):
@@ -237,9 +250,84 @@ def init() -> None:
             con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,'',?)", (r["name"], fields, json.dumps(data, ensure_ascii=False)))
     con.execute("DELETE FROM itemtpl")
     categories_to_tags(con)
+    collections_as_tenants(con)
     instance_id(con)          # fixed from the first start on: every printed label carries it
     con.commit()
     con.close()
+
+
+# ------------------------------------------------- collections: one is worked in, places are shared
+
+def scope(con, alias: str = "i") -> tuple[str, tuple]:
+    """SQL condition (starting with AND) for the collection worked in: its items and every place."""
+    if not getattr(con, "collection", None):
+        return "", ()
+    return f" AND ({alias}.kind='place' OR {alias}.collection_id=?)", (con.collection,)
+
+
+def in_scope(con, row) -> bool:
+    return not getattr(con, "collection", None) or row["kind"] == "place" or row["collection_id"] == con.collection
+
+
+def default_collection(con, name: str = "General") -> int:
+    """The first collection; one is made when there is none yet (every thing and box belongs to one)."""
+    row = con.execute("SELECT id FROM collection ORDER BY id LIMIT 1").fetchone()
+    return row["id"] if row else con.execute("INSERT INTO collection(name) VALUES(?)", (name,)).lastrowid
+
+
+def current_collection(con) -> int:
+    return getattr(con, "collection", None) or default_collection(con)
+
+
+def collections_as_tenants(con) -> None:
+    """Once: collections become separate areas. Places belong to none (all share them); every box, compartment
+    and thing, every template and shopping list entry belongs to exactly one. What had none goes to a new
+    collection "General" ("Allgemein" for a German administrator); a template used in several collections is
+    copied into each of them. Hiding collections is gone: one works in one collection at a time."""
+    if setting(con, "tenants_v1"):
+        return
+    admin = con.execute("SELECT locale FROM users ORDER BY admin DESC, id LIMIT 1").fetchone()
+    general = "Allgemein" if admin and admin["locale"].startswith("de") else "General"
+    loose = con.execute("SELECT 1 FROM item WHERE kind!='place' AND collection_id IS NULL UNION ALL "
+                        "SELECT 1 FROM shop WHERE collection_id IS NULL UNION ALL SELECT 1 FROM vtemplate LIMIT 1").fetchone()
+    con.execute("UPDATE item SET collection_id=NULL WHERE kind='place'")
+    if loose:
+        known = con.execute("SELECT id FROM collection").fetchall()
+        target = None
+        if con.execute("SELECT 1 FROM item WHERE kind!='place' AND collection_id IS NULL UNION ALL "
+                       "SELECT 1 FROM shop WHERE collection_id IS NULL LIMIT 1").fetchone() or not known:
+            target = con.execute("INSERT INTO collection(name) VALUES(?)", (general,)).lastrowid
+        target = target or known[0]["id"]
+        con.execute("UPDATE item SET collection_id=? WHERE kind!='place' AND collection_id IS NULL", (target,))
+        con.execute("UPDATE shop SET collection_id=? WHERE collection_id IS NULL", (target,))
+    rebuild = "UNIQUE(collection_id, name)" not in (con.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='vtemplate'").fetchone()["sql"])
+    if rebuild:
+        con.execute("CREATE TABLE vtemplate_new(id INTEGER PRIMARY KEY, collection_id INTEGER REFERENCES collection(id) ON DELETE CASCADE, "
+                    "name TEXT NOT NULL, fields TEXT NOT NULL DEFAULT '', pattern TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', "
+                    "drawing TEXT NOT NULL DEFAULT '', UNIQUE(collection_id, name))")
+        con.execute("INSERT INTO vtemplate_new(id,name,fields,pattern,data,drawing) SELECT id,name,fields,pattern,data,drawing FROM vtemplate")
+        con.execute("DROP TABLE vtemplate")
+        con.execute("ALTER TABLE vtemplate_new RENAME TO vtemplate")
+    for t in con.execute("SELECT * FROM vtemplate WHERE collection_id IS NULL").fetchall():
+        try:
+            data = json.loads(t["data"] or "{}")
+        except ValueError:
+            data = {}
+        wanted = data.pop("collection_id", "")
+        used = [r[0] for r in con.execute("SELECT collection_id FROM item WHERE vtemplate_id=? GROUP BY collection_id "
+                                          "ORDER BY COUNT(*) DESC", (t["id"],)) if r[0]]
+        own = int(wanted) if str(wanted).isdigit() and con.execute("SELECT 1 FROM collection WHERE id=?", (int(wanted),)).fetchone() else None
+        own = own or (used[0] if used else default_collection(con, general))
+        con.execute("UPDATE vtemplate SET collection_id=?, data=? WHERE id=?", (own, json.dumps(data, ensure_ascii=False), t["id"]))
+        for other in used:
+            if other == own:
+                continue
+            copy = con.execute("INSERT INTO vtemplate(collection_id,name,fields,pattern,data,drawing) VALUES(?,?,?,?,?,?)",
+                               (other, t["name"], t["fields"], t["pattern"], json.dumps(data, ensure_ascii=False), t["drawing"])).lastrowid
+            con.execute("UPDATE item SET vtemplate_id=? WHERE vtemplate_id=? AND collection_id=?", (copy, t["id"], other))
+    con.execute("DROP TABLE IF EXISTS hidden")
+    set_setting(con, "tenants_v1", "1")
 
 
 def tags_with_category(data: dict) -> dict:
@@ -470,7 +558,10 @@ def tags_of(con, item_id: int) -> list[str]:
 
 
 def all_tags(con) -> list[tuple[str, int]]:
-    return [(r[0], r[1]) for r in con.execute("SELECT tag, COUNT(*) FROM tag GROUP BY tag ORDER BY COUNT(*) DESC, tag")]
+    """The tags in use, most used first: of the collection worked in (a tag of another one is not offered)."""
+    where, args = scope(con)
+    return [(r[0], r[1]) for r in con.execute(
+        f"SELECT t.tag, COUNT(*) FROM tag t JOIN item i ON i.id=t.item_id WHERE 1=1{where} GROUP BY t.tag ORDER BY COUNT(*) DESC, t.tag", args)]
 
 
 def parse_tags(text: str) -> list[str]:
@@ -485,18 +576,6 @@ def parse_tags(text: str) -> list[str]:
 def _extra_text(con, item_id: int) -> str:
     """Tags and values as search text."""
     return " ".join(tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
-
-
-def template_collection(con, template_id: int) -> int | None:
-    """The collection a thing from this template goes into (if it still exists)."""
-    row = con.execute("SELECT data FROM vtemplate WHERE id=?", (template_id,)).fetchone()
-    try:
-        cid = (json.loads(row["data"] or "{}") if row else {}).get("collection_id")
-    except (ValueError, AttributeError):
-        return None
-    if not str(cid or "").isdigit():
-        return None
-    return int(cid) if con.execute("SELECT 1 FROM collection WHERE id=?", (int(cid),)).fetchone() else None
 
 
 def refresh_search(con, item_id: int) -> None:
@@ -572,19 +651,57 @@ def collection_fields(con, item_id: int) -> tuple[str, list[dict]]:
     return (row["name"], parse_fields(row["fields"])) if row else ("", [])
 
 
+LIST_COLUMN = re.compile(r"^(.*?)\s*@\s*([^@]+?)\s*$")
+
+
 def parse_groups(text: str) -> list[dict]:
     """Tables of a collection, one per line: "Source + = supplier, order number, URL" (the "+": as many rows as
-    needed) or "Delivery = supplier, order number" (one row). A column may carry a unit like a template field."""
+    needed) or "Delivery = supplier, order number" (one row). A column may carry a unit like a template field,
+    or "@List" for a choice from one of the lists of the settings: "Supplier @Suppliers"."""
     groups = []
     for line in (text or "").splitlines():
         name, _sep, parts = line.partition("=")
         name = name.strip()
         multiple = name.endswith("+")
         name = name.rstrip("+").strip()
-        fields = parse_fields("\n".join(p.strip() for p in parts.split(",") if p.strip()))
+        fields = []
+        for part in (p.strip() for p in parts.split(",") if p.strip()):
+            m = LIST_COLUMN.match(part)
+            field = parse_fields(m.group(1) if m else part)
+            if field:
+                fields.append({**field[0], "list": m.group(2) if m else ""})
         if name and fields:
             groups.append({"name": name, "fields": fields, "multiple": multiple})
     return groups
+
+
+# ----------------------------------------------- lists of choices (suppliers …) for table columns
+
+def choice_lists(con) -> list[dict]:
+    """Every list with its entries: [{id, name, entries: [{id, name, url}]}]."""
+    lists = [{"id": r["id"], "name": r["name"], "entries": []} for r in con.execute("SELECT id, name FROM choice_list ORDER BY name COLLATE NOCASE")]
+    by_id = {l["id"]: l for l in lists}
+    for r in con.execute("SELECT id, list_id, name, url FROM choice ORDER BY pos, name COLLATE NOCASE"):
+        if r["list_id"] in by_id:
+            by_id[r["list_id"]]["entries"].append({"id": r["id"], "name": r["name"], "url": r["url"]})
+    return lists
+
+
+def choice_link(url: str, row: dict[str, str], after: str = "") -> str:
+    """The address of an entry for one table row: {Column} is that column's value, {} the value of the column
+    right after the list column ("…&SEARCH={}" with the order number). Empty while a value is missing."""
+    if not url.strip():
+        return ""
+    folded = {k.casefold(): v for k, v in row.items()}
+    missing = False
+
+    def fill(m):
+        nonlocal missing
+        value = after if not m.group(1) else folded.get(m.group(1).strip().casefold(), "")
+        missing = missing or not value.strip()
+        return quote(value.strip(), safe="")
+    link = re.sub(r"\{([^{}]*)\}", fill, url.strip())
+    return "" if missing or not URL.match(link) else link
 
 
 def collection_rows(con, item_id: int) -> list[dict]:
@@ -605,6 +722,18 @@ def collection_rows(con, item_id: int) -> list[dict]:
         g["rows"] = [[{**f, "key": f["name"] if n == 1 else f"{f['name']} {n}",
                        "value": values.get(f["name"] if n == 1 else f"{f['name']} {n}", "")} for f in g["fields"]]
                      for n in range(1, count + 1)]
+    lists = {l["name"].casefold(): l["entries"] for l in choice_lists(con)} if any(f["list"] for g in groups for f in g["fields"]) else {}
+    for g in groups:
+        for f in g["fields"]:
+            f["choices"] = lists.get(f["list"].casefold(), []) if f["list"] else []
+        for r in g["rows"]:
+            by_name = {cell["name"]: cell["value"] for cell in r}
+            for i, cell in enumerate(r):
+                choices = lists.get(cell["list"].casefold(), []) if cell["list"] else []
+                entry = next((e for e in choices if e["name"] == cell["value"]), None)
+                # a value that is not (or no longer) in the list stays choosable, so nothing is lost
+                cell["choices"] = choices + ([] if entry or not cell["value"] or not cell["list"] else [{"id": 0, "name": cell["value"], "url": ""}])
+                cell["link"] = choice_link(entry["url"], by_name, r[i + 1]["value"] if i + 1 < len(r) else "") if entry else ""
     return groups
 
 
@@ -673,17 +802,18 @@ def templates(con) -> list[dict]:
     """Templates: a name, a name pattern, value fields ("Name" or "Name: option | option") and what a new
     item made from it starts with (kind, description, tags, compartments, contents)."""
     out = []
-    for r in con.execute("SELECT id, name, fields, pattern, data, drawing FROM vtemplate ORDER BY name COLLATE NOCASE"):
+    # those of the collection worked in (one without a collection, which only older data can have, is seen everywhere)
+    where, args = ("WHERE collection_id=? OR collection_id IS NULL ", (con.collection,)) if getattr(con, "collection", None) else ("", ())
+    for r in con.execute(f"SELECT id, name, fields, pattern, data, drawing, collection_id FROM vtemplate {where}ORDER BY name COLLATE NOCASE", args):
         fields = parse_fields(r["fields"])
         try:
             data = json.loads(r["data"] or "{}")
         except ValueError:
             data = {}
         data = {"kind": data.get("kind") or "thing", "description": data.get("description", ""), "tags": data.get("tags", ""),
-                "collection_id": data.get("collection_id") or "",
                 "compartments": data.get("compartments") or "", "contents": data.get("contents", "")}
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
-                    "drawing": r["drawing"],
+                    "drawing": r["drawing"], "collection_id": r["collection_id"],
                     "used": con.execute("SELECT COUNT(*) FROM item WHERE vtemplate_id=?", (r["id"],)).fetchone()[0]})
     return out
 
@@ -784,10 +914,6 @@ def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
     """The item follows a value template: its fields are shown for it and, with autoname, its name follows the pattern."""
     con.execute("UPDATE item SET vtemplate_id=?, autoname=? WHERE id=?", (template_id, 1 if autoname else 0, item_id))
     add_tags(con, item_id, template_tags(con, template_id))
-    col = template_collection(con, template_id)
-    if col and con.execute("SELECT collection_id FROM item WHERE id=?", (item_id,)).fetchone()["collection_id"] is None:
-        # the template's collection, unless the place it lies in has one already (that one wins)
-        set_collection(con, item_id, col)
 
 
 def template_tags(con, template_id: int) -> list[str]:
@@ -949,9 +1075,13 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
     if kind != "thing":
         quantity = ""          # only things are counted, boxes and places are not
     name = name.strip() or "?"
-    if parent_id:
-        parent = item(con, parent_id)
-        collection_id = parent["collection_id"] if parent else collection_id
+    parent = item(con, parent_id) if parent_id else None
+    if kind == "place":
+        collection_id = None                        # places are shared by every collection
+    elif parent and parent["kind"] != "place" and parent["collection_id"]:
+        collection_id = parent["collection_id"]     # in a box: the box's collection
+    else:
+        collection_id = collection_id or current_collection(con)
     pos = con.execute(
         "SELECT COALESCE(MAX(pos),0)+1 FROM item WHERE parent_id IS ?", (parent_id,)
     ).fetchone()[0]
@@ -1071,8 +1201,11 @@ def descendant_ids(con, item_id: int) -> list[int]:
 
 
 def set_collection(con, item_id: int, collection_id: int | None) -> None:
+    """An item and everything in it go to another collection; places stay shared."""
+    if not collection_id:
+        return
     ids = [item_id, *descendant_ids(con, item_id)]
-    con.executemany("UPDATE item SET collection_id=? WHERE id=?", [(collection_id, i) for i in ids])
+    con.executemany("UPDATE item SET collection_id=? WHERE id=? AND kind!='place'", [(collection_id, i) for i in ids])
 
 
 def move(con, item_id: int, target_id: int | None) -> str | None:
@@ -1083,7 +1216,8 @@ def move(con, item_id: int, target_id: int | None) -> str | None:
         target = item(con, target_id)
         if not target:
             return "Target not found."
-        set_collection(con, item_id, target["collection_id"])
+        if target["kind"] != "place":               # into a box: it belongs to the box's collection
+            set_collection(con, item_id, target["collection_id"])
     con.execute("UPDATE item SET parent_id=?, updated=CURRENT_TIMESTAMP WHERE id=?",
                 (target_id or None, item_id))
     log(con, item_id, "moved", path_text(con, target_id, True) if target_id else "")
@@ -1181,6 +1315,10 @@ def restore(con, trash_id: int) -> int | None:
             for column, table in (("vtemplate_id", "vtemplate"), ("collection_id", "collection")):
                 if values.get(column) and not exists(table, values[column]):
                     values[column] = None
+            if values.get("kind") == "place":
+                values["collection_id"] = None
+            elif not values.get("collection_id"):
+                values["collection_id"] = current_collection(con)
             cur = con.execute(f"INSERT INTO item({','.join(values)}) VALUES({','.join('?' * len(values))})", list(values.values()))
             new[it["id"]] = cur.lastrowid
         if len(rest) == len(pending):
@@ -1255,7 +1393,8 @@ def number(text: str) -> float | None:
 def low_stock(con) -> list[dict]:
     """Things whose total over all places is below their minimum."""
     out = []
-    for r in con.execute("SELECT * FROM item WHERE kind='thing' AND min_quantity!='' AND draft=0 ORDER BY name"):
+    where, args = scope(con)
+    for r in con.execute(f"SELECT * FROM item i WHERE kind='thing' AND min_quantity!='' AND draft=0{where} ORDER BY name", args):
         limit = number(r["min_quantity"])
         if limit is None:
             continue
@@ -1309,7 +1448,7 @@ def shop_add(con, name: str, collection_id: int | None = None, quantity: str = "
     if not name:
         return 0
     return con.execute("INSERT INTO shop(collection_id,item_id,name,quantity) VALUES(?,?,?,?)",
-                       (collection_id, item_id, name, (quantity or "").strip()[:40])).lastrowid
+                       (collection_id or current_collection(con), item_id, name, (quantity or "").strip()[:40])).lastrowid
 
 
 def shop_open(con) -> dict[int, int]:
@@ -1317,19 +1456,13 @@ def shop_open(con) -> dict[int, int]:
     return {r[0]: r[1] for r in con.execute("SELECT item_id, id FROM shop WHERE done=0 AND item_id IS NOT NULL")}
 
 
-def shop_lists(con, user_id: int | None = None) -> list[dict]:
-    """Every collection (but those the user hides) with its entries, open ones first; "without collection" last.
-    [{id (0: without), name, entries, open}]"""
-    hidden = {r[0] for r in con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (user_id,))} if user_id else set()
-    lists = [{"id": r["id"], "name": r["name"], "entries": [], "open": 0}
-             for r in con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE") if r["id"] not in hidden]
-    by_id = {l["id"]: l for l in lists}
-    without = {"id": 0, "name": "", "entries": [], "open": 0}
+def shop_list(con) -> dict:
+    """The shopping list of the collection worked in: {id, name, entries (open ones first), open}."""
+    cid = current_collection(con)
+    row = con.execute("SELECT name FROM collection WHERE id=?", (cid,)).fetchone()
+    out = {"id": cid, "name": row["name"] if row else "", "entries": [], "open": 0}
     alive = {r[0] for r in con.execute("SELECT id FROM item WHERE kind='thing'")}
-    for r in con.execute("SELECT * FROM shop ORDER BY done, name COLLATE NOCASE, id"):
-        target = by_id.get(r["collection_id"]) if r["collection_id"] else without
-        if target is None:
-            continue
+    for r in con.execute("SELECT * FROM shop WHERE collection_id=? ORDER BY done, name COLLATE NOCASE, id", (cid,)):
         e = dict(r)
         if e["item_id"] and e["item_id"] in alive:
             e["path"] = path_text(con, e["item_id"])
@@ -1337,22 +1470,18 @@ def shop_lists(con, user_id: int | None = None) -> list[dict]:
                 "SELECT quantity FROM item WHERE id=? UNION ALL SELECT quantity FROM stock WHERE item_id=?", (e["item_id"], e["item_id"]))])
         else:
             e["item_id"] = None
-        target["entries"].append(e)
-        target["open"] += 0 if e["done"] else 1
-    return lists + ([without] if without["entries"] else [])
+        out["entries"].append(e)
+        out["open"] += 0 if e["done"] else 1
+    return out
 
 
-def shopping_list(con, horizon: int = 30, user_id: int | None = None) -> list[dict]:
-    """The shopping list, per collection: things below their minimum (with how many are missing) and things
-    that will get there within `horizon` days if they are taken out as fast as so far.
-    [{id (0: without), name, low: [...], soon: [...]}]"""
+def running_low(con, horizon: int = 30) -> dict:
+    """What to buy in the collection worked in: things below their minimum (with how many are missing) and
+    things that will get there within `horizon` days if they are taken out as fast as so far. {low, soon}"""
     rates = consumption(con)
-    hidden = {r[0] for r in con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (user_id,))} if user_id else set()
-    names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM collection")}
-    groups: dict = {}
-    for r in con.execute("SELECT * FROM item WHERE kind='thing' AND draft=0 ORDER BY name COLLATE NOCASE"):
-        if r["collection_id"] in hidden:
-            continue
+    out: dict = {"low": [], "soon": []}
+    where, args = scope(con)
+    for r in con.execute(f"SELECT * FROM item i WHERE kind='thing' AND draft=0{where} ORDER BY name COLLATE NOCASE", args):
         parts = [r["quantity"], *[s[0] for s in con.execute("SELECT quantity FROM stock WHERE item_id=?", (r["id"],))]]
         total = sum(number(q) or 0.0 for q in parts)
         limit = number(r["min_quantity"]) if r["min_quantity"] else None
@@ -1370,11 +1499,9 @@ def shopping_list(con, horizon: int = 30, user_id: int | None = None) -> list[di
             continue
         d = _hit(con, r)
         d.update(entry[1], total=_fmt_number(total), minimum=r["min_quantity"])
-        group = groups.setdefault(r["collection_id"], {"id": r["collection_id"] or 0, "name": names.get(r["collection_id"], ""), "low": [], "soon": []})
-        group[entry[0]].append(d)
-    for g in groups.values():
-        g["soon"].sort(key=lambda d: d["days"])
-    return sorted(groups.values(), key=lambda g: (g["name"] == "", g["name"].casefold()))
+        out[entry[0]].append(d)
+    out["soon"].sort(key=lambda d: d["days"])
+    return out
 
 
 def set_mark(con, photo_id: int, item_id: int, x: float, y: float) -> None:
@@ -1468,6 +1595,9 @@ def path_text(con, item_id: int | None, include_self: bool = False) -> str:
 
 
 def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
+    """What lies in an item (also as one of several places), of the collection worked in."""
+    where, more = scope(con)
+    extra_sql, args = extra_sql + where, (*args, *more)
     rows = con.execute(
         "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image, "
         "(SELECT COUNT(*) FROM item k WHERE k.parent_id=i.id) AS child_count "
@@ -1485,12 +1615,6 @@ def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
 
 
 # ----------------------------------------------------------------------- search
-
-def visible(user_id: int) -> tuple[str, tuple]:
-    """SQL condition: items from collections the user has not hidden."""
-    return ("AND (i.collection_id IS NULL OR i.collection_id NOT IN "
-            "(SELECT collection_id FROM hidden WHERE user_id=?))", (user_id,))
-
 
 def _amounts(con, text: str) -> tuple[list[set[int]], str]:
     """Values with a unit or prefix in a search ("1000 Ohm", "10k", "4k7", "100 nF"): for each the items whose
@@ -1570,10 +1694,10 @@ def search(con, text: str, user_id: int | None = None, everything: bool = False,
     if kinds:
         sql += " AND i.kind IN (" + ",".join("?" for _ in kinds) + ")"
         args += list(kinds)
-    if user_id and not everything:
-        v, a2 = visible(user_id)
-        sql += " " + v
-        args += a2
+    if not everything:                              # the extended search looks into every collection
+        v, a2 = scope(con)
+        sql += v
+        args += list(a2)
     # Items that contain all words themselves first, then the ones that only sit in a matching place.
     if words:
         own = " + ".join("(instr(i.search, ?) > 0)" for _ in words)
@@ -1637,9 +1761,10 @@ def similar(con, terms: list[str], limit: int = 15) -> list[dict]:
     if not words:
         return []
     score = " + ".join("(i.search LIKE ? ESCAPE '\\')" for _ in words)
+    where, args = scope(con)
     rows = con.execute(
-        f"SELECT i.*, ({score}) AS score FROM item i WHERE score > 0 "
-        "ORDER BY score DESC, i.updated DESC LIMIT ?", (*[_like(w) for w in words], limit))
+        f"SELECT i.*, ({score}) AS score FROM item i WHERE score > 0{where} "
+        "ORDER BY score DESC, i.updated DESC LIMIT ?", (*[_like(w) for w in words], *args, limit))
     return [_hit(con, r) for r in rows]
 
 

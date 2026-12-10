@@ -84,8 +84,9 @@ def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = N
 @router.get("/drafts")
 def drafts_page(c: Ctx = Depends(ctx)):
     rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
-                         "FROM item i WHERE draft=1 ORDER BY id").fetchall()
-    places = [db.path_text(c.con, r["id"], True) for r in c.con.execute("SELECT id FROM item WHERE kind!='thing' AND draft=0 ORDER BY id")]
+                         f"FROM item i WHERE draft=1{db.scope(c.con)[0]} ORDER BY id", db.scope(c.con)[1]).fetchall()
+    where, args = db.scope(c.con)
+    places = [db.path_text(c.con, r["id"], True) for r in c.con.execute(f"SELECT id FROM item i WHERE kind!='thing' AND draft=0{where} ORDER BY id", args)]
     return c.render("drafts.html", drafts=[db._hit(c.con, r) for r in rows], places=sorted(places, key=str.lower))
 
 
@@ -121,7 +122,8 @@ async def drafts_save(c: Ctx = Depends(ctx)):
     msg = c.t("{saved} changed, {finished} finished.", saved=saved, finished=finished)
     if problems:
         msg += " " + c.t("Place not found for: {names}", names=", ".join(problems))
-    return c.redirect("/drafts" if c.con.execute("SELECT 1 FROM item WHERE draft=1").fetchone() else "/", msg)
+    where, args = db.scope(c.con)
+    return c.redirect("/drafts" if c.con.execute(f"SELECT 1 FROM item i WHERE draft=1{where}", args).fetchone() else "/", msg)
 
 
 @router.post("/series/start")
@@ -153,9 +155,10 @@ def ask_page(c: Ctx = Depends(ctx), q: str = ""):
     if q and not ai.enabled():
         error = c.t("AI is not set up.")
     elif q:
-        rows = c.con.execute("SELECT * FROM item WHERE draft=0 AND kind!='compartment' ORDER BY id").fetchall()
+        where, args = db.scope(c.con)       # the collection worked in, and the places
+        rows = c.con.execute(f"SELECT * FROM item i WHERE draft=0 AND kind!='compartment'{where} ORDER BY id", args).fetchall()
         if len(rows) > ASK_LINES:       # large inventory: only what the words of the question point to
-            found = db.search(c.con, q, None, True, limit=150) + db.similar(c.con, [q], limit=ASK_LINES)
+            found = db.search(c.con, q, None, False, limit=150) + db.similar(c.con, [q], limit=ASK_LINES)
             ids = list(dict.fromkeys(h["id"] for h in found))[:ASK_LINES]
             rows = [db.item(c.con, i) for i in ids]
         lines = []
@@ -301,7 +304,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 # often there many times over (15 identical boxes), asking would only be in the way.
                 if new_kind == "thing":
                     # Text read from a label (e.g. "Chicken, 23.10.16") is the strongest hint.
-                    exact = db.search(c.con, found.visible_text, None, True, limit=5) if found.visible_text else []
+                    exact = db.search(c.con, found.visible_text, None, False, limit=5) if found.visible_text else []
                     candidates = exact + [h for h in db.similar(c.con, [found.name, *found.search_terms])
                                           if h["id"] not in {e["id"] for e in exact}]
                 if candidates:

@@ -40,7 +40,6 @@
 {% else %}
 <p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>
 {% endif %}
-{% if hidden_roots %}<p><a href="/inventory?by=place&amp;everything=1">{{ _("{n} more in hidden collections – show them", n=hidden_roots) }}</a></p>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

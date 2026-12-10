@@ -43,8 +43,14 @@ full path: `Shelf A › Box 19 › Pot organizer › Compartment 2`.
 *Codes*: a label carries a QR code and a short human-readable code (`F83G`). Codes are printed in
 advance (blank sheets) and assigned later by scanning or typing them. A code can also be any
 free text you type yourself (`HN-23` for "chicken, 23.10.16"); searching for text finds items by name.
-*Collections* group places (a cabinet, all freezers). Each user can hide collections from the home
-page and normal search; the extended search still finds everything. Users have favorites.
+*Collections* are separate areas in one database, for example *Electronics* and *Food*: their boxes,
+things, tags, templates and shopping list are only seen in them, so the tag *resistor* never shows up
+among the food. Only the places (rooms, shelves, the freezer) are shared. You always work in one
+collection, chosen at the top of every page; opening a thing of another collection switches there.
+The *extended search* ("All collections") looks into all of them and names the collection of each
+hit, for what went into the wrong one; a thing's page moves it, with everything inside, to another
+collection. Data from older versions without a collection goes into a new collection *General*.
+Users have favorites.
 
 *Sorts and pieces*: a thing is normally a sort ("pot 10k linear"); the same sort can lie in several
 places, each with its own quantity. A thing with its own code or a value "Serial number" is one
@@ -88,6 +94,12 @@ pick an existing object or create a new one; nothing is free text.
   A collection can also have *tables*: named columns such as *supplier | order number | URL* for electronics
   or *supplier | order number* for food; with *several rows allowed* a thing gets one row per supplier.
   A URL gets a link.
+- **Lists for table columns.** *Settings › Lists* holds lists of choices such as *Suppliers*, one entry
+  per line with an optional search address: `Reichelt | https://www.reichelt.de/index.html?ACTION=446&SEARCH={}`.
+  A table column can then hold an entry of that list instead of free text (in the table editor, or
+  written `Supplier @Suppliers`). `{}` takes the value of the next column (the order number), `{Column}`
+  that of a named column: storing *Reichelt, RK09 10K* gives a link that searches it there, without
+  copying any URL. Renaming a list renames it in the tables; values already entered are kept.
 - **Template catalogue, export and import.** *From catalogue* offers ready-made templates for common electronic
   parts (resistor, pot, ceramic, film and electrolytic capacitor, LED, diode, transistor, IC, crystal, inductor),
   in the user's language and with drawings; a web address loads another catalogue. Templates export to a JSON

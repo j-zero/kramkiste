@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Lists") }} – {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/settings">{{ _("Settings") }}</a></p>
+<h1>{{ _("Lists") }}</h1>
+<p class="muted">{{ _("Lists of choices for the columns of the tables, e.g. suppliers. One entry per line; after a | an address to search there, with {} where the value of the next column goes (the order number): Reichelt | https://www.reichelt.de/index.html?ACTION=446&SEARCH={}") }}</p>
+<p class="muted">{{ _("{Column} puts in the value of that column instead. Which column uses a list is set in the tables of a collection.") }} <a href="/collections">{{ _("Collections") }}</a></p>
+{% for l in lists %}
+<form method="post" action="/lists" class="card list-form">
+  <input type="hidden" name="lid" value="{{ l.id }}">
+  <label>{{ _("Name") }} <input name="name" value="{{ l.name }}" required></label>
+  <label>{{ _("Entries") }} <textarea name="entries" rows="{{ [l.entries|length + 1, 3]|max }}" spellcheck="false">{{ l.text }}</textarea></label>
+  <div class="row">
+    <button class="primary">{{ _("Save") }}</button>
+    <button class="link" formaction="/lists/{{ l.id }}/delete" data-confirm="{{ _('Delete this list? Values already entered stay.') }}">{{ _("Delete") }}</button>
+  </div>
+</form>
+{% endfor %}
+<h2>{{ _("New list") }}</h2>
+<form method="post" action="/lists" class="card list-form">
+  <label>{{ _("Name") }} <input name="name" placeholder="{{ _('e.g. Suppliers') }}" required></label>
+  <label>{{ _("Entries") }} <textarea name="entries" rows="4" spellcheck="false" placeholder="Reichelt | https://www.reichelt.de/index.html?ACTION=446&amp;SEARCH={}
+Amazon | https://www.amazon.de/s?k={}"></textarea></label>
+  <button class="primary">{{ _("Create") }}</button>
+</form>
+{% endblock %}

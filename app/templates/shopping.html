@@ -1,20 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
 {% block content %}
-<h1>{{ _("Shopping list") }}</h1>
-{% if lists %}
-<div class="chips shop-tabs">
-  {% for l in lists %}<a class="tag{{ ' on' if current and l.id == current.id }}" href="/shopping?c={{ l.id }}"{% if current and l.id == current.id %} aria-current="page"{% endif %}>{{ l.name or _("Without collection") }}{% if l.open %} <small>{{ l.open }}</small>{% endif %}{% if l.suggested %} <small class="shop-sugg" title="{{ _('Running low') }}">+{{ l.suggested }}</small>{% endif %}</a>{% endfor %}
-</div>
-{% endif %}
-{% if current %}
+<h1>{{ _("Shopping list") }} <small class="muted">{{ current.name }}</small></h1>
 <form method="post" action="/shopping/add" class="searchbar shop-add">
-  <input type="hidden" name="collection" value="{{ current.id }}">
   <input name="name" placeholder="{{ _('Put on the list: name or anything') }}" autocomplete="off" required>
   <input name="quantity" placeholder="{{ _('Qty') }}" autocomplete="off" class="shop-qty">
   <button class="primary" aria-label="{{ _('Add') }}">+</button>
 </form>
-<div class="list shop-list" data-shoplist data-text-title="{{ current.name or _('Without collection') }}">
+<div class="list shop-list" data-shoplist data-text-title="{{ current.name }}">
   {% for e in current.entries %}
   <div class="shop-row{{ ' ticked' if e.done }}" data-entry="{{ e.id }}">
     <input type="checkbox" class="shop-check" aria-label="{{ _('Bought') }}"{% if e.done %} checked{% endif %}>
@@ -31,7 +24,7 @@
 {% if current.entries %}
 <div class="actions">
   <button type="button" data-shop-copy data-done="{{ _('Copied.') }}">{{ _("Copy as text") }}</button>
-  <form method="post" action="/shopping/clear" class="inline"><input type="hidden" name="collection" value="{{ current.id }}"><button>{{ _("Remove bought ones") }}</button></form>
+  <form method="post" action="/shopping/clear" class="inline"><button>{{ _("Remove bought ones") }}</button></form>
 </div>
 {% endif %}
 
@@ -43,7 +36,7 @@
 <div class="shop-filter">
   {% if tpl_chips %}<div class="chips"><span class="muted">{{ _("Templates") }}</span>{% for ch in tpl_chips %}<a class="tag{{ ' on' if ch.on }}" href="{{ ch.href }}" aria-pressed="{{ 'true' if ch.on else 'false' }}">{{ ch.label }} <small>{{ ch.n }}</small></a>{% endfor %}</div>{% endif %}
   {% if tag_chips %}<div class="chips"><span class="muted">{{ _("Tags") }}</span>{% for ch in tag_chips %}<a class="tag{{ ' on' if ch.on }}" href="{{ ch.href }}" aria-pressed="{{ 'true' if ch.on else 'false' }}">{{ ch.label }} <small>{{ ch.n }}</small></a>{% endfor %}</div>{% endif %}
-  {% if filtered %}<p><a href="/shopping?c={{ current.id }}">{{ _("Show everything") }}</a></p>{% endif %}
+  {% if filtered %}<p><a href="/shopping">{{ _("Show everything") }}</a></p>{% endif %}
 </div>
 {% endif %}
 {% macro add_btn(i, qty) %}<form method="post" action="/shopping/add" class="inline"><input type="hidden" name="item_id" value="{{ i.id }}"><input type="hidden" name="quantity" value="{{ qty }}"><input type="hidden" name="back" value="{{ back }}">
@@ -65,7 +58,4 @@
 {% endif %}
 <p class="muted">{{ _("Set the minimum on the page of a thing.") }}</p>
 </section>
-{% else %}
-<p class="muted">{{ _("Create a collection first; every collection has its own shopping list.") }}</p>
-{% endif %}
 {% endblock %}

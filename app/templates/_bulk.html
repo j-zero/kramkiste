@@ -10,10 +10,9 @@
     <header><strong>{{ _("Edit selected") }}</strong> <span class="muted" data-bulk-count></span></header>
     <input type="hidden" name="ids"><input type="hidden" name="back">
     <p class="muted">{{ _("Only what you fill in is changed.") }}</p>
-    <label>{{ _("Collection") }}
+    <label>{{ _("Move to collection") }}
       <select name="collection">
         <option value="">– {{ _("unchanged") }} –</option>
-        <option value="0">{{ _("Without collection") }}</option>
         {% for col in bulk_collections %}<option value="{{ col.id }}">{{ col.name }}</option>{% endfor %}
       </select>
     </label>

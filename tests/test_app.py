@@ -1,5 +1,6 @@
 """End-to-end test of the app without AI, using a throw-away data directory."""
 import io
+from urllib.parse import unquote
 import os
 import re
 import tempfile
@@ -31,7 +32,7 @@ def clean_inventory():
     if not db.DB_PATH.is_file():
         return
     con = db.connect()
-    for table in ("item", "code", "collection", "trash", "log", "vtemplate"):
+    for table in ("item", "code", "collection", "trash", "log", "vtemplate", "choice_list"):
         con.execute(f"DELETE FROM {table}")
     con.execute("DELETE FROM setting WHERE key='templates_seeded'")
     con.commit()
@@ -89,17 +90,64 @@ def test_unknown_code_offers_creation(client):
     assert "not in use" in client.get("/c/ZZZ9").text
 
 
-def test_collections_hide_but_extended_search_finds(client):
-    client.post("/collections", data={"name": "Freezers"})
-    cid = db.connect().execute("SELECT id FROM collection").fetchone()["id"]
-    r = client.post("/new", data={"kind": "place", "name": "Freezer top", "collection_id": str(cid)})
+def test_collections_are_separate_areas_that_share_the_places(client):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzfood')").lastrowid
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelectro')").lastrowid
+    con.commit(); con.close()
+    client.post("/collections/switch", data={"cid": str(food), "back": "/"})
+    r = client.post("/new", data={"kind": "place", "name": "Freezer top"})
     freezer = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
-    client.post("/new", data={"kind": "thing", "name": "Peas", "parent_id": str(freezer)})
-    assert "Peas" in client.get("/search", params={"q": "peas"}).text
-    client.post(f"/collections/{cid}/toggle")
+    client.post("/new", data={"kind": "thing", "name": "Peas", "parent_id": str(freezer), "tags": "frozen"})
+    client.post("/templates", data={"name": "Zzsoup", "kind": "thing", "fields": "Taste: tomato"})
+    con = db.connect()
+    peas = con.execute("SELECT id FROM item WHERE name='Peas'").fetchone()[0]
+    assert db.item(con, freezer)["collection_id"] is None and db.item(con, peas)["collection_id"] == food     # places are shared
+    assert "Peas" in client.get("/search", params={"q": "peas"}).text and "Zzsoup" in client.get("/templates").text
+    # in another collection: the place is there, the peas, their tag and the template are not
+    r = client.post("/collections/switch", data={"cid": str(elec), "back": f"/i/{peas}"})
+    assert r.headers["location"] == "/"                                      # a page of the old collection is left
     page = client.get("/search", params={"q": "peas"}).text
-    assert "Nothing found" in page and "1 more in hidden collections" in page
-    assert "Peas" in client.get("/search", params={"q": "peas", "everything": 1}).text
+    assert "Nothing found" in page and "1 more in other collections" in page
+    assert "Zzsoup" not in client.get("/templates").text and "frozen" not in client.get(f"/i/{freezer}").text
+    assert "Freezer top" in client.get("/inventory?by=place").text and "Peas" not in client.get("/inventory?by=place").text
+    client.post("/new", data={"kind": "thing", "name": "Resistor", "parent_id": str(freezer)})
+    resistor = db.connect().execute("SELECT id FROM item WHERE name='Resistor'").fetchone()[0]
+    assert db.item(db.connect(), resistor)["collection_id"] == elec
+    page = client.get(f"/i/{resistor}").text                                 # no tag of the food is offered here
+    assert 'id="known-tags"' in page and '<option value="frozen">' not in page
+    # the extended search finds it and names the collection; opening it switches there
+    page = client.get("/search", params={"q": "peas", "everything": 1}).text
+    assert "Peas" in page and "Zzfood" in page and "other-col" in page
+    r = client.get(f"/i/{peas}")
+    assert r.status_code == 303 and "Zzfood" in unquote(r.headers["location"])
+    assert db.connect().execute("SELECT collection_id FROM users WHERE name='anna'").fetchone()[0] == food
+    # moved into another collection, it goes along; a collection with things in it is not deleted
+    client.post(f"/i/{peas}/collection", data={"collection_id": str(elec)})
+    assert db.item(db.connect(), peas)["collection_id"] == elec
+    client.post(f"/collections/{elec}/delete")
+    assert db.connect().execute("SELECT 1 FROM collection WHERE id=?", (elec,)).fetchone()
+    client.post(f"/collections/{food}/delete")
+    assert not db.connect().execute("SELECT 1 FROM collection WHERE id=?", (food,)).fetchone()     # empty: it goes
+
+
+def test_old_collections_become_separate_areas(client):
+    con = db.connect()
+    con.execute("DELETE FROM setting WHERE key='tenants_v1'")
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzvorrat')").lastrowid
+    shelf = db.create(con, "place", "Zzregal"); box = db.create(con, "container", "Zzkiste", shelf)
+    soup = db.create(con, "thing", "Zzsuppe", shelf)
+    con.execute("UPDATE item SET collection_id=? WHERE id IN (?, ?)", (food, shelf, soup))
+    con.execute("UPDATE item SET collection_id=NULL WHERE id=?", (box,))
+    tid = con.execute("INSERT INTO vtemplate(collection_id,name,data) VALUES(NULL,'Zzdose','{\"collection_id\": \"\"}')").lastrowid
+    con.execute("UPDATE item SET vtemplate_id=? WHERE id=?", (tid, soup))
+    con.execute("CREATE TABLE IF NOT EXISTS hidden(user_id INTEGER, collection_id INTEGER)")
+    db.collections_as_tenants(con); con.commit()
+    assert db.item(con, shelf)["collection_id"] is None and db.item(con, soup)["collection_id"] == food
+    general = db.item(con, box)["collection_id"]
+    assert general and con.execute("SELECT name FROM collection WHERE id=?", (general,)).fetchone()[0] in ("General", "Allgemein")
+    assert con.execute("SELECT collection_id FROM vtemplate WHERE id=?", (tid,)).fetchone()[0] == food      # where it is used
+    assert not con.execute("SELECT 1 FROM sqlite_master WHERE name='hidden'").fetchone()
 
 
 def test_photo_upload_and_validation(client):
@@ -686,7 +734,7 @@ def test_search_filter_by_kind(client):
     con = db.connect(); db.create(con, "place", "Zzmagnet shelf", None, "", ""); db.create(con, "container", "Zzmagnet box", None, "", ""); db.create(con, "thing", "Zzmagnet round", None, "", ""); con.commit()
     both = client.get("/search?q=zzmagnet").text
     assert "Zzmagnet shelf" in both and "Zzmagnet box" in both and "Zzmagnet round" in both
-    assert both.count('class="tag check"') == 3 and 'data-kind="thing"' in both and 'data-kindfilter' in both      # check buttons, the page filters
+    assert both.count('class="tag check" data-kind=') == 3 and 'data-kind="thing"' in both and 'data-kindfilter' in both      # check buttons, the page filters
     things = client.get("/search?q=zzmagnet&kind=thing").text
     assert 'class="tag check on" data-kind="thing"' in things and "Zzmagnet box" in things                          # kind only preselects
     page = client.get("/inventory").text
@@ -1419,12 +1467,15 @@ def test_shopping_list_per_collection_with_forecast(client):
         con.execute("INSERT INTO log(ts,item_id,name,action,detail) VALUES(datetime('now', ?),?,?,'quantity',?)", (f"-{age} days", fast, "Kabelbinder S", f"{old} → {new}"))
     con.execute("INSERT INTO log(ts,item_id,name,action,detail) VALUES(datetime('now','-20 days'),?,?,'quantity','510 → 500')", (calm, "Schraube S"))
     con.commit()
-    groups = {g["name"]: g for g in db.shopping_list(con)}
-    g = groups["Werkstatt S"]
+    con.collection = col
+    g = db.running_low(con)
     assert [(i["name"], i["missing"]) for i in g["low"]] == [("Mutter S", "7")]
     assert [i["name"] for i in g["soon"]] == ["Kabelbinder S"] and g["soon"][0]["days"] == 28 and g["soon"][0]["until"] == "empty"
+    con.collection = col + 1000                                               # another collection: nothing of it
+    assert db.running_low(con) == {"low": [], "soon": []}
     con.close()
-    page = client.get(f"/shopping?c={col}").text
+    client.post("/collections/switch", data={"cid": str(col)})
+    page = client.get("/shopping").text
     assert "Shopping list" in page and "Werkstatt S" in page and "7 missing" in page and "empty in about 28 days" in page and "Schraube S" not in page
 
 
@@ -1455,21 +1506,6 @@ def test_categories_of_older_versions_become_tags(client):
     assert db.template_by_name(con, "Zzaltvorlage")["data"]["tags"] == "teile, bauteile"
     assert client.get("/categories").status_code == 404 and "Category" not in client.get(f"/i/{t}").text
 
-def test_collection_can_be_set_below_the_top(client):
-    con = db.connect()
-    house = db.create(con, "place", "Zzhaus"); cellar = db.create(con, "place", "Zzkeller", house)
-    freezer = db.create(con, "place", "Zzgefrier", cellar); peas = db.create(con, "thing", "Zzerbsen", freezer)
-    cid = con.execute("INSERT INTO collection(name) VALUES('Zznahrung')").lastrowid
-    con.commit()
-    assert "Zznahrung" in client.get(f"/i/{cellar}").text
-    client.post(f"/i/{cellar}/collection", data={"collection_id": str(cid)})
-    con = db.connect()
-    got = {r[0]: r[1] for r in con.execute("SELECT id, collection_id FROM item WHERE id IN (?,?,?,?)", (house, cellar, freezer, peas))}
-    assert got == {house: None, cellar: cid, freezer: cid, peas: cid}
-    new = db.create(con, "thing", "Zzbohnen", freezer)                 # put in later: takes it over
-    assert con.execute("SELECT collection_id FROM item WHERE id=?", (new,)).fetchone()[0] == cid
-    con.rollback()
-
 
 def test_search_suggestions_while_typing(client):
     client.post("/new", data={"kind": "thing", "name": "Zzpotentiometer", "values": "Resistance: 5 kΩ", "quantity": "3"})
@@ -1487,16 +1523,17 @@ def test_a_value_with_prefix_is_not_learned_twice_without_unit(client):
     assert db.template_by_name(db.connect(), "Upot")["fields"][0]["options"] == ["1k", "5k", "25k"]
 
 
-def test_home_shows_a_collection_set_below_the_top(client):
+def test_home_shows_the_boxes_and_things_of_the_collection(client):
     con = db.connect()
-    house = db.create(con, "place", "Yyhaus"); freezer = db.create(con, "place", "Yygefrier", db.create(con, "place", "Yykeller", house))
     cid = con.execute("INSERT INTO collection(name) VALUES('Yynahrung')").lastrowid
+    other = con.execute("INSERT INTO collection(name) VALUES('Yyanderes')").lastrowid
+    freezer = db.create(con, "place", "Yygefrier", db.create(con, "place", "Yykeller", db.create(con, "place", "Yyhaus")))
+    db.create(con, "container", "Yyschublade", freezer, collection_id=cid); db.create(con, "thing", "Yyfremd", freezer, collection_id=other)
     con.commit()
-    client.post(f"/i/{freezer}/collection", data={"collection_id": str(cid)})
+    client.post("/collections/switch", data={"cid": str(cid)})
     page = client.get("/").text
     section = page[page.find("<h2>Yynahrung"):]
-    section = section[:section.find("<h2", 5)]
-    assert "Yygefrier" in section and "Yykeller" in section and "Yyhaus</strong>" not in section   # shown with its path
+    assert "Yyschublade" in section and "Yygefrier" in section and "Yyfremd" not in page   # shown with its path
 
 
 def test_units_can_be_edited(client):
@@ -1572,21 +1609,18 @@ def test_new_thing_with_a_range(client):
     assert 'name="value" value="10-12"' in client.get(f"/i/{t['id']}").text
 
 
-def test_inventory_and_search_by_collection(client):
+def test_inventory_lists_only_the_collection(client):
     con = db.connect()
     food = con.execute("INSERT INTO collection(name) VALUES('Zznahrung')").lastrowid
-    freezer = db.create(con, "place", "Zzgefrierer"); db.set_collection(con, freezer, food)
-    chicken = db.create(con, "thing", "Zzhähnchen", freezer, "", "10-12")
-    other = db.create(con, "thing", "Zzhähnchenfutter")                                       # same word, no collection
+    tools = con.execute("INSERT INTO collection(name) VALUES('Zzwerkzeug')").lastrowid
+    freezer = db.create(con, "place", "Zzgefrierer")
+    chicken = db.create(con, "thing", "Zzhähnchen", freezer, "", "10-12", food)
+    other = db.create(con, "thing", "Zzhähnchenzange", freezer, "", "", tools)
     con.commit()
-    assert "/inventory?by=thing&amp;col=%d" % food in client.get("/collections").text or \
-           "/inventory?by=thing&col=%d" % food in client.get("/collections").text
-    page = client.get(f"/inventory?by=thing&col={food}").text
-    assert "Zzhähnchen<" in page and "Zzhähnchenfutter" not in page and 'name="col" value="%d"' % food in page
-    hits = client.get("/search", params={"q": "zzhähnchen", "col": str(food)}).text
-    assert f'/i/{chicken}"' in hits and f'/i/{other}"' not in hits
-    assert f'/i/{other}"' in client.get("/search", params={"q": "zzhähnchen", "col": "0"}).text
-    assert f'/i/{chicken}"' in client.get("/search", params={"col": str(food)}).text           # no words: all of it
+    client.post("/collections/switch", data={"cid": str(food)})
+    for page in (client.get("/inventory?by=thing").text, client.get("/search", params={"q": "zzhähnchen"}).text):
+        assert f'/i/{chicken}"' in page and f'/i/{other}"' not in page
+    assert "Zzgefrierer" in client.get("/inventory?by=place").text
 
 
 def test_theme_per_user(client):
@@ -1598,21 +1632,6 @@ def test_theme_per_user(client):
     assert 'data-theme="dracula"' in client.get("/").text
     client.post("/settings/profile", data={"locale": "en", "theme": "gruvbox"})
 
-
-def test_template_gives_its_collection(client):
-    con = db.connect()
-    food = con.execute("INSERT INTO collection(name) VALUES('Zzessen')").lastrowid
-    tools = con.execute("INSERT INTO collection(name) VALUES('Zzwerkzeug')").lastrowid
-    shed = db.create(con, "place", "Zzschuppen"); db.set_collection(con, shed, tools)
-    con.commit()
-    client.post("/templates", data={"name": "Zzfleisch", "kind": "thing", "fields": "Sorte: Huhn | Rind", "collection_id": str(food)})
-    tpl = db.template_by_name(db.connect(), "Zzfleisch")
-    assert tpl["data"]["collection_id"] == food and f'value="{food}" selected' in client.get(f"/templates/{tpl['id']}").text
-    client.post("/new", data={"kind": "thing", "name": "Zzhuhn", "tplid": str(tpl["id"]), "tplname": "Zzfleisch", "tplvalues": "Sorte: Huhn"})
-    client.post("/new", data={"kind": "thing", "name": "Zzrind", "parent_id": str(shed), "tplid": str(tpl["id"]), "tplname": "Zzfleisch", "tplvalues": "Sorte: Rind"})
-    con = db.connect()
-    got = dict(con.execute("SELECT name, collection_id FROM item WHERE vtemplate_id=?", (tpl["id"],)).fetchall())
-    assert list(got.values()).count(food) == 1 and list(got.values()).count(tools) == 1   # on top: the template's; in the shed: the shed's
 
 
 def test_login_name_and_display_name(client):
@@ -1627,17 +1646,18 @@ def test_login_name_and_display_name(client):
     assert who == "" or db.shown_names(con).get(who, who) in ("Der Admin", who)
 
 
-def test_thing_choices_carry_collection_and_words(client):
+def test_thing_choices_are_the_things_of_the_collection(client):
     con = db.connect()
     food = con.execute("INSERT INTO collection(name) VALUES('Zzküche')").lastrowid
-    shelf = db.create(con, "place", "Zzvorrat"); db.set_collection(con, shelf, food)
-    t = db.create(con, "thing", "Zzmehl", shelf); db.add_tags(con, t, ["backen"])
+    tools = con.execute("INSERT INTO collection(name) VALUES('Zzwerk')").lastrowid
+    shelf = db.create(con, "place", "Zzvorrat")
+    t = db.create(con, "thing", "Zzmehl", shelf, collection_id=food); db.add_tags(con, t, ["backen"])
+    db.create(con, "thing", "Zzhammer", shelf, collection_id=tools)
     con.commit()
+    client.post("/collections/switch", data={"cid": str(food)})
     data = client.get("/api/thing-choices").json()
     e = next(x for x in data["things"] if x["name"] == "Zzmehl")
-    assert food in e["collections"] and "backen" in e["words"]
-    assert any(c["id"] == food for c in data["collections"])
-    assert f'data-collection="{food}"' in client.get(f"/i/{shelf}").text
+    assert "backen" in e["words"] and not any(x["name"] == "Zzhammer" for x in data["things"])
 
 
 def test_mass_editing(client):
@@ -1662,14 +1682,15 @@ def test_mass_editing(client):
 def test_collection_fields_on_every_thing(client):
     con = db.connect()
     elec = con.execute("INSERT INTO collection(name) VALUES('Zzelektro')").lastrowid
-    shelf = db.create(con, "place", "Zzelektroregal"); db.set_collection(con, shelf, elec)
-    t = db.create(con, "thing", "Zzlötkolben", shelf)
-    other = db.create(con, "thing", "Zzanderes")
+    rest = con.execute("INSERT INTO collection(name) VALUES('Zzrest')").lastrowid
+    shelf = db.create(con, "place", "Zzelektroregal")
+    t = db.create(con, "thing", "Zzlötkolben", shelf, collection_id=elec)
+    other = db.create(con, "thing", "Zzanderes", collection_id=rest)
     con.commit()
     client.post(f"/collections/{elec}/fields", data={"fields": "Bestellnummer\nAkku [mAh]\nStecker: USB-C | Euro | …"})
     page = client.get(f"/i/{t}").text
     assert 'data-field="Bestellnummer"' in page and 'data-field="Akku"' in page and '<option value="USB-C">' in page
-    assert 'data-field=' not in client.get(f"/i/{other}").text                 # not in the collection
+    assert 'data-field=' not in client.get(f"/i/{other}", follow_redirects=True).text      # not in the collection
     client.post(f"/i/{t}/props", data={"values": "Bestellnummer: R-12345\nAkku: 2000"})
     vals = {p["name"]: p["value"] for p in db.props_of(db.connect(), t)}
     assert vals == {"Bestellnummer": "R-12345", "Akku": "2000 mAh"}             # the field's unit
@@ -1974,3 +1995,26 @@ def test_attached_pictures_and_pdfs_show_a_preview(client):
     assert thumb.is_file()
     client.post(f"/file/{rows['bild.png']['id']}/delete")
     assert not thumb.is_file()
+
+
+def test_table_column_from_a_list_links_to_the_supplier(client):
+    client.post("/lists", data={"name": "Zzhändler", "entries": "Reichelt | https://www.reichelt.de/index.html?ACTION=446&SEARCH={}\nAmazon | https://www.amazon.de/s?k={Bestellnummer}\nFlohmarkt"})
+    lst = next(l for l in db.choice_lists(db.connect()) if l["name"] == "Zzhändler")
+    assert [e["name"] for e in lst["entries"]] == ["Reichelt", "Amazon", "Flohmarkt"]
+    con = db.connect()
+    col = con.execute("INSERT INTO collection(name, repeat_fields) VALUES('Zzlabor', 'Bezug + = Händler @Zzhändler, Bestellnummer, Preis [€]')").lastrowid
+    t = db.create(con, "thing", "Zzpoti", None, collection_id=col); con.commit(); con.close()
+    client.post("/collections/switch", data={"cid": str(col)})
+    assert "Zzhändler" in client.get("/collections").text and "Zzhändler" in client.get("/lists").text
+    client.post(f"/i/{t}/props", data={"values": "Händler: Reichelt\nBestellnummer: RK09 10K\nHändler 2: Amazon\nBestellnummer 2: B01\nHändler 3: Flohmarkt"})
+    page = client.get(f"/i/{t}").text
+    assert '<select data-field="Händler"' in page and '<option value="Reichelt" data-url=' in page
+    assert 'href="https://www.reichelt.de/index.html?ACTION=446&amp;SEARCH=RK09%2010K"' in page
+    assert 'href="https://www.amazon.de/s?k=B01"' in page
+    # renamed: the tables follow; deleted: the values entered stay and can still be chosen
+    client.post("/lists", data={"lid": str(lst["id"]), "name": "Zzlieferanten", "entries": "Amazon | https://www.amazon.de/s?k={}"})
+    assert "@Zzlieferanten" in db.connect().execute("SELECT repeat_fields FROM collection WHERE id=?", (col,)).fetchone()[0]
+    page = client.get(f"/i/{t}").text
+    assert '<option value="Reichelt" data-url="" selected>' in page and "reichelt.de" not in page
+    client.post(f"/lists/{lst['id']}/delete")
+    assert not db.choice_lists(db.connect()) or all(l["name"] != "Zzlieferanten" for l in db.choice_lists(db.connect()))

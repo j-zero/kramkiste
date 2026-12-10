@@ -13,7 +13,7 @@
   <form method="post" action="/i/{{ item.id }}/favorite">
     <button class="star {{ 'on' if favorite }}" title="{{ _('Favorite') }}">{{ "★" if favorite else "☆" }}</button>
   </form>
-  {% if item.kind == "thing" %}{% if item.id in on_list %}<a class="star cart on" href="/shopping?c={{ item.collection_id or 0 }}" title="{{ _('On the shopping list') }}" aria-label="{{ _('On the shopping list') }}">{{ icon("cart", 24) }}</a>
+  {% if item.kind == "thing" %}{% if item.id in on_list %}<a class="star cart on" href="/shopping" title="{{ _('On the shopping list') }}" aria-label="{{ _('On the shopping list') }}">{{ icon("cart", 24) }}</a>
   {% else %}<form method="post" action="/shopping/add"><input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="back" value="/i/{{ item.id }}">
     <button class="star cart" title="{{ _('Put on the shopping list') }}" aria-label="{{ _('Put on the shopping list') }}">{{ icon("cart", 24) }}</button></form>{% endif %}{% endif %}
 </div>
@@ -144,7 +144,10 @@
     <small class="muted">{{ g.name }}</small>
     <div class="col-row col-head">{% for f in g.fields %}<span>{{ f.name }}{% if f.unit %} [{{ f.unit }}]{% endif %}</span>{% endfor %}<span></span></div>
     {% for r in g.rows %}<div class="col-row">
-      {% for f in r %}<span class="col-cell"><input data-field="{{ f.key }}" data-base="{{ f.name }}" data-unit="{{ f.unit }}" value="{{ f.value }}" aria-label="{{ f.name }}" autocomplete="off"{% if f.shown %} list="colrep-{{ gi }}-{{ loop.index }}"{% endif %}>{% if f.value is match_url %}<a class="col-link" href="{{ f.value }}" target="_blank" rel="noopener" title="{{ _('Open') }}">↗</a>{% endif %}</span>{% endfor %}
+      {% for f in r %}<span class="col-cell">{% if f.list %}<select data-field="{{ f.key }}" data-base="{{ f.name }}" data-unit="" aria-label="{{ f.name }}">
+          <option value=""></option>{% for e in f.choices %}<option value="{{ e.name }}" data-url="{{ e.url }}"{{ " selected" if e.name == f.value }}>{{ e.name }}</option>{% endfor %}</select>
+        <a class="col-link" data-list-link href="{{ f.link or '#' }}" target="_blank" rel="noopener" title="{{ _('Search there') }}"{{ " hidden" if not f.link }}>↗</a>
+        {%- else %}<input data-field="{{ f.key }}" data-base="{{ f.name }}" data-unit="{{ f.unit }}" value="{{ f.value }}" aria-label="{{ f.name }}" autocomplete="off"{% if f.shown %} list="colrep-{{ gi }}-{{ loop.index }}"{% endif %}>{% if f.value is match_url %}<a class="col-link" href="{{ f.value }}" target="_blank" rel="noopener" title="{{ _('Open') }}">↗</a>{% endif %}{% endif %}</span>{% endfor %}
       {% if g.multiple %}<button type="button" class="link col-row-off" title="{{ _('Remove') }}">×</button>{% else %}<span></span>{% endif %}
     </div>{% endfor %}
     {% for f in g.fields %}{% if f.shown %}<datalist id="colrep-{{ gi }}-{{ loop.index }}">{% for o in f.shown %}<option value="{{ o }}">{% endfor %}</datalist>{% endif %}{% endfor %}
@@ -418,13 +421,12 @@
   </form>
 </details>
 
-{% if collections %}
+{% if collections|length > 1 and item.kind != "place" %}
 <details>
-  <summary>{{ _("Collection") }}{% for col in collections if col.id == item.collection_id %}: {{ col.name }}{% endfor %}</summary>
+  <summary>{{ _("Move to another collection") }}</summary>
   <form method="post" action="/i/{{ item.id }}/collection" class="stack">
-    {% if item.kind != "thing" %}<p class="muted">{{ _("Applies to everything in here, also to what is put in later.") }}</p>{% endif %}
+    {% if item.kind != "thing" %}<p class="muted">{{ _("Everything in here goes along.") }}</p>{% endif %}
     <select name="collection_id">
-      <option value="">{{ _("Without collection") }}</option>
       {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if col.id == item.collection_id }}>{{ col.name }}</option>{% endfor %}
     </select>
     <button class="primary">{{ _("Save") }}</button>

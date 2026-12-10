@@ -3,8 +3,9 @@
 {% block mainclass %}wide{% endblock %}
 {% block content %}
 {% if page == "list" %}
-<h1>{{ _("Templates") }}</h1>
-<p class="muted">{{ _("A template describes a kind of object: its values with suggestions, how its name is built and what a new one starts with. Maintain the template, everything made from it follows.") }}</p>
+<h1>{{ _("Templates") }} <small class="muted">{{ current_col.name }}</small></h1>
+<p class="muted">{{ _("A template describes a kind of object: its values with suggestions, how its name is built and what a new one starts with. Maintain the template, everything made from it follows.") }}
+  {{ _("Every collection has templates of its own.") }}</p>
 <div class="list">
   {% for t in vtemplates %}
   <div class="stock-row tpl-row"><a class="grow" href="/templates/{{ t.id }}">{{ kind_icon[t.data.kind] }} <strong>{{ t.name }}</strong>
@@ -48,13 +49,6 @@
   <label>{{ _("Name pattern") }}<input name="pattern" value="{{ edit.pattern if edit }}" placeholder="{{ _('e.g. Potentiometer {Resistance} {Curve} {Diameter}') }}" autocomplete="off"></label>
   <div class="chips pattern-fields" data-pattern-fields aria-label="{{ _('Insert a field') }}" title="{{ _('Insert a field') }}"></div>
   <p class="muted">{{ _("Things from this template are named after the pattern, {Value} is replaced by what was chosen. Changing the template renames them all.") }}</p>
-  {% if collections %}<label>{{ _("Collection") }}
-    <select name="collection_id">
-      <option value="">{{ _("Without collection") }}</option>
-      {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if edit and edit.data.collection_id|string == col.id|string }}>{{ col.name }}</option>{% endfor %}
-    </select>
-    <small class="muted">{{ _("Things from this template go into it, unless their place belongs to a collection already.") }}</small>
-  </label>{% endif %}
   <div class="field">{{ _("Tags") }}<input name="tags" value="{{ edit.data.tags if edit }}" autocomplete="off" data-taginput data-new="{{ _('new tag') }}" data-remove="{{ _('Remove') }}"></div>
   <label>{{ _("Description") }}<textarea name="description" rows="2">{{ edit.data.description if edit }}</textarea></label>
   <details {{ "open" if edit and (edit.data.compartments or edit.data.contents) }}>

@@ -13,39 +13,34 @@ router = APIRouter()
 
 @router.get("/")
 def home(c: Ctx = Depends(ctx)):
-    uid = c.user["id"]
-    vis_sql, vis_args = db.visible(uid)
-    roots = db.children(c.con, None, vis_sql, vis_args)
-    collections = c.con.execute(
-        "SELECT * FROM collection WHERE id NOT IN (SELECT collection_id FROM hidden WHERE user_id=?) "
-        "ORDER BY name", (uid,)).fetchall()
-    favorites = c.con.execute(
-        "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name",
-        (uid,)).fetchall()
-    drafts = c.con.execute("SELECT * FROM item WHERE draft=1 ORDER BY id DESC LIMIT 20").fetchall()
-    # per collection the highest items that belong to it, at any depth (a freezer in the cellar of the house)
-    heads: dict[int, list] = {}
+    where, args = db.scope(c.con)
+    favorites = [r for r in c.con.execute(
+        "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name", (c.user["id"],)).fetchall()
+        if db.in_scope(c.con, r)]
+    drafts = c.con.execute(f"SELECT * FROM item i WHERE draft=1{where} ORDER BY id DESC LIMIT 20", args).fetchall()
+    # the highest boxes and things of the collection: loose ones and those that lie directly in a place
+    heads = []
     for r in c.con.execute(
             "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
-            "FROM item i LEFT JOIN item up ON up.id=i.parent_id WHERE i.collection_id IS NOT NULL AND i.draft=0 "
-            "AND (up.id IS NULL OR up.collection_id IS NOT i.collection_id) ORDER BY i.kind != 'place', i.name COLLATE NOCASE"):
+            "FROM item i LEFT JOIN item up ON up.id=i.parent_id WHERE i.kind!='place' AND i.draft=0 AND i.collection_id=? "
+            "AND (up.id IS NULL OR up.kind='place') ORDER BY i.kind != 'container', i.name COLLATE NOCASE", (c.collection["id"],)):
         d = dict(r)
         d["path"] = db.path_text(c.con, r["parent_id"], True) if r["parent_id"] else ""
-        heads.setdefault(r["collection_id"], []).append(d)
-    return c.render("home.html", roots=roots, collections=collections, heads=heads,
-                    favorites=[db._hit(c.con, f) for f in favorites],
+        heads.append(d)
+    return c.render("home.html", heads=heads, favorites=[db._hit(c.con, f) for f in favorites],
                     drafts=[db._hit(c.con, r) for r in drafts], low=db.low_stock(c.con)[:10])
 
 
-def _tree(c: Ctx, everything: int) -> dict:
-    rows = c.con.execute("SELECT id,parent_id,kind,name,quantity,collection_id FROM item ORDER BY pos,id").fetchall()
-    hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+def _tree(c: Ctx) -> dict:
+    """Every place, and the boxes and things of the collection worked in, as a tree."""
+    where, args = db.scope(c.con)
+    rows = c.con.execute(f"SELECT id,parent_id,kind,name,quantity,collection_id FROM item i WHERE 1=1{where} ORDER BY pos,id", args).fetchall()
     by_parent: dict = {}
     by_id = {r["id"]: r for r in rows}
     for r in rows:
-        by_parent.setdefault(r["parent_id"], []).append(r)
+        by_parent.setdefault(r["parent_id"] if r["parent_id"] in by_id else None, []).append(r)
     for s in c.con.execute("SELECT item_id, parent_id, quantity FROM stock"):    # also lies here
-        if s["item_id"] in by_id:
+        if s["item_id"] in by_id and s["parent_id"] in by_id:
             by_parent.setdefault(s["parent_id"], []).append({**dict(by_id[s["item_id"]]), "quantity": s["quantity"], "extra": True})
 
     def build(r, depth=0):
@@ -53,44 +48,30 @@ def _tree(c: Ctx, everything: int) -> dict:
         return {"id": r["id"], "name": r["name"], "kind": r["kind"], "quantity": r["quantity"], "extra": bool(dict(r).get("extra")),
                 "children": kids, "count": sum(1 + k["count"] for k in kids)}
 
-    roots = by_parent.get(None, [])
-    shown = [r for r in roots if everything or r["collection_id"] not in hidden]
-    tree = [build(r) for r in shown]
-    return {"tree": tree, "everything": everything, "hidden_roots": len(roots) - len(shown)}
+    return {"tree": [build(r) for r in by_parent.get(None, [])]}
 
 
 @router.get("/inventory")
-def inventory(c: Ctx = Depends(ctx), everything: int = 0, by: str = "", tag: str = "", col: str = ""):
-    """The whole tree of places, boxes and things (by place), or a flat list of things (by thing); col narrows
-    the lists and the search to one collection (0: without collection)."""
+def inventory(c: Ctx = Depends(ctx), by: str = "", tag: str = ""):
+    """Of the collection worked in: the tree of places, boxes and things (by place), a flat list of the boxes or
+    of the things (the default)."""
     if by == "place":       # the tree: entries are moved directly (pick one, then tap where it belongs)
-        return c.render("inventory.html", counts=_inv_counts(c), mover=True, **_tree(c, everything))
+        return c.render("inventory.html", counts=_inv_counts(c), mover=True, **_tree(c))
     if by == "container":
-        return containers(c, everything, col)
-    return things(c, everything, tag, col)          # the list of things is the default view
-
-
-def _col_filter(c: Ctx, rows: list, col: str, everything: int) -> tuple[list, dict]:
-    """Rows of one collection (col: its id, "0" without one) or, without col, those not hidden; and the chips."""
-    hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
-    if col.isdigit():
-        wanted = int(col) or None
-        rows = [r for r in rows if r["collection_id"] == wanted]
-    elif not everything:
-        rows = [r for r in rows if r["collection_id"] not in hidden]
-    cols = [dict(r) for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE")]
-    return rows, {"cols": cols, "col": col if col.isdigit() else ""}
+        return containers(c)
+    return things(c, tag)
 
 
 def _inv_counts(c: Ctx) -> dict:
-    return {k: c.con.execute("SELECT COUNT(*) FROM item WHERE kind=?", (k,)).fetchone()[0] for k in ("container", "thing")}
+    where, args = db.scope(c.con)
+    return {k: c.con.execute(f"SELECT COUNT(*) FROM item i WHERE kind=?{where}", (k, *args)).fetchone()[0] for k in ("container", "thing")}
 
 
-def containers(c: Ctx, everything: int = 0, col: str = ""):
+def containers(c: Ctx):
     """Flat list of every container with its place and a line of what is inside."""
+    where, args = db.scope(c.con)
     rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
-                         "FROM item i WHERE kind='container' ORDER BY name COLLATE NOCASE").fetchall()
-    rows, colbar = _col_filter(c, rows, col, everything)
+                         f"FROM item i WHERE kind='container'{where} ORDER BY name COLLATE NOCASE", args).fetchall()
     items = []
     for r in rows:
         d = db._hit(c.con, r)
@@ -103,20 +84,20 @@ def containers(c: Ctx, everything: int = 0, col: str = ""):
         d["codes"] = db.codes_of(c.con, r["id"])
         d["compartments"] = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0]
         items.append(d)
-    return c.render("containers.html", items=items, counts=_inv_counts(c), **colbar)
+    return c.render("containers.html", items=items, counts=_inv_counts(c))
 
 
-def things(c: Ctx = Depends(ctx), everything: int = 0, tag: str = "", col: str = ""):
+def things(c: Ctx, tag: str = ""):
     """Flat list of every thing with its place, filtered on the page."""
     # a tag from the address only preselects the tag filter of the page
-    rows = c.con.execute("SELECT * FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE").fetchall()
-    rows, colbar = _col_filter(c, rows, col, everything)
+    where, args = db.scope(c.con)
+    rows = c.con.execute(f"SELECT * FROM item i WHERE kind='thing'{where} ORDER BY name COLLATE NOCASE", args).fetchall()
     items = []
     for r in rows:
         d = db._hit(c.con, r)
         d["image"] = None
         items.append(d)
-    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c), **colbar, **_template_bar(c, items))
+    return c.render("things.html", items=items, tag=tag, tags=db.all_tags(c.con), counts=_inv_counts(c), **_template_bar(c, items))
 
 
 @router.get("/things")
@@ -125,9 +106,9 @@ def things_redirect(c: Ctx = Depends(ctx)):
 
 
 @router.get("/places")
-def places(c: Ctx = Depends(ctx), everything: int = 0):
+def places(c: Ctx = Depends(ctx)):
     """The tree by place is part of the inventory now."""
-    return c.redirect("/inventory?by=place" + ("&everything=1" if everything else ""))
+    return c.redirect("/inventory?by=place")
 
 
 def _all_places(nodes: list[dict]) -> list[dict]:
@@ -171,42 +152,35 @@ def _template_bar(c: Ctx, hits: list[dict], tpl: str = "", scoped: bool = False)
 
 
 @router.get("/search")
-def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = "", col: str = ""):
+def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: str = "", tpl: str = ""):
+    """Search in the collection worked in; the extended search (everything) looks into every collection, for
+    something that went into the wrong one. A hit of another collection names it; opening it switches there."""
     code = db.norm_code(q)
     if db.code_valid(code) and " " not in q.strip():
         row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
         if row and row["item_id"]:
             return c.redirect(f"/i/{row['item_id']}")
     # kind only preselects a check button on the page (thing, container, place); the list holds everything
-    hits = db.search(c.con, q, c.user["id"], bool(everything), limit=1000 if tpl.isdigit() else 60)
-    hidden_hits = 0
-    if not everything and not tpl.isdigit():
-        hidden_hits = len(db.search(c.con, q, None, True)) - len(hits)
+    hits = db.search(c.con, q, None, bool(everything), limit=1000 if tpl.isdigit() else 60)
+    other_hits = 0
+    if not everything and not tpl.isdigit() and q.strip():
+        other_hits = len(db.search(c.con, q, None, True, limit=1000)) - len(db.search(c.con, q, None, False, limit=1000))
     all_hits = hits
     if tpl.isdigit():
         # "By template": the things made from this template; with words only those that also match them
         if q.strip():
             hits = [h for h in hits if h["kind"] == "thing" and h["vtemplate_id"] == int(tpl)]
         else:
-            hidden = set() if everything else {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
             hits = [db._hit(c.con, r) for r in c.con.execute(
-                "SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY name COLLATE NOCASE", (int(tpl),))
-                if r["collection_id"] not in hidden]
-    if col.isdigit():                               # one collection: search everything in it, hidden or not
-        if q.strip():
-            hits = [h for h in db.search(c.con, q, c.user["id"], True, limit=1000) if h["collection_id"] == (int(col) or None)]
-        elif not tpl.isdigit():
-            hits = [db._hit(c.con, r) for r in c.con.execute(
-                "SELECT * FROM item WHERE kind='thing' AND draft=0 AND collection_id IS ? ORDER BY name COLLATE NOCASE", (int(col) or None,))]
-        else:
-            hits = [h for h in hits if h["collection_id"] == (int(col) or None)]
-        hidden_hits = 0
-    _rows, colbar = _col_filter(c, [], col, 1)
+                "SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY name COLLATE NOCASE", (int(tpl),))]
+    names = {r["id"]: r["name"] for r in c.con.execute("SELECT id, name FROM collection")}
+    for h in hits:          # hits of another collection (extended search) say where they are
+        h["other_collection"] = names.get(h["collection_id"], "") if h["kind"] != "place" and h["collection_id"] != c.collection["id"] else ""
     bar = _template_bar(c, hits, tpl, False)
     if q.strip():                                   # with words: only templates that have a match
         bar["tpls"] = [t for t in _template_bar(c, all_hits, "", True)["tpls"]] + [t for t in bar["tpls"] if bar["tpl"] and t["id"] == bar["tpl"]["id"]
                                                                                    and not any(h["vtemplate_id"] == t["id"] for h in all_hits)]
-    return c.render("search.html", q=q, hits=hits, everything=everything, hidden_hits=hidden_hits, kind=kind, **colbar, **bar)
+    return c.render("search.html", q=q, hits=hits, everything=everything, other_hits=other_hits, kind=kind, **bar)
 
 
 @router.get("/api/code-free")
@@ -222,24 +196,23 @@ def api_code_free(c: Ctx = Depends(ctx), code: str = "", item_id: int = 0):
 
 @router.get("/api/thing-names")
 def api_thing_names(c: Ctx = Depends(ctx)):
-    """Names of all things, to suggest while objects are added to a container."""
-    return [r[0] for r in c.con.execute("SELECT DISTINCT name FROM item WHERE kind='thing' ORDER BY name COLLATE NOCASE LIMIT 3000")]
+    """Names of the things of the collection, to suggest while objects are added to a container."""
+    where, args = db.scope(c.con)
+    return [r[0] for r in c.con.execute(f"SELECT DISTINCT name FROM item i WHERE kind='thing'{where} ORDER BY name COLLATE NOCASE LIMIT 3000", args)]
 
 
 @router.get("/api/thing-choices")
 def api_thing_choices(c: Ctx = Depends(ctx)):
-    """Things for the "existing thing" chooser: name, collections and words to filter by (tags, values).
+    """Things of the collection for the "existing thing" chooser: name and words to filter by (tags, values).
     Things of the same name are one entry (they are one sort)."""
     out: dict[str, dict] = {}
-    for r in c.con.execute("SELECT id, name, collection_id FROM item WHERE kind='thing' AND draft=0 "
-                           "ORDER BY name COLLATE NOCASE LIMIT 5000"):
+    where, args = db.scope(c.con)
+    for r in c.con.execute(f"SELECT id, name FROM item i WHERE kind='thing' AND draft=0{where} "
+                           "ORDER BY name COLLATE NOCASE LIMIT 5000", args):
         e = out.setdefault(r["name"], {"name": r["name"], "collections": [], "words": ""})
-        if r["collection_id"] not in e["collections"]:
-            e["collections"].append(r["collection_id"])
         extra = " ".join(db.tags_of(c.con, r["id"]) + [p["value"] for p in db.props_of(c.con, r["id"])])
         e["words"] = (e["words"] + " " + extra).strip()
-    collections = [{"id": r["id"], "name": r["name"]} for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE")]
-    return {"things": list(out.values()), "collections": collections}
+    return {"things": list(out.values()), "collections": []}
 
 
 @router.post("/bulk")
@@ -261,8 +234,8 @@ def bulk_edit(c: Ctx = Depends(ctx), ids: str = Form(""), collection: str = Form
         if target and i != target:
             if db.move(c.con, i, target) is None:
                 moved += 1
-        if collection.isdigit():                 # after moving: the choice here wins over the new place's
-            db.set_collection(c.con, i, int(collection) or None)
+        if collection.isdigit() and int(collection):     # after moving: into another collection (places stay shared)
+            db.set_collection(c.con, i, int(collection))
         if tags.strip():
             db.add_tags(c.con, i, db.parse_tags(tags))
             db.refresh_search(c.con, i)
@@ -271,9 +244,9 @@ def bulk_edit(c: Ctx = Depends(ctx), ids: str = Form(""), collection: str = Form
 
 @router.get("/api/storage")
 def api_storage(c: Ctx = Depends(ctx)):
-    """All places, boxes and compartments in tree order, for the location chooser."""
-    rows = c.con.execute("SELECT id,parent_id,kind,name,collection_id FROM item WHERE kind != 'thing' ORDER BY pos,id").fetchall()
-    hidden = {r[0] for r in c.con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (c.user["id"],))}
+    """All places and the boxes and compartments of the collection in tree order, for the location chooser."""
+    where, args = db.scope(c.con)
+    rows = c.con.execute(f"SELECT id,parent_id,kind,name,collection_id FROM item i WHERE kind != 'thing'{where} ORDER BY pos,id", args).fetchall()
     known = {r["id"] for r in rows}
     by_parent: dict = {}
     for r in rows:
@@ -282,8 +255,6 @@ def api_storage(c: Ctx = Depends(ctx)):
 
     def walk(parent, depth, trail):
         for r in by_parent.get(parent, []):
-            if r["collection_id"] in hidden:
-                continue
             out.append({"id": r["id"], "name": r["name"], "depth": depth, "icon": KIND_ICON[r["kind"]],
                         "path": " › ".join(trail + [r["name"]])})
             if depth < 30:
@@ -295,18 +266,17 @@ def api_storage(c: Ctx = Depends(ctx)):
 
 @router.get("/api/search")
 def api_search(c: Ctx = Depends(ctx), q: str = "", storage: int = 0):
-    hits = db.search(c.con, q, c.user["id"], True, bool(storage), limit=12)
+    hits = db.search(c.con, q, None, False, bool(storage), limit=12)
     return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"]} for h in hits]
 
 
 @router.get("/api/suggest")
 def api_suggest(c: Ctx = Depends(ctx), q: str = ""):
-    """Suggestions while typing in the search: the best hits with photo, place and quantity (hidden collections
-    stay hidden, like on the result page)."""
+    """Suggestions while typing in the search: the best hits of the collection with photo, place and quantity."""
     if len(q.strip()) < 2:
         return []
     out = []
-    for h in db.search(c.con, q, c.user["id"], False, limit=8):
+    for h in db.search(c.con, q, None, False, limit=8):
         photo = c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY main DESC, id LIMIT 1", (h["id"],)).fetchone()
         out.append({"id": h["id"], "name": h["name"], "kind": h["kind"], "path": h["path"].rsplit(" › ", 1)[0] if " › " in h["path"] else "",
                     "quantity": h.get("quantity") or "", "photo": f"/media/{photo['file']}" if photo else "",
