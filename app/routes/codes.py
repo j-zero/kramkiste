@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import Response
+
+from .. import ai, db, i18n, labels
+from ..web import Ctx, _get_item, _resolve_target, _store_photo, _value_names, ctx
+
+router = APIRouter()
+
+
+@router.post("/i/{item_id}/code")
+def add_code(item_id: int, c: Ctx = Depends(ctx), code: str = Form("")):
+    _get_item(c, item_id)
+    if not code.strip():
+        new = db.new_codes(c.con, 1)[0]
+        db.assign_code(c.con, new, item_id)
+        return c.redirect(f"/i/{item_id}")
+    code = db.norm_code(code)
+    taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    if not db.code_valid(code) or (taken and taken["item_id"] not in (None, item_id)):
+        return c.redirect(f"/i/{item_id}", "This code is invalid or already in use.")
+    db.assign_code(c.con, code, item_id)
+    return c.redirect(f"/i/{item_id}")
+
+
+@router.post("/i/{item_id}/code/{code}/remove")
+def remove_code(item_id: int, code: str, c: Ctx = Depends(ctx)):
+    c.con.execute("UPDATE code SET item_id=NULL WHERE code=? AND item_id=?", (code, item_id))
+    return c.redirect(f"/i/{item_id}")
+
+# ---------------------------------------------------------------- codes and QR
+
+
+@router.get("/scan/result")
+def scan_result(c: Ctx = Depends(ctx), value: str = "", kk: int = 0):
+    """What a scan read: a Kramkiste code opens its item, a barcode the thing that carries it as a value;
+    anything unknown is shown with ways to go on."""
+    value = value.strip()
+    if not value:
+        return c.redirect("/scan")
+    code = db.norm_code(value)
+    if db.code_valid(code) and (kk or c.con.execute("SELECT 1 FROM code WHERE code=?", (code,)).fetchone()):
+        return c.redirect(f"/c/{code}")
+    rows = c.con.execute("SELECT DISTINCT i.* FROM item i JOIN prop p ON p.item_id=i.id WHERE p.value=? COLLATE NOCASE "
+                         "ORDER BY i.name LIMIT 30", (value,)).fetchall()
+    if len(rows) == 1:
+        return c.redirect(f"/i/{rows[0]['id']}")
+    hits = [db._hit(c.con, r) for r in rows] or db.search(c.con, value, c.user["id"], True, limit=20)
+    return c.render("scan_result.html", value=value, hits=hits, mode="barcode", photo="", found=None, verdict=None, chr10="\n")
+
+
+@router.post("/scan/assign")
+def scan_assign(c: Ctx = Depends(ctx), value: str = Form(""), target_id: str = Form(""), target_text: str = Form("")):
+    """Remember a scanned barcode on an existing item, so the next scan opens it."""
+    target = _resolve_target(c, target_id, target_text)
+    if not target or not value.strip():
+        return c.redirect("/scan/result?value=" + quote(value), "The item was not found or is ambiguous.")
+    db.set_props(c.con, target, [(c.t("Barcode"), value.strip())])
+    return c.redirect(f"/i/{target}")
+
+
+@router.post("/scan/analyze")
+def scan_analyze(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
+    """Photo of anything: the AI says what it is and reads the writing on it, then the inventory is
+    checked for it. The result says whether it is already there and offers to create it otherwise."""
+    stored = _store_photo(photo)
+    if not stored:
+        return c.redirect("/scan", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    if not ai.enabled():
+        return c.redirect("/scan", "AI is not set up.")
+    name, data, media = stored
+    language = i18n.ai_language(c.locale)
+    verdict = None
+    try:
+        found = ai.recognize([(data, media)], language, value_names=_value_names(c), templates=db.templates(c.con), tags=[t for t, _n in db.all_tags(c.con)])
+        text = found.visible_text.strip()
+        hits = db.search(c.con, text, c.user["id"], True, limit=5) if text else []
+        seen = {h["id"] for h in hits}
+        hits += [h for h in db.similar(c.con, [found.name, *found.search_terms]) if h["id"] not in seen]
+        if hits:
+            m = ai.match(found, hits, language)
+            verdict = {"verdict": m.verdict, "item_id": m.item_id, "reason": m.reason}
+            hits.sort(key=lambda h: h["id"] != m.item_id)
+    except ai.AIError as e:
+        return c.redirect("/scan", c.t(str(e)))
+    return c.render("scan_result.html", value=text, hits=hits[:20], mode="ai", photo=name, found=found, verdict=verdict, chr10="\n")
+
+
+@router.get("/c/{code}")
+def open_code(code: str, c: Ctx = Depends(ctx)):
+    code = db.norm_code(code)
+    if not db.code_valid(code):
+        return c.redirect("/scan", "This is not a valid code.")
+    row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    if row and row["item_id"]:
+        return c.redirect(f"/i/{row['item_id']}")
+    return c.render("code_free.html", code=code, known=row is not None)
+
+
+@router.post("/c/{code}/assign")
+def assign_free_code(code: str, c: Ctx = Depends(ctx), target_id: str = Form(""),
+                     target_text: str = Form("")):
+    code = db.norm_code(code)
+    target = _resolve_target(c, target_id, target_text)
+    if not db.code_valid(code) or not target:
+        return c.redirect(f"/c/{code}", "The item was not found or is ambiguous.")
+    db.assign_code(c.con, code, target)
+    return c.redirect(f"/i/{target}")
+
+
+@router.get("/labels/preview.svg")
+def label_preview(layout: str = "notes", mark: str = "k", c: Ctx = Depends(ctx)):
+    return Response(labels.preview_svg(layout, mark == "k"), media_type="image/svg+xml")
+
+
+@router.get("/qr/{code}.svg")
+def qr_image(code: str, c: Ctx = Depends(ctx)):
+    code = db.norm_code(code)
+    if not db.code_valid(code):
+        return Response(status_code=404)
+    return Response(labels.qr_svg(labels.code_uri(db.instance_id(c.con), code)), media_type="image/svg+xml")
+
+
+@router.get("/scan")
+def scan_page(c: Ctx = Depends(ctx)):
+    return c.render("scan.html", instance_id=db.instance_id(c.con))
+
+# ----------------------------------------------------------------------- labels
+
+
+@router.get("/labels")
+def labels_page(c: Ctx = Depends(ctx), item: int = 0, children: int = 0, edit: int = 0):
+    selected = []
+    if item and db.item(c.con, item):
+        selected = db.children(c.con, item) if children else [db.item(c.con, item)]
+    return c.render(
+        "labels.html", selected=selected,
+        formats=c.con.execute("SELECT * FROM label_format ORDER BY id").fetchall(),
+        edit=c.con.execute("SELECT * FROM label_format WHERE id=?", (edit,)).fetchone(),
+        free=c.con.execute("SELECT COUNT(*) FROM code WHERE item_id IS NULL").fetchone()[0],
+        instance_id=db.instance_id(c.con),
+    )
+
+
+@router.post("/labels/pdf")
+def labels_pdf(c: Ctx = Depends(ctx), format_id: int = Form(), count: str = Form(""), pages: str = Form("1"),
+               skip: int = Form(0), items: str = Form(""), source: str = Form("new"),
+               with_name: str = Form(""), layout: str = Form("notes"), mark: str = Form("k")):
+    fmt = c.con.execute("SELECT * FROM label_format WHERE id=?", (format_id,)).fetchone()
+    if not fmt:
+        return c.redirect("/labels", "Unknown label format.")
+    pairs: list[tuple[str, str]] = []
+    ids = [int(i) for i in items.split(",") if i.isdigit()]
+    if ids:
+        for i in ids:
+            it = db.item(c.con, i)
+            if it:
+                pairs.append((db.ensure_code(c.con, i), it["name"] if with_name else ""))
+    else:
+        # No exact number given: fill whole pages, taking the used positions on the first sheet into account.
+        size = labels.per_page(fmt, layout)
+        if count.strip().isdigit() and int(count) > 0:
+            wanted = int(count)
+        else:
+            n_pages = int(pages) if pages.strip().isdigit() and int(pages) > 0 else 1
+            wanted = max(1, n_pages * size - max(0, skip) % size)
+        wanted = min(wanted, 5000)
+        if source == "free":
+            # Unused codes first (they were generated before but never attached), new ones fill up.
+            pairs = [(r["code"], "") for r in c.con.execute(
+                "SELECT code FROM code WHERE item_id IS NULL ORDER BY created, code LIMIT ?", (wanted,))]
+        pairs += [(code, "") for code in db.new_codes(c.con, wanted - len(pairs))]
+    if not pairs:
+        return c.redirect("/labels", "There is nothing to print.")
+    pdf = labels.sheet_pdf(fmt, pairs, db.instance_id(c.con), skip, layout, mark == "k")
+    c.con.commit()
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="labels.pdf"'})
+
+
+@router.post("/labels/unused/delete")
+def delete_unused_codes(c: Ctx = Depends(ctx)):
+    n = c.con.execute("DELETE FROM code WHERE item_id IS NULL").rowcount
+    return c.redirect("/labels", c.t("{n} unused codes deleted.", n=n))
+
+
+@router.post("/labels/format")
+def save_format(c: Ctx = Depends(ctx), format_id: str = Form(""), name: str = Form(),
+                page_w: float = Form(), page_h: float = Form(), margin_left: float = Form(),
+                margin_top: float = Form(), cols: int = Form(), rows: int = Form(),
+                width: float = Form(), height: float = Form(), gap_x: float = Form(0),
+                gap_y: float = Form(0), cut_lines: str = Form("")):
+    values = (name.strip() or "?", page_w, page_h, margin_left, margin_top, max(1, cols),
+              max(1, rows), width, height, gap_x, gap_y, 1 if cut_lines else 0)
+    if min(page_w, page_h, width, height) <= 0:
+        return c.redirect("/labels", "Sizes must be greater than zero.")
+    if format_id.isdigit():
+        c.con.execute(
+            "UPDATE label_format SET name=?,page_w=?,page_h=?,margin_left=?,margin_top=?,cols=?,"
+            "rows=?,width=?,height=?,gap_x=?,gap_y=?,cut_lines=? WHERE id=?", (*values, int(format_id)))
+    else:
+        c.con.execute(
+            "INSERT INTO label_format(name,page_w,page_h,margin_left,margin_top,cols,rows,width,"
+            "height,gap_x,gap_y,cut_lines) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", values)
+    return c.redirect("/labels")
+
+
+@router.post("/labels/format/{format_id}/delete")
+def delete_format(format_id: int, c: Ctx = Depends(ctx)):
+    c.con.execute("DELETE FROM label_format WHERE id=?", (format_id,))
+    return c.redirect("/labels")

@@ -14,6 +14,7 @@ from . import units
 DATA_DIR = Path(os.environ.get("DATA_DIR", "./data")).resolve()
 PHOTO_DIR = DATA_DIR / "photos"
 FILE_DIR = DATA_DIR / "files"        # attachments: datasheets, manuals, archives
+THUMB_DIR = FILE_DIR / "thumbs"      # small pictures of attachments, made again when missing
 DB_PATH = DATA_DIR / "kramkiste.db"
 
 # Everything is an item in one tree; the kind only changes how it is shown.
@@ -100,9 +101,6 @@ CREATE TABLE IF NOT EXISTS unit_def(
   of_unit TEXT NOT NULL DEFAULT '',
   offset REAL NOT NULL DEFAULT 0,
   pos INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS category(
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS attachment(
   id INTEGER PRIMARY KEY,
   item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
@@ -182,7 +180,6 @@ def init() -> None:
                                ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
-                               ("item", "category_id", "INTEGER"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "original", "TEXT NOT NULL DEFAULT ''"),
                                ("vtemplate", "drawing", "TEXT NOT NULL DEFAULT ''"),
@@ -239,9 +236,38 @@ def init() -> None:
         else:
             con.execute("INSERT INTO vtemplate(name,fields,pattern,data) VALUES(?,?,'',?)", (r["name"], fields, json.dumps(data, ensure_ascii=False)))
     con.execute("DELETE FROM itemtpl")
+    categories_to_tags(con)
     instance_id(con)          # fixed from the first start on: every printed label carries it
     con.commit()
     con.close()
+
+
+def tags_with_category(data: dict) -> dict:
+    """Template data of older versions (and of catalogues) may carry a category: it becomes one of its tags."""
+    data = dict(data)
+    category = str(data.pop("category", "") or "")
+    if category.strip():
+        data["tags"] = ", ".join(parse_tags(", ".join([str(data.get("tags", "") or ""), category])))
+    return data
+
+
+def categories_to_tags(con) -> None:
+    """Categories are gone: there are tags. Once, every category becomes a tag of its things and of its templates."""
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='category'").fetchone():
+        if any(r[1] == "category_id" for r in con.execute("PRAGMA table_info(item)")):
+            for r in con.execute("SELECT i.id, c.name FROM item i JOIN category c ON c.id=i.category_id").fetchall():
+                for t in parse_tags(r["name"]):
+                    con.execute("INSERT OR IGNORE INTO tag(item_id,tag) VALUES(?,?)", (r["id"], t))
+                refresh_search(con, r["id"])
+            con.execute("UPDATE item SET category_id=NULL")
+        con.execute("DROP TABLE category")
+    for r in con.execute("SELECT id, data FROM vtemplate WHERE data LIKE '%\"category\"%'").fetchall():
+        try:
+            data = json.loads(r["data"] or "{}")
+        except ValueError:
+            continue
+        if "category" in data:
+            con.execute("UPDATE vtemplate SET data=? WHERE id=?", (json.dumps(tags_with_category(data), ensure_ascii=False), r["id"]))
 
 
 # --------------------------------------------------------------------- settings
@@ -457,38 +483,8 @@ def parse_tags(text: str) -> list[str]:
 
 
 def _extra_text(con, item_id: int) -> str:
-    """Category, tags and values as search text."""
-    return " ".join([category_of(con, item_id)] + tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
-
-
-# -------------------------------------------------------------------- categories
-
-def categories(con) -> list[dict]:
-    """Every category with the number of things in it."""
-    return [dict(r) for r in con.execute(
-        "SELECT c.id, c.name, (SELECT COUNT(*) FROM item i WHERE i.category_id=c.id AND i.kind='thing') AS n "
-        "FROM category c ORDER BY c.name COLLATE NOCASE")]
-
-
-def category_id(con, name: str) -> int | None:
-    """The category of this name; a name not known yet makes a new one. Empty: none."""
-    name = " ".join((name or "").split())[:60]
-    if not name:
-        return None
-    row = con.execute("SELECT id FROM category WHERE name=?", (name,)).fetchone()
-    return row["id"] if row else con.execute("INSERT INTO category(name) VALUES(?)", (name,)).lastrowid
-
-
-def category_of(con, item_id: int) -> str:
-    row = con.execute("SELECT c.name FROM item i JOIN category c ON c.id=i.category_id WHERE i.id=?", (item_id,)).fetchone()
-    return row["name"] if row else ""
-
-
-def set_category(con, item_id: int, name: str, only_if_empty: bool = False) -> None:
-    if only_if_empty and con.execute("SELECT category_id FROM item WHERE id=?", (item_id,)).fetchone()["category_id"]:
-        return
-    con.execute("UPDATE item SET category_id=? WHERE id=?", (category_id(con, name), item_id))
-    refresh_search(con, item_id)
+    """Tags and values as search text."""
+    return " ".join(tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
 
 
 def template_collection(con, template_id: int) -> int | None:
@@ -501,14 +497,6 @@ def template_collection(con, template_id: int) -> int | None:
     if not str(cid or "").isdigit():
         return None
     return int(cid) if con.execute("SELECT 1 FROM collection WHERE id=?", (int(cid),)).fetchone() else None
-
-
-def template_category(con, template_id: int) -> str:
-    row = con.execute("SELECT data FROM vtemplate WHERE id=?", (template_id,)).fetchone()
-    try:
-        return (json.loads(row["data"] or "{}") if row else {}).get("category", "") or ""
-    except (ValueError, AttributeError):
-        return ""
 
 
 def refresh_search(con, item_id: int) -> None:
@@ -692,7 +680,7 @@ def templates(con) -> list[dict]:
         except ValueError:
             data = {}
         data = {"kind": data.get("kind") or "thing", "description": data.get("description", ""), "tags": data.get("tags", ""),
-                "category": data.get("category", ""), "collection_id": data.get("collection_id") or "",
+                "collection_id": data.get("collection_id") or "",
                 "compartments": data.get("compartments") or "", "contents": data.get("contents", "")}
         out.append({"id": r["id"], "name": r["name"], "fields": fields, "text": r["fields"], "pattern": r["pattern"], "data": data,
                     "drawing": r["drawing"],
@@ -796,8 +784,6 @@ def link_template(con, item_id: int, template_id: int, autoname: bool) -> None:
     """The item follows a value template: its fields are shown for it and, with autoname, its name follows the pattern."""
     con.execute("UPDATE item SET vtemplate_id=?, autoname=? WHERE id=?", (template_id, 1 if autoname else 0, item_id))
     add_tags(con, item_id, template_tags(con, template_id))
-    if template_category(con, template_id):                   # the template's category, unless one was chosen
-        set_category(con, item_id, template_category(con, template_id), only_if_empty=True)
     col = template_collection(con, template_id)
     if col and con.execute("SELECT collection_id FROM item WHERE id=?", (item_id,)).fetchone()["collection_id"] is None:
         # the template's collection, unless the place it lies in has one already (that one wins)
@@ -830,13 +816,10 @@ def apply_pattern(con, item_id: int) -> None:
 def apply_template_everywhere(con, template_id: int) -> int:
     ids = [r[0] for r in con.execute("SELECT id FROM item WHERE vtemplate_id=?", (template_id,))]
     tags = template_tags(con, template_id)
-    category = template_category(con, template_id)
     for i in ids:
         apply_pattern(con, i)
         if tags:
             add_tags(con, i, tags)
-        if category:
-            set_category(con, i, category, only_if_empty=True)
     return len(ids)
 
 
@@ -1257,6 +1240,11 @@ def purge_trash(con, trash_id: int | None = None) -> None:
         for f in data.get("files", []):
             if f["stored"] not in keep_files:
                 (FILE_DIR / f["stored"]).unlink(missing_ok=True)
+                drop_thumb(f["stored"])
+
+
+def drop_thumb(stored: str) -> None:
+    (THUMB_DIR / (stored.rsplit(".", 1)[0] + ".webp")).unlink(missing_ok=True)
 
 
 def number(text: str) -> float | None:
@@ -1357,7 +1345,7 @@ def shop_lists(con, user_id: int | None = None) -> list[dict]:
 def shopping_list(con, horizon: int = 30, user_id: int | None = None) -> list[dict]:
     """The shopping list, per collection: things below their minimum (with how many are missing) and things
     that will get there within `horizon` days if they are taken out as fast as so far.
-    [{name, low: [...], soon: [...]}]"""
+    [{id (0: without), name, low: [...], soon: [...]}]"""
     rates = consumption(con)
     hidden = {r[0] for r in con.execute("SELECT collection_id FROM hidden WHERE user_id=?", (user_id,))} if user_id else set()
     names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM collection")}
@@ -1382,7 +1370,7 @@ def shopping_list(con, horizon: int = 30, user_id: int | None = None) -> list[di
             continue
         d = _hit(con, r)
         d.update(entry[1], total=_fmt_number(total), minimum=r["min_quantity"])
-        group = groups.setdefault(r["collection_id"], {"name": names.get(r["collection_id"], ""), "low": [], "soon": []})
+        group = groups.setdefault(r["collection_id"], {"id": r["collection_id"] or 0, "name": names.get(r["collection_id"], ""), "low": [], "soon": []})
         group[entry[0]].append(d)
     for g in groups.values():
         g["soon"].sort(key=lambda d: d["days"])
@@ -1660,7 +1648,6 @@ def _hit(con, r) -> dict:
     d["path"] = path_text(con, r["id"])
     d["tags"] = tags_of(con, r["id"])
     d["ident"] = ident(con, r["id"]) if r["kind"] == "thing" else ""
-    d["category"] = category_of(con, r["id"]) if r["kind"] == "thing" else ""
     extra = con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid", (r["id"],)).fetchall()
     if extra:
         d["also"] = [path_text(con, e["parent_id"], True) for e in extra]

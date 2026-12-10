@@ -532,7 +532,7 @@
  "minimum in about {n} days": "Mindestbestand in ca. {n} Tagen",
  "empty in about {n} days": "leer in ca. {n} Tagen",
  "{have} in stock, {taken} taken out in {days} days": "{have} da, {taken} entnommen in {days} Tagen",
- "Per collection: what is below its minimum, and what will be within 30 days if it is taken out as fast as so far. The pace comes from the − buttons of the last 90 days.": "Pro Sammlung: was unter dem Mindestbestand ist, und was es in 30 Tagen sein wird, wenn weiter so schnell entnommen wird. Das Tempo kommt aus den Entnahmen (−) der letzten 90 Tage.",
+ "What is below its minimum, and what will be within 30 days if it is taken out as fast as so far. The pace comes from the − buttons of the last 90 days.": "Was unter dem Mindestbestand ist, und was es in 30 Tagen sein wird, wenn weiter so schnell entnommen wird. Das Tempo kommt aus den Entnahmen (−) der letzten 90 Tage.",
  "Nothing to buy: everything is above its minimum, and nothing is running out quickly.": "Nichts zu kaufen: Alles liegt über dem Mindestbestand, und nichts geht schnell zur Neige.",
  "Set the minimum on the page of a thing.": "Den Mindestbestand stellst du auf der Seite eines Dings ein.",
  "Zoom in": "Vergrößern",
@@ -753,8 +753,10 @@
  "Put on the list: name or anything": "Auf die Liste: Name oder was auch immer",
  "Qty": "Menge",
  "Remove bought ones": "Gekaufte entfernen",
- "Nothing on this list. Put things on it from Running low, from the page of a thing or with the field above.": "Auf dieser Liste steht nichts. Setz Dinge von „Geht zur Neige“, von der Seite eines Dings oder mit dem Feld oben drauf.",
+ "Nothing on this list. Put things on it from Running low below, from the page of a thing or with the field above.": "Auf dieser Liste steht nichts. Setz Dinge aus „Geht zur Neige“ weiter unten, von der Seite eines Dings oder mit dem Feld oben drauf.",
  "Create a collection first; every collection has its own shopping list.": "Leg zuerst eine Sammlung an; jede Sammlung hat ihre eigene Einkaufsliste.",
  "Nothing goes on the shopping list by itself: the cart button puts it there.": "Auf die Einkaufsliste kommt nichts von selbst: Der Wagen-Knopf setzt es drauf.",
- "Add a description": "Beschreibung hinzufügen"
+ "Add a description": "Beschreibung hinzufügen",
+ "Fill in by hand": "Von Hand ausfüllen",
+ "Open the form": "Formular öffnen"
 }

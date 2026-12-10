@@ -37,12 +37,6 @@
   <span class="muted unit">{{ stocks[0].unit if stocks else "" }}</span>
 </form>
 </div>
-<form method="post" action="/i/{{ item.id }}/category" class="category-line" data-autosubmit>
-  <label class="muted" for="cat-{{ item.id }}">{{ _("Category") }}</label>
-  <input id="cat-{{ item.id }}" name="category" value="{{ category }}" list="category-names" autocomplete="off" placeholder="{{ _('none yet – type or choose') }}">
-  <datalist id="category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
-  <button class="link" hidden>{{ _("Save") }}</button>
-</form>
 {% if col_fields %}
 <form method="post" action="/i/{{ item.id }}/props" class="col-values" data-colvalues>
   <small class="muted">{{ _("Fields of {name}", name=col_name) }}</small>
@@ -166,7 +160,7 @@
   {% if files %}<div class="list files">{% for f in files %}
     <div class="row file-row">
       <a class="grow" href="/file/{{ f.id }}/{{ f.name|urlencode }}"{% if f.type == "application/pdf" or f.type.startswith("image/") %} target="_blank" rel="noopener"{% endif %}>
-        <span class="file-ext">{{ f.name.rsplit(".", 1)[-1][:4]|upper if "." in f.name else "?" }}</span> {{ f.name }}
+        {% if f.thumb %}<img class="file-thumb" src="/file/{{ f.id }}/thumb" alt="" loading="lazy">{% else %}<span class="file-ext">{{ f.name.rsplit(".", 1)[-1][:4]|upper if "." in f.name else "?" }}</span>{% endif %} {{ f.name }}
         <small class="muted">{{ f.size|filesize }}</small></a>
       <form method="post" action="/file/{{ f.id }}/delete" data-confirm="{{ _('Delete this file?') }}"><button class="link" title="{{ _('Delete') }}">×</button></form>
     </div>{% endfor %}

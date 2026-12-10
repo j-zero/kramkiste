@@ -3,7 +3,7 @@
 {% block content %}
 <h1>{{ _("Inventory") }}</h1>
 {{ invseg(_, "container", counts) }}
-{{ searchbar(_, "", "container", "", col) }}
+{{ searchbar(_, "", "container", col) }}
 {{ colfilter(_, cols, col, "/inventory?by=container") }}
 <input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">
 <div class="list" id="thing-list" data-bulk>

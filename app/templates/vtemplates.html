@@ -55,8 +55,6 @@
     </select>
     <small class="muted">{{ _("Things from this template go into it, unless their place belongs to a collection already.") }}</small>
   </label>{% endif %}
-  <label>{{ _("Category") }}<input name="category" value="{{ edit.data.category if edit }}" list="category-names" autocomplete="off" placeholder="{{ _('e.g. Resistors') }}"></label>
-  <datalist id="category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
   <div class="field">{{ _("Tags") }}<input name="tags" value="{{ edit.data.tags if edit }}" autocomplete="off" data-taginput data-new="{{ _('new tag') }}" data-remove="{{ _('Remove') }}"></div>
   <label>{{ _("Description") }}<textarea name="description" rows="2">{{ edit.data.description if edit }}</textarea></label>
   <details {{ "open" if edit and (edit.data.compartments or edit.data.contents) }}>

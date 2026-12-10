@@ -13,7 +13,7 @@ Stick a QR label on a box (or just give it a name), say what is inside, and find
   ("same part is already in box 19"). Every AI result lands in an editable form first.
 - **Works on Android** in the browser or with the small app in `android/` (camera scan, photos).
 - **Values with units** (`4k7`, `1000 Ohm`, `1/4"`) are searched by their number, things have free
-  categories, and every user picks a colour theme.
+  tags, and every user picks a colour theme.
 
 ## Screenshots
 
@@ -79,13 +79,12 @@ pick an existing object or create a new one; nothing is free text.
   A unit can be converted (`1 Zoll = 2.54 cm`; Zoll, ft, lb, oz and °F are there from the start):
   its values stay written as they are (`1/4 Zoll`), show the main unit next to them (`≈ 6.35 mm`) and
   are found by it within 1 % (`6.3 mm` finds `1/4"`).
-- **Categories.** Every thing has one category, typed or chosen on its page, in the form or given by
-  its template (changing it there changes all its things). *Menu → Categories* renames, joins and
-  deletes them; the AI proposes one.
+- **Tags.** Things carry free tags, typed on their page, in the form or given by their template; the AI
+  proposes some and reuses existing ones. (Categories of older versions became tags.)
 - **Uncertain quantities.** A quantity can be a range (`10-12`) or about (`ca. 10`); − and + move it
   as a whole (`9-11`). Containers need no code: a name such as *Bag of chicken* is enough.
 - **Fields per collection.** A collection can name fields every thing in it has (order number, plug,
-  battery …, same notation as template fields); a thing's page shows them to fill in under its category.
+  battery …, same notation as template fields); a thing's page shows them to fill in.
   A collection can also have *tables*: named columns such as *supplier | order number | URL* for electronics
   or *supplier | order number* for food; with *several rows allowed* a thing gets one row per supplier.
   A URL gets a link.
@@ -106,7 +105,7 @@ pick an existing object or create a new one; nothing is free text.
 - **Booking in plain words.** On *Ask*, "took two 10k lin pots" or "5 more AA batteries" makes the AI
   propose the booking (thing, place, quantity before and after); one tap on *Book* carries it out.
 - **Mass editing.** In the inventory lists and the search, *Select* puts a box in front of every entry
-  (*All shown* takes what the filters leave); one form then changes collection, category, tags or place
+  (*All shown* takes what the filters leave); one form then changes collection, tags or place
   of all of them; only what is filled in changes.
 - **Search suggestions.** While typing in the search the matching things appear with photo, place and
   quantity (`Potentiometer 5k`).
@@ -114,7 +113,7 @@ pick an existing object or create a new one; nothing is free text.
   things per cell. Compartments can be renamed in the grid, merged, split and swapped. With the AI a
   photo of a box creates its compartments and takes printed labels as their names; the things the AI
   believes to see are only proposed and added with one button.
-- **Places tab and shelf view.** The *Places* tab shows everything as a tree; tap ⇅ on an entry and
+- **Tree and shelf view.** *Inventory → By place* shows everything as a tree; tap ⇅ on an entry and
   then the place it belongs to (or drag it on a computer). A place can be set up as a shelf with
   slots (`4x5`) in which its boxes are rearranged by tapping or dragging.
 - **Marks on photos.** On any photo you can tap where a box or thing is. Its page then shows the photo
@@ -138,11 +137,11 @@ pick an existing object or create a new one; nothing is free text.
 - **Place hints.** A thing without a place shows where similar things (same template, similar name)
   lie; one tap puts it there.
 - **Quantities, running low and shopping lists.** +/- on the thing and directly in the contents list of a box.
-  A minimum stock per thing feeds *Running low*: per collection the things below their minimum (with how
-  many are missing) and those that will get there within 30 days if they are taken out as fast as in the
-  last 90 days (from the − buttons); it narrows to templates and tags (only the resistors).
-  Every collection has its own *shopping list*. Nothing lands there by itself: the cart button on Running
-  low (with the missing quantity) or on a thing's page puts it there, free text goes in with the field on
+  Every collection has its own *shopping list*. Below its entries, *Running low* proposes the things of the
+  collection below their minimum (with how many are missing) and those that will get there within 30 days
+  if they are taken out as fast as in the last 90 days (from the − buttons); the proposals narrow to
+  templates and tags (only the resistors). Nothing lands on the list by itself: the cart button there
+  (with the missing quantity) or on a thing's page puts it there, free text goes in with the field on
   top. Entries are ticked off when bought, bought ones are cleared, the open ones copy as text.
 - **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory.
 - **History and trash.** Every change is logged with user and time. Deleted items stay in the

@@ -274,9 +274,9 @@ def test_label_pages_and_unused_codes(client):
 def test_new_place_shortcuts(client):
     home = client.get("/").text
     assert 'href="/new"' in home and 'href="/new?kind=place"' not in home          # one "New", it asks what
-    what = client.get("/new").text
-    for href in ("/new?kind=thing", "/new?kind=container", "/new?kind=place", "/templates/new"):
-        assert f'href="{href}"' in what, href
+    what = client.get("/new").text          # one start page: kind, then photo, text or the form by hand
+    assert 'action="/assistant"' in what and 'action="/new"' in what and 'name="nocode"' in what and 'href="/templates/new"' in what
+    assert 'value="place"' in what and 'value="container"' in what and 'value="thing"' in what
     page = client.get("/new?kind=place").text
     assert '<option value="place" selected>' in page and 'name="code"' in page    # the form at once, no label step
     thing = client.get("/new?kind=thing").text
@@ -301,8 +301,9 @@ def test_places_tab(client):
     con = db.connect()
     cellar = db.create(con, "place", "Cellar zq"); shelf = db.create(con, "place", "Shelf zq4", cellar)
     box = db.create(con, "container", "Box zqbox", shelf); db.create(con, "thing", "zqthing 10k", box); con.commit(); con.close()
-    page = client.get("/places").text
-    assert 'href="/places"' in client.get("/inventory?by=place").text and "Cellar zq" in page and "Shelf zq4" in page
+    assert client.get("/places").headers["location"] == "/inventory?by=place"
+    page = client.get("/inventory?by=place").text
+    assert "Cellar zq" in page and "Shelf zq4" in page and "/places/add" in page
     assert "Box zqbox" in page and "zqthing" in page and "data-mover" in page          # everything by place, movable
 
 
@@ -342,7 +343,7 @@ def test_instance_info_is_public(client):
 
 def test_landing_page_tiles(client):
     page = client.get("/").text
-    for href in ("/scan", "/assistant", "/new", "/places", "/inventory", "/labels", "/collections", "/settings"):
+    for href in ("/scan", "/new", "/inventory", "/shopping", "/settings"):
         assert f'class="tile' in page and f'href="{href}"' in page, href
 
 
@@ -767,7 +768,7 @@ def test_templates_are_seeded_and_item_template_from_scratch(client, monkeypatch
     assert "Zzbox24" in client.get(f"/templates/{tpl['id']}").text
     client.post("/templates", data={"tid": str(tpl["id"]), "name": "Zzbox24 renamed", "kind": "container"})      # renaming keeps the template
     assert db.template_by_name(db.connect(), "Zzbox24 renamed")["id"] == tpl["id"]
-    assert "/templates" in client.get("/").text and "/templates" in client.get("/new").text
+    assert "/templates" in client.get("/settings").text and "/templates" in client.get("/new").text
 
 
 def test_scan_result_codes_barcodes_and_text(client, monkeypatch):
@@ -838,9 +839,9 @@ def test_quick_adjust_minimum_history_trash_and_export(client):
     r = client.post(f"/i/{thing}/adjust", data={"direction": "-", "place": str(box)}, headers={"X-Fetch": "1"})
     assert r.json() == {"quantity": "4"}
     client.post(f"/i/{thing}/min", data={"value": "10"})
-    assert "Wscrew" in client.get("/low").text and "6 missing" in client.get("/low").text and "Running low" in client.get("/").text
+    assert "Wscrew" in client.get("/shopping?c=0").text and "6 missing" in client.get("/shopping?c=0").text and "Running low" in client.get("/").text
     client.post(f"/i/{thing}/min", data={"value": "2"})
-    assert "Wscrew" not in client.get("/low").text
+    assert "Wscrew" not in client.get("/shopping?c=0").text
     history = client.get("/history").text
     assert "Wscrew" in history and "5 → 4" in history and "anna" in history
     assert "5 → 4" in client.get(f"/i/{thing}").text
@@ -938,11 +939,11 @@ def test_inventory_by_container(client):
 
 
 def test_header_tabs_are_icons_and_mark_the_current_page(client):
-    page = client.get("/templates").text
-    assert 'href="/templates" data-tip="Templates" aria-label="Templates" class=" on" aria-current="page"' in page
+    page = client.get("/templates").text           # templates live under Settings
+    assert 'href="/settings" data-tip="Settings" aria-label="Settings" class=" on" aria-current="page"' in page
     assert 'href="/inventory" data-tip="Inventory" aria-label="Inventory" class="">' in page
-    assert "data-burger" in page and 'class="phone-only"' in page and 'href="/places" data-tip="Places"' in page      # phone: burger menu; Places is a tab of its own
-    assert 'class="on-wide"' in client.get("/assistant").text
+    assert "data-burger" not in page and 'href="/places"' not in page and 'href="/assistant"' not in page and 'href="/categories"' not in page
+    assert 'href="/new" data-tip="New" aria-label="New" class=" on"' in client.get("/assistant").text
     assert page.count('aria-current="page"') == 1 and "<h1>Inventory</h1>" in client.get("/inventory").text
 
 
@@ -1268,9 +1269,8 @@ def test_edit_form_moves_the_item(client):
 
 def test_places_tab_moves_entries(client):
     con = db.connect(); room = db.create(con, "place", "Kammer Z"); shelf = db.create(con, "place", "Regal Z"); nut = db.create(con, "thing", "Mutter Z", shelf); con.commit(); con.close()
-    page = client.get("/places").text
-    assert 'href="/places"' in page and "data-mover" in page and f'data-node="{nut}"' in page and "data-pick" in page
-    assert "<div class=\"tree-root\" data-mover" not in client.get("/inventory?by=place").text
+    page = client.get("/inventory?by=place").text
+    assert "data-mover" in page and f'data-node="{nut}"' in page and "data-pick" in page
     fetch = {"X-Fetch": "1"}
     assert client.post(f"/i/{shelf}/move", data={"target_id": str(room)}, headers=fetch).json() == {"ok": True, "error": ""}
     assert db.connect().execute("SELECT parent_id FROM item WHERE id=?", (shelf,)).fetchone()[0] == room
@@ -1424,7 +1424,7 @@ def test_shopping_list_per_collection_with_forecast(client):
     assert [(i["name"], i["missing"]) for i in g["low"]] == [("Mutter S", "7")]
     assert [i["name"] for i in g["soon"]] == ["Kabelbinder S"] and g["soon"][0]["days"] == 28 and g["soon"][0]["until"] == "empty"
     con.close()
-    page = client.get("/low").text
+    page = client.get(f"/shopping?c={col}").text
     assert "Shopping list" in page and "Werkstatt S" in page and "7 missing" in page and "empty in about 28 days" in page and "Schraube S" not in page
 
 
@@ -1441,24 +1441,19 @@ def test_values_are_kept_in_the_main_unit_and_found_by_number(client):
     assert not any(h["id"] == t for h in db.search(db.connect(), "10k", None, True))
 
 
-def test_things_have_free_categories(client):
-    client.post("/templates", data={"name": "Cres", "kind": "thing", "fields": "Value [Ω]: 1k", "category": "Widerstände"})
-    tid = db.template_by_name(db.connect(), "Cres")["id"]
-    client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Cres", "tplvalues": "Value: 1k"})
+def test_categories_of_older_versions_become_tags(client):
     con = db.connect()
-    t = con.execute("SELECT id FROM item WHERE vtemplate_id=?", (tid,)).fetchone()[0]
-    assert db.category_of(con, t) == "Widerstände"                          # from the template
-    client.post(f"/i/{t}/category", data={"category": "Bauteile"})            # a new name makes a new category
-    assert db.category_of(db.connect(), t) == "Bauteile"
-    assert {c["name"] for c in db.categories(db.connect())} >= {"Widerstände", "Bauteile"}
-    page = client.get("/search?cat=%d" % db.connect().execute("SELECT id FROM category WHERE name='Bauteile'").fetchone()[0]).text
-    assert f"/i/{t}\"" in page and "Category: Bauteile" in page, page[page.find("<main"):][:1500]
-    assert any(h["id"] == t for h in db.search(db.connect(), "bauteile", None, True))
-    cid = db.connect().execute("SELECT id FROM category WHERE name='Bauteile'").fetchone()[0]
-    client.post(f"/categories/{cid}/rename", data={"name": "Widerstände"})   # same name: both join
-    assert db.category_of(db.connect(), t) == "Widerstände" and "Bauteile" not in {c["name"] for c in db.categories(db.connect())}
-    assert "Widerstände" in client.get("/categories").text
-
+    con.execute("CREATE TABLE category(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+    if not any(r[1] == "category_id" for r in con.execute("PRAGMA table_info(item)")):
+        con.execute("ALTER TABLE item ADD COLUMN category_id INTEGER")
+    cid = con.execute("INSERT INTO category(name) VALUES('Widerstände')").lastrowid
+    t = db.create(con, "thing", "Zzalt"); con.execute("UPDATE item SET category_id=? WHERE id=?", (cid, t))
+    con.execute("""INSERT INTO vtemplate(name,fields,pattern,data) VALUES('Zzaltvorlage','','','{"kind": "thing", "tags": "teile", "category": "Bauteile"}')""")
+    db.categories_to_tags(con); con.commit()
+    assert db.tags_of(con, t) == ["widerstände"] and any(h["id"] == t for h in db.search(con, "widerstände", None, True))
+    assert not con.execute("SELECT 1 FROM sqlite_master WHERE name='category'").fetchone()
+    assert db.template_by_name(con, "Zzaltvorlage")["data"]["tags"] == "teile, bauteile"
+    assert client.get("/categories").status_code == 404 and "Category" not in client.get(f"/i/{t}").text
 
 def test_collection_can_be_set_below_the_top(client):
     con = db.connect()
@@ -1474,22 +1469,6 @@ def test_collection_can_be_set_below_the_top(client):
     new = db.create(con, "thing", "Zzbohnen", freezer)                 # put in later: takes it over
     assert con.execute("SELECT collection_id FROM item WHERE id=?", (new,)).fetchone()[0] == cid
     con.rollback()
-
-
-def test_changing_the_template_category_changes_its_things(client):
-    client.post("/templates", data={"name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Teile"})
-    tid = db.template_by_name(db.connect(), "Kres")["id"]
-    for v in ("1k", "2k"):
-        client.post("/new", data={"kind": "thing", "tplid": str(tid), "tplname": "Kres", "tplvalues": f"Value: {v}"})
-    ids = [r[0] for r in db.connect().execute("SELECT id FROM item WHERE vtemplate_id=?", (tid,))]
-    client.post(f"/i/{ids[1]}/category", data={"category": "Sonderfall"})
-    client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
-    con = db.connect()
-    assert [db.category_of(con, i) for i in ids] == ["Widerstände", "Widerstände"]
-    client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
-    client.post(f"/i/{ids[1]}/category", data={"category": "Sonderfall"})     # saving unchanged keeps own choices
-    client.post("/templates", data={"tid": str(tid), "name": "Kres", "kind": "thing", "fields": "Value [Ω]: 1k | 2k", "category": "Widerstände"})
-    assert db.category_of(db.connect(), ids[1]) == "Sonderfall"
 
 
 def test_search_suggestions_while_typing(client):
@@ -1648,16 +1627,16 @@ def test_login_name_and_display_name(client):
     assert who == "" or db.shown_names(con).get(who, who) in ("Der Admin", who)
 
 
-def test_thing_choices_carry_collection_category_and_words(client):
+def test_thing_choices_carry_collection_and_words(client):
     con = db.connect()
     food = con.execute("INSERT INTO collection(name) VALUES('Zzküche')").lastrowid
     shelf = db.create(con, "place", "Zzvorrat"); db.set_collection(con, shelf, food)
-    t = db.create(con, "thing", "Zzmehl", shelf); db.add_tags(con, t, ["backen"]); db.set_category(con, t, "Zzzutaten")
+    t = db.create(con, "thing", "Zzmehl", shelf); db.add_tags(con, t, ["backen"])
     con.commit()
     data = client.get("/api/thing-choices").json()
     e = next(x for x in data["things"] if x["name"] == "Zzmehl")
-    assert e["category"] == "Zzzutaten" and food in e["collections"] and "backen" in e["words"]
-    assert any(c["id"] == food for c in data["collections"]) and "Zzzutaten" in data["categories"]
+    assert food in e["collections"] and "backen" in e["words"]
+    assert any(c["id"] == food for c in data["collections"])
     assert f'data-collection="{food}"' in client.get(f"/i/{shelf}").text
 
 
@@ -1668,17 +1647,15 @@ def test_mass_editing(client):
     a = db.create(con, "thing", "Zzmasse1"); b = db.create(con, "thing", "Zzmasse2"); box = db.create(con, "container", "Zzmassbox")
     con.commit()
     assert "data-bulk" in client.get("/inventory?by=thing&col=0").text
-    r = client.post("/bulk", data={"ids": f"{a},{b},{box}", "collection": str(food), "category": "Zzkat", "tags": "massig",
+    r = client.post("/bulk", data={"ids": f"{a},{b},{box}", "collection": str(food), "tags": "massig",
                                    "target_text": "Zzmassregal", "back": "/inventory?by=thing&col=0"}, follow_redirects=False)
     assert r.headers["location"].startswith("/inventory?by=thing&col=0")
     con = db.connect()
     for i in (a, b, box):
         it = db.item(con, i)
         assert it["collection_id"] == food and it["parent_id"] == shelf and "massig" in db.tags_of(con, i)
-    assert db.category_of(con, a) == "Zzkat" and db.category_of(con, box) == ""        # categories only for things
-    client.post("/bulk", data={"ids": f"{a}", "clear_category": "1", "collection": ""})   # empty: unchanged
-    con = db.connect()
-    assert db.category_of(con, a) == "" and db.item(con, a)["collection_id"] == food
+    client.post("/bulk", data={"ids": f"{a}", "collection": ""})   # empty: unchanged
+    assert db.item(db.connect(), a)["collection_id"] == food
     assert client.post("/bulk", data={"ids": f"{a}", "back": "//evil"}, follow_redirects=False).headers["location"].startswith("/inventory")
 
 
@@ -1878,15 +1855,17 @@ def test_units_have_spoken_names(client):
 
 def test_template_export_import_and_catalogue(client, monkeypatch):
     import io, json as _json
-    client.post("/templates", data={"name": "Zzexport", "fields": "Wert [Ω]: 1k | 10k", "pattern": "Zzexport {Wert}", "category": "Zzkat"})
+    client.post("/templates", data={"name": "Zzexport", "fields": "Wert [Ω]: 1k | 10k", "pattern": "Zzexport {Wert}", "tags": "zzkat"})
     doc = client.get("/templates/export.json").json()
-    assert doc["format"] == "kramkiste-templates" and any(t["name"] == "Zzexport" and t["data"]["category"] == "Zzkat" for t in doc["templates"])
+    assert doc["format"] == "kramkiste-templates" and any(t["name"] == "Zzexport" and t["data"]["tags"] == "zzkat" for t in doc["templates"])
+    doc["templates"] = [dict(t, data=dict(t["data"], category="Zzalt")) for t in doc["templates"]]       # files of older versions
     # import: same name is skipped, a new one added; rubbish is refused
     doc["templates"] = [dict(t, name="Zzimportiert") if t["name"] == "Zzexport" else t for t in doc["templates"]]
     r = client.post("/templates/import", files={"file": ("t.json", io.BytesIO(_json.dumps(doc).encode()), "application/json")}, follow_redirects=False)
     assert "1" in r.headers["location"]
     con = db.connect()
     assert con.execute("SELECT pattern FROM vtemplate WHERE name='Zzimportiert'").fetchone()[0] == "Zzexport {Wert}"
+    assert db.template_by_name(con, "Zzimportiert")["data"]["tags"] == "zzkat, zzalt"
     r = client.post("/templates/import", files={"file": ("t.json", io.BytesIO(b"nonsense"), "application/json")}, follow_redirects=False)
     assert "No%20templates" in r.headers["location"]
     # default catalogue: electronics with drawings, chosen ones are added
@@ -1922,13 +1901,13 @@ def test_shopping_list_filters_by_tag_and_template(client):
     con.execute("UPDATE item SET vtemplate_id=? WHERE id=?", (tid, r1))
     con.execute("INSERT INTO tag(item_id, tag) VALUES(?, 'zzlöten')", (r2,))
     con.commit(); con.close()
-    page = client.get("/low").text
+    page = client.get("/shopping?c=0").text
     assert all(n in page for n in ("Zz 220 Ohm", "Zz Schrumpfschlauch", "Zz Kabel")) and "Zzwiderstand" in page and "zzlöten" in page
-    page = client.get("/low", params={"tpl": tid}).text
+    page = client.get("/shopping", params={"c": 0, "tpl": tid}).text
     assert "Zz 220 Ohm" in page and "Zz Schrumpfschlauch" not in page and "Zz Kabel" not in page and "Show everything" in page
-    page = client.get("/low", params={"tag": "zzlöten"}).text
+    page = client.get("/shopping", params={"c": 0, "tag": "zzlöten"}).text
     assert "Zz Schrumpfschlauch" in page and "Zz 220 Ohm" not in page
-    assert "Nothing to buy with this filter" in client.get("/low", params={"tag": "zzlöten", "tpl": tid}).text
+    assert "Nothing to buy with this filter" in client.get("/shopping", params={"c": 0, "tag": "zzlöten", "tpl": tid}).text
 
 
 def test_shopping_list_per_collection_is_kept_by_hand(client):
@@ -1938,13 +1917,14 @@ def test_shopping_list_per_collection_is_kept_by_hand(client):
     poti = db.create(con, "thing", "Zzpoti", box, "", "1")
     con.execute("UPDATE item SET min_quantity='5' WHERE id=?", (poti,))
     con.commit(); con.close()
-    # below the minimum, but not on the list by itself
+    # below the minimum: suggested under Running low, but not on the list by itself
     page = client.get(f"/shopping?c={col}").text
-    assert "Zzelektronik" in page and "Zzpoti" not in page
-    assert "Put on the shopping list" in client.get("/low").text
+    assert "Zzelektronik" in page and "Zzpoti" in page and "Put on the shopping list" in page
+    assert db.connect().execute("SELECT COUNT(*) FROM shop WHERE item_id=?", (poti,)).fetchone()[0] == 0
+    assert client.get("/low").headers["location"] == "/shopping"
     # from Running low: with the missing quantity, back to where it came from; twice is still one entry
-    r = client.post("/shopping/add", data={"item_id": poti, "quantity": "4", "back": "/low"}, follow_redirects=False)
-    assert r.headers["location"].startswith("/low")
+    r = client.post("/shopping/add", data={"item_id": poti, "quantity": "4", "back": f"/shopping?c={col}"}, follow_redirects=False)
+    assert r.headers["location"].startswith(f"/shopping?c={col}")
     client.post("/shopping/add", data={"item_id": poti, "back": f"/i/{poti}"})
     rows = db.connect().execute("SELECT id, collection_id, quantity, done FROM shop WHERE item_id=?", (poti,)).fetchall()
     assert [(r[1], r[2], r[3]) for r in rows] == [(col, "4", 0)]
@@ -1972,3 +1952,25 @@ def test_description_is_edited_on_the_item_page(client):
     assert client.post(f"/i/{t}/description", data={"description": "Drei Potis\nmit Mutter"}, headers={"x-fetch": "1"}).json() == {"ok": True}
     assert db.item(db.connect(), t)["description"] == "Drei Potis\nmit Mutter"
     assert any(h["id"] == t for h in db.search(db.connect(), "Mutter", None, True))
+
+
+def test_attached_pictures_and_pdfs_show_a_preview(client):
+    from PIL import Image
+    from reportlab.pdfgen import canvas
+    con = db.connect(); t = db.create(con, "thing", "Zzdatenblatt"); con.commit(); con.close()
+    png = io.BytesIO(); Image.new("RGB", (1200, 800), "red").save(png, "PNG")
+    pdf = io.BytesIO(); doc = canvas.Canvas(pdf); doc.drawString(100, 750, "Datenblatt"); doc.save()
+    client.post(f"/i/{t}/files", files=[("file", ("bild.png", png.getvalue(), "image/png")), ("file", ("blatt.pdf", pdf.getvalue(), "application/pdf")),
+                                        ("file", ("pack.zip", b"PK\x05\x06" + b"\0" * 18, "application/zip"))])
+    rows = {r["name"]: r for r in db.connect().execute("SELECT * FROM attachment WHERE item_id=?", (t,))}
+    page = client.get(f"/i/{t}").text
+    for name in ("bild.png", "blatt.pdf"):
+        assert f'src="/file/{rows[name]["id"]}/thumb"' in page, name
+        r = client.get(f"/file/{rows[name]['id']}/thumb")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
+        assert max(Image.open(io.BytesIO(r.content)).size) <= 320
+    assert f'src="/file/{rows["pack.zip"]["id"]}/thumb"' not in page and client.get(f"/file/{rows['pack.zip']['id']}/thumb").status_code == 404
+    thumb = db.THUMB_DIR / (rows["bild.png"]["stored"].rsplit(".", 1)[0] + ".webp")
+    assert thumb.is_file()
+    client.post(f"/file/{rows['bild.png']['id']}/delete")
+    assert not thumb.is_file()

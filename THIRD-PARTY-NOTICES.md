@@ -12,6 +12,6 @@ keeps its own license:
 - The Android app (`android/`) uses Google's ML Kit code scanner
   (`com.google.android.gms:play-services-code-scanner`) under the terms of Google Play services.
 
-Python dependencies (FastAPI, Uvicorn, Jinja2, python-multipart, ReportLab, Segno,
-Anthropic SDK) are installed from PyPI at build time under their own licenses and are not
+Python dependencies (FastAPI, Uvicorn, Jinja2, python-multipart, ReportLab, Segno, Pillow,
+pypdfium2 with PDFium, Anthropic SDK) are installed from PyPI at build time under their own licenses and are not
 part of this repository.

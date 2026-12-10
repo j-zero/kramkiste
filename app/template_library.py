@@ -9,9 +9,9 @@ def _f(name: str, unit: str = "", options: str = "") -> str:
 
 def library(_) -> list[dict]:
     """_ is the translator of the user's language."""
-    def tpl(name, fields, pattern, category, drawing="", description=""):
+    def tpl(name, fields, pattern, tag, drawing="", description=""):
         return {"name": name, "fields": "\n".join(fields), "pattern": pattern, "drawing": EXAMPLES.get(drawing, ""),
-                "data": {"kind": "thing", "category": category, "description": description}}
+                "data": {"kind": "thing", "tags": tag.lower(), "description": description}}
 
     def p(*names):                                   # "{Value} {Power}"
         return " ".join("{" + n + "}" for n in names)

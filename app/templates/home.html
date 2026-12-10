@@ -8,13 +8,9 @@
 </form>
 <nav class="tiles" aria-label="{{ _('Start') }}">
   <a class="tile main" href="/scan"><span class="ti">{{ icon("scan") }}</span>{{ _("Scan") }}</a>
-  <a class="tile main" href="/assistant"><span class="ti">{{ icon_ai(34, ai) }}</span>{{ _("AI assistant") if ai else _("Photo") }}</a>
-  <a class="tile main" href="/new"><span class="ti">{{ icon("plus") }}</span>{{ _("New") }}</a>
-  <a class="tile" href="/places"><span class="ti">{{ icon("home") }}</span>{{ _("Places") }}</a>
-  <a class="tile" href="/inventory"><span class="ti">{{ icon("box") }}</span>{{ _("Inventory") }}</a>
-  <a class="tile" href="/templates"><span class="ti">{{ icon("copy") }}</span>{{ _("Templates") }}</a>
-  <a class="tile" href="/labels"><span class="ti">{{ icon("tag") }}</span>{{ _("Labels") }}</a>
-  <a class="tile" href="/collections"><span class="ti">{{ icon("folder") }}</span>{{ _("Collections") }}</a>
+  <a class="tile main" href="/new"><span class="ti">{{ icon_ai(34, ai) }}</span>{{ _("New") }}</a>
+  <a class="tile main" href="/inventory"><span class="ti">{{ icon("box") }}</span>{{ _("Inventory") }}</a>
+  <a class="tile" href="/shopping"><span class="ti">{{ icon("cart") }}</span>{{ _("Shopping list") }}</a>
   <a class="tile" href="/settings"><span class="ti">{{ icon("settings") }}</span>{{ _("Settings") }}</a>
 </nav>
 
@@ -23,7 +19,7 @@
 <div class="list">{% for i in drafts %}{{ row(i, true) }}{% endfor %}</div>
 {% endif %}
 {% if low %}
-<h2>{{ _("Running low") }} <a class="muted" href="/low">{{ low|length }}</a> <a class="button small-btn" href="/shopping">{{ _("Shopping list") }}</a></h2>
+<h2>{{ _("Running low") }} <a class="muted" href="/shopping">{{ low|length }}</a> <a class="button small-btn" href="/shopping">{{ _("Shopping list") }}</a></h2>
 <div class="list">{% for i in low %}{{ row(i, true) }}{% endfor %}</div>
 {% endif %}
 {% if favorites %}

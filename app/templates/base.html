@@ -9,29 +9,19 @@
 <link rel="icon" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 </head>
-<body data-l-all="{{ _('Show all hits') }}" data-l-all-short="{{ _('All') }}" data-l-select="{{ _('Select') }}" data-l-replace="{{ _('Replace the drawing with the example?') }}" data-l-chosen="{{ _('selected') }}" data-l-collection="{{ _('Collection') }}" data-l-category="{{ _('Category') }}" data-si-units="{{ si_units|tojson|forceescape }}" data-units="{{ all_units|tojson|forceescape }}" data-instance="{{ instance_ids }}" data-l-qty="{{ _('Quantity') }}" data-l-existing="{{ _('Existing thing') }}" data-l-existing-filter="{{ _('Type to filter, e.g. pot 10k') }}" data-l-existing-none="{{ _('No thing with this name. Type it into the field instead to create it.') }}">
+<body data-l-all="{{ _('Show all hits') }}" data-l-all-short="{{ _('All') }}" data-l-select="{{ _('Select') }}" data-l-replace="{{ _('Replace the drawing with the example?') }}" data-l-chosen="{{ _('selected') }}" data-l-collection="{{ _('Collection') }}" data-si-units="{{ si_units|tojson|forceescape }}" data-units="{{ all_units|tojson|forceescape }}" data-instance="{{ instance_ids }}" data-l-qty="{{ _('Quantity') }}" data-l-existing="{{ _('Existing thing') }}" data-l-existing-filter="{{ _('Type to filter, e.g. pot 10k') }}" data-l-existing-none="{{ _('No thing with this name. Type it into the field instead to create it.') }}">
 <header>
   <a class="brand" href="/" title="{{ app_name }}"><img src="/static/logo-mark.svg" alt="{{ app_name }}" width="43" height="36"></a>
   {% if user %}
   {% set here = request.url.path %}
   {% macro tab(href, label, ico, starts, cls="") %}<a href="{{ href }}" data-tip="{{ label }}" aria-label="{{ label }}" class="{{ cls }}{% for st in starts if here.startswith(st) %}{% if loop.first %} on{% endif %}{% endfor %}"{% for st in starts if here.startswith(st) %}{% if loop.first %} aria-current="page"{% endif %}{% endfor %}>{% if ico == "camera" %}{{ icon_ai(22, ai) }}{% else %}{{ icon(ico, 22) }}{% endif %}<span class="lbl">{{ label }}</span></a>{% endmacro %}
   <nav class="tabs">
-    {{ tab("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things"]) }}
-    {{ tab("/places", _("Places"), "pin", ["/places"]) }}
+    {{ tab("/inventory", _("Inventory"), "box", ["/inventory", "/i/", "/search", "/things", "/places"]) }}
     {{ tab("/scan", _("Scan"), "scan", ["/scan", "/c/"]) }}
+    {{ tab("/new", _("New"), "plus", ["/new", "/assistant", "/drafts"]) }}
+    {{ tab("/shopping", _("Shopping list"), "cart", ["/shopping", "/low"]) }}
     {% if ai %}{{ tab("/ask", _("Ask the AI or book"), "chat", ["/ask"]) }}{% endif %}
-    {# Photo is its own tab on the phone only; on wide screens it is part of New #}
-    {{ tab("/assistant", _("Photo"), "camera", ["/assistant", "/drafts"], "phone-only") }}
-    {{ tab("/new", _("New"), "plus", ["/new"], "on-wide" if here.startswith("/assistant") or here.startswith("/drafts") else "") }}
-    <button type="button" class="burger" aria-label="{{ _('Menu') }}" aria-expanded="false" data-burger><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-    <div class="more">
-      {{ tab("/shopping", _("Shopping list"), "cart", ["/shopping", "/low"]) }}
-      {{ tab("/templates", _("Templates"), "copy", ["/templates"]) }}
-      {{ tab("/labels", _("Labels"), "tag", ["/labels"]) }}
-      {{ tab("/collections", _("Collections"), "folder", ["/collections"]) }}
-      {{ tab("/categories", _("Categories"), "grid", ["/categories"]) }}
-      {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units"]) }}
-    </div>
+    {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units", "/templates", "/labels", "/collections"]) }}
   </nav>
   {% endif %}
 </header>

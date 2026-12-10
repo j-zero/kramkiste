@@ -1,4 +1,4 @@
-{# Mass editing for a list with data-bulk: chosen entries get a collection, a category, tags or a new place. #}
+{# Mass editing for a list with data-bulk: chosen entries get a collection, tags or a new place. #}
 <div class="bulkbar" data-bulkbar hidden>
   <span data-bulk-count></span>
   <button type="button" data-bulk-all>{{ _("All shown") }}</button>
@@ -17,9 +17,6 @@
         {% for col in bulk_collections %}<option value="{{ col.id }}">{{ col.name }}</option>{% endfor %}
       </select>
     </label>
-    <label>{{ _("Category (things)") }}<input name="category" list="bulk-category-names" autocomplete="off" placeholder="– {{ _('unchanged') }} –"></label>
-    <datalist id="bulk-category-names">{% for n in category_names %}<option value="{{ n }}">{% endfor %}</datalist>
-    <label class="check"><input type="checkbox" name="clear_category" value="1"> {{ _("Remove category") }}</label>
     <label>{{ _("Add tags") }}<input name="tags" autocomplete="off" placeholder="{{ _('e.g. spare parts, old') }}"></label>
     <label>{{ _("Move to") }}<input name="target_text" autocomplete="off" placeholder="{{ _('Code or name of the place') }}"></label>
     <div class="actions">

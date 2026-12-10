@@ -12,17 +12,14 @@
 {% endif %}
 {% endmacro %}
 {% block content %}
-<h1>{{ _("Places") if places_only else _("Inventory") }}</h1>
-{% if not places_only %}{{ invseg(_, "place", counts) }}
-<p><a class="button" href="/places">{{ _("Add places") }}</a></p>
-{% endif %}
+<h1>{{ _("Inventory") }}</h1>
+{{ invseg(_, "place", counts) }}
 {{ searchbar(_) }}
 <div class="actions">
   <button type="button" data-tree="open">{{ _("Expand all") }}</button>
   <button type="button" data-tree="close">{{ _("Collapse all") }}</button>
   <a class="button" href="/new?kind=place">{{ _("New place") }}</a>
 </div>
-{% if places_only %}
 <details {{ "open" if not tree }}>
   <summary>{{ _("Add places") }}</summary>
   <form method="post" action="/places/add" class="stack">
@@ -35,7 +32,6 @@
     <button class="primary">{{ _("Create places") }}</button>
   </form>
 </details>
-{% endif %}
 {% if mover and tree %}<p class="muted">{{ _("Tap ⇅ on an entry, then the place where it belongs. On a computer you can also drag it there.") }}</p>
 <div class="move-bar" hidden><span><strong data-move-name></strong> – {{ _("tap where it belongs") }}</span>
   <span class="actions"><button type="button" data-move-top>{{ _("To the top level") }}</button><button type="button" data-move-cancel>{{ _("Cancel") }}</button></span></div>{% endif %}
@@ -44,7 +40,7 @@
 {% else %}
 <p class="muted">{{ _("Nothing here yet. Start with a place such as a room or a shelf, or scan a label.") }}</p>
 {% endif %}
-{% if hidden_roots %}<p><a href="/{{ 'places' if places_only else 'inventory' }}?everything=1">{{ _("{n} more in hidden collections – show them", n=hidden_roots) }}</a></p>{% endif %}
+{% if hidden_roots %}<p><a href="/inventory?by=place&amp;everything=1">{{ _("{n} more in hidden collections – show them", n=hidden_roots) }}</a></p>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

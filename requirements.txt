@@ -5,5 +5,7 @@ python-multipart>=0.0.9
 reportlab>=4.2
 segno>=1.6
 pillow>=10
+# Previews of attached PDFs (first page); without it PDFs show their file type only.
+pypdfium2>=4.30
 # Optional AI features only need this package plus ANTHROPIC_API_KEY.
 anthropic>=2.0

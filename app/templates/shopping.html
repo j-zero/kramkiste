@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon %}
 {% block content %}
 <h1>{{ _("Shopping list") }}</h1>
 {% if lists %}
 <div class="chips shop-tabs">
-  {% for l in lists %}<a class="tag{{ ' on' if current and l.id == current.id }}" href="/shopping?c={{ l.id }}"{% if current and l.id == current.id %} aria-current="page"{% endif %}>{{ l.name or _("Without collection") }}{% if l.open %} <small>{{ l.open }}</small>{% endif %}</a>{% endfor %}
+  {% for l in lists %}<a class="tag{{ ' on' if current and l.id == current.id }}" href="/shopping?c={{ l.id }}"{% if current and l.id == current.id %} aria-current="page"{% endif %}>{{ l.name or _("Without collection") }}{% if l.open %} <small>{{ l.open }}</small>{% endif %}{% if l.suggested %} <small class="shop-sugg" title="{{ _('Running low') }}">+{{ l.suggested }}</small>{% endif %}</a>{% endfor %}
 </div>
 {% endif %}
 {% if current %}
@@ -24,7 +25,7 @@
     <form method="post" action="/shopping/{{ e.id }}/delete" class="inline"><button class="icon-btn" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
   </div>
   {% else %}
-  <p class="muted">{{ _("Nothing on this list. Put things on it from Running low, from the page of a thing or with the field above.") }}</p>
+  <p class="muted">{{ _("Nothing on this list. Put things on it from Running low below, from the page of a thing or with the field above.") }}</p>
   {% endfor %}
 </div>
 {% if current.entries %}
@@ -33,8 +34,38 @@
   <form method="post" action="/shopping/clear" class="inline"><input type="hidden" name="collection" value="{{ current.id }}"><button>{{ _("Remove bought ones") }}</button></form>
 </div>
 {% endif %}
+
+<section class="shop-group shop-low">
+<h2>{{ _("Running low") }}</h2>
+<p class="muted">{{ _("What is below its minimum, and what will be within 30 days if it is taken out as fast as so far. The pace comes from the − buttons of the last 90 days.") }}
+  {{ _("Nothing goes on the shopping list by itself: the cart button puts it there.") }}</p>
+{% if tag_chips or tpl_chips %}
+<div class="shop-filter">
+  {% if tpl_chips %}<div class="chips"><span class="muted">{{ _("Templates") }}</span>{% for ch in tpl_chips %}<a class="tag{{ ' on' if ch.on }}" href="{{ ch.href }}" aria-pressed="{{ 'true' if ch.on else 'false' }}">{{ ch.label }} <small>{{ ch.n }}</small></a>{% endfor %}</div>{% endif %}
+  {% if tag_chips %}<div class="chips"><span class="muted">{{ _("Tags") }}</span>{% for ch in tag_chips %}<a class="tag{{ ' on' if ch.on }}" href="{{ ch.href }}" aria-pressed="{{ 'true' if ch.on else 'false' }}">{{ ch.label }} <small>{{ ch.n }}</small></a>{% endfor %}</div>{% endif %}
+  {% if filtered %}<p><a href="/shopping?c={{ current.id }}">{{ _("Show everything") }}</a></p>{% endif %}
+</div>
+{% endif %}
+{% macro add_btn(i, qty) %}<form method="post" action="/shopping/add" class="inline"><input type="hidden" name="item_id" value="{{ i.id }}"><input type="hidden" name="quantity" value="{{ qty }}"><input type="hidden" name="back" value="{{ back }}">
+      <button class="icon-btn" title="{{ _('Put on the shopping list') }}" aria-label="{{ _('Put on the shopping list') }}">{{ icon("cart", 20) }}+</button></form>{% endmacro %}
+{% if shown.low %}<h3>{{ _("Below the minimum") }}</h3>
+<div class="list">{% for i in shown.low %}<div class="shop-row">
+  <a class="row grow" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
+  <strong>{{ i.name }}</strong> <span class="pill shop-need">{{ _("{n} missing", n=i.missing) }}</span>
+  <small>{{ _("{have} in stock, minimum {min}", have=i.total, min=i.minimum) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a>
+  {{ add_btn(i, i.missing) }}</div>{% endfor %}</div>{% endif %}
+{% if shown.soon %}<h3>{{ _("Running low soon") }}</h3>
+<div class="list">{% for i in shown.soon %}<div class="shop-row">
+  <a class="row grow" href="/i/{{ i.id }}"><span class="icon">{{ kind_icon["thing"] }}</span><span class="grow">
+  <strong>{{ i.name }}</strong> <span class="pill">{% if i.until == "minimum" %}{{ _("minimum in about {n} days", n=i.days) }}{% else %}{{ _("empty in about {n} days", n=i.days) }}{% endif %}</span>
+  <small>{{ _("{have} in stock, {taken} taken out in {days} days", have=i.total, taken=i.taken, days=i.span) }}{% if i.path %} · {{ i.path }}{% endif %}</small></span></a>
+  {{ add_btn(i, "") }}</div>{% endfor %}</div>{% endif %}
+{% if not shown.low and not shown.soon %}
+<p class="muted">{% if filtered %}{{ _("Nothing to buy with this filter.") }}{% else %}{{ _("Nothing to buy: everything is above its minimum, and nothing is running out quickly.") }}{% endif %}</p>
+{% endif %}
+<p class="muted">{{ _("Set the minimum on the page of a thing.") }}</p>
+</section>
 {% else %}
 <p class="muted">{{ _("Create a collection first; every collection has its own shopping list.") }}</p>
 {% endif %}
-<p><a class="button" href="/low">{{ _("Running low") }}</a></p>
 {% endblock %}

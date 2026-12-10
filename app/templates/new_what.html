@@ -1,13 +1,41 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, icon_ai with context %}
+{% from "_macros.html" import icon, icon_ai, kindpick with context %}
 {% block content %}
-<h1>{{ _("What do you want to create?") }}</h1>
-<nav class="tiles" aria-label="{{ _('New') }}">
-  <a class="tile main" href="/new?kind=thing"><span class="ti">{{ icon("thing") }}</span>{{ _("Thing") }}</a>
-  <a class="tile main" href="/new?kind=container"><span class="ti">{{ icon("box") }}</span>{{ _("Container") }}</a>
-  <a class="tile main" href="/new?kind=place"><span class="ti">{{ icon("pin") }}</span>{{ _("Place") }}</a>
-  <a class="tile" href="/templates/new"><span class="ti">{{ icon("copy") }}</span>{{ _("Template") }}</a>
-  <a class="tile" href="/assistant"><span class="ti">{{ icon_ai(34, ai) }}</span>{{ _("By photo or text") }}</a>
-  <a class="tile" href="/labels"><span class="ti">{{ icon("tag") }}</span>{{ _("Blank labels") }}</a>
-</nav>
+<h1>{{ _("New") }}</h1>
+{% macro carry_fields() %}{% for k, v in carry.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="kind" value="{{ kind }}">{% endmacro %}
+<div data-kindscope>
+<p class="kindpick-q">{{ _("What do you want to create?") }}</p>
+{{ kindpick(_, ([("", _("Let the AI decide"))] if ai else []) + [("place", _("Place")), ("container", _("Container")), ("thing", _("Thing"))], kind or ("" if ai else "thing"), true) }}
+<h2>{{ icon_ai(24, ai) }} {{ _("By photo or text") }}</h2>
+{% if not series %}<p class="muted">{{ _("Many things for one box? Open the box and start series mode there.") }}</p>{% endif %}
+<div class="assist-choices">
+  <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
+    {{ carry_fields() }}
+    <label class="button big assist-btn">{{ _("Take a photo") }}
+      <input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+  </form>
+  <form method="post" action="/assistant" enctype="multipart/form-data" data-auto-submit data-qr-redirect data-busy="{{ _('Working…') }}">
+    {{ carry_fields() }}
+    <label class="button big assist-btn">{{ _("Choose from gallery") }}
+      <input type="file" name="photo" accept="image/*" multiple hidden></label>
+  </form>
+  <form method="post" action="/assistant" class="stack">
+    {{ carry_fields() }}
+    <label>{{ _("Or describe it in a few words") }}
+      <textarea name="text" rows="3" placeholder="{{ _('e.g. 20 potentiometers B10K 16 mm, in the workshop') }}"></textarea></label>
+    <button class="primary">{{ _("Continue") }}</button>
+  </form>
+</div>
+<h2>{{ icon("plus", 24) }} {{ _("Fill in by hand") }}</h2>
+<form method="get" action="/new" class="actions">
+  <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="nocode" value="1">
+  {% if carry.code %}<input type="hidden" name="code" value="{{ carry.code }}">{% endif %}
+  {% if carry.parent_id %}<input type="hidden" name="parent" value="{{ carry.parent_id }}">{% endif %}
+  <button class="primary">{{ _("Open the form") }}</button>
+</form>
+</div>
+<p class="actions">
+  <a class="button" href="/templates/new">{{ icon("copy", 18) }} {{ _("Template") }}</a>
+  <a class="button" href="/labels">{{ icon("tag", 18) }} {{ _("Blank labels") }}</a>
+</p>
 {% endblock %}

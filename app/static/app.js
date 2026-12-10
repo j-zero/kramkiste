@@ -1052,19 +1052,6 @@ function unitValue(value, unit) {
   return /\d/.test(value) ? `${value} ${unit}` : `${value}${unit}`;
 }
 
-// Burger menu in the header (phone): opens the rarely used tabs; a tap elsewhere closes it.
-document.querySelectorAll("[data-burger]").forEach((button) => {
-  const nav = button.closest("nav");
-  button.classList.toggle("has-on", !!nav.querySelector(".more a.on"));
-  button.addEventListener("click", (e) => {
-    e.stopPropagation();
-    button.setAttribute("aria-expanded", String(nav.classList.toggle("open")));
-  });
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest(".more")) { nav.classList.remove("open"); button.setAttribute("aria-expanded", "false"); }
-  });
-});
-
 // "Fill in the recognised things": the AI's guess of the contents goes into the compartment editor only on request.
 document.querySelectorAll("[data-fill-things]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -1215,7 +1202,7 @@ let thingDialog = null;
 function chooseThing(onPick, preset = {}) {
   if (!thingDialog) {
     thingDialog = Object.assign(document.createElement("dialog"), { className: "chooser thing-dialog" });
-    thingDialog.innerHTML = '<header><strong></strong><button type="button" class="close" aria-label="×">×</button></header><input type="search" autocomplete="off"><div class="chips pick-cols"></div><div class="chips pick-cats"></div><div class="thing-names"></div>';
+    thingDialog.innerHTML = '<header><strong></strong><button type="button" class="close" aria-label="×">×</button></header><input type="search" autocomplete="off"><div class="chips pick-cols"></div><div class="thing-names"></div>';
     thingDialog.querySelector("strong").textContent = document.body.dataset.lExisting || "";
     thingDialog.querySelector("input").placeholder = document.body.dataset.lExistingFilter || "";
     thingDialog.querySelector(".close").addEventListener("click", () => thingDialog.close());
@@ -1224,10 +1211,9 @@ function chooseThing(onPick, preset = {}) {
   const field = thingDialog.querySelector("input");
   const list = thingDialog.querySelector(".thing-names");
   const colBox = thingDialog.querySelector(".pick-cols");
-  const catBox = thingDialog.querySelector(".pick-cats");
   const all = document.body.dataset.lAllShort || "*";
   // the collection of the box things are added to is chosen first; "" = all
-  let things = [], col = preset.collection || "", cat = "";
+  let things = [], col = preset.collection || "";
   const chips = (box, title, entries, current, set) => {
     box.replaceChildren(Object.assign(document.createElement("small"), { className: "muted pick-title", textContent: title }), ...entries.map(([value, label]) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "tag check" + (String(value) === String(current) ? " on" : ""), textContent: label });
@@ -1236,18 +1222,15 @@ function chooseThing(onPick, preset = {}) {
     }));
     box.hidden = entries.length <= 1;
   };
-  let data = { collections: [], categories: [] };
+  let data = { collections: [] };
   const render = () => {
     chips(colBox, document.body.dataset.lCollection || "", [["", all], ...data.collections.map((c) => [String(c.id), c.name])], col, (v) => { col = v; });
-    chips(catBox, document.body.dataset.lCategory || "", [["", all], ...data.categories.map((c) => [c, c])], cat, (v) => { cat = v; });
     const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = things.filter((t) => (!col || t.collections.map(String).includes(col))
-      && (!cat || t.category === cat)
-      && words.every((w) => `${t.name} ${t.category} ${t.words}`.toLowerCase().includes(w))).slice(0, 80);
+      && words.every((w) => `${t.name} ${t.words}`.toLowerCase().includes(w))).slice(0, 80);
     list.replaceChildren(...hits.map((t) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "row" });
       b.append(document.createTextNode(t.name));
-      if (t.category) b.append(" ", Object.assign(document.createElement("small"), { className: "muted", textContent: t.category }));
       b.addEventListener("click", () => { thingDialog.close(); onPick(t.name); });
       return b;
     }));
@@ -1410,13 +1393,6 @@ document.querySelectorAll("[data-zoombox]").forEach((frame) => {
   }, { passive: false });
 });
 
-// Forms that save when their field changes (the category of a thing): choosing from the list or leaving the field.
-document.querySelectorAll("form[data-autosubmit]").forEach((form) => {
-  const input = form.querySelector("input");
-  const start = input.value;
-  input.addEventListener("change", () => { if (input.value.trim() !== start) form.requestSubmit(); });
-});
-
 // Suggestions under the search field: while typing ("Potentiometer 5k") the matching things appear at once;
 // arrow keys and Enter choose one, Enter without a choice searches as before.
 document.querySelectorAll("form.searchbar input[name=q]").forEach((input) => {
@@ -1487,7 +1463,7 @@ document.querySelectorAll("[data-theme-pick]").forEach((select) => select.addEve
 }));
 
 // Mass editing: "Select" puts a box in front of every entry of the list; the bar below counts them and opens
-// one form for all (collection, category, tags, place). Hidden entries (filtered out) are never chosen by "All shown".
+// one form for all (collection, tags, place). Hidden entries (filtered out) are never chosen by "All shown".
 document.querySelectorAll("[data-bulk]").forEach((list) => {
   const bar = document.querySelector("[data-bulkbar]");
   const dialog = document.querySelector("[data-bulk-dialog]");

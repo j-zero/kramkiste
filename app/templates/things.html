@@ -4,7 +4,7 @@
 <h1>{{ _("Inventory") }}</h1>
 {{ invseg(_, "thing", counts) }}
 
-{{ searchbar(_, "", "thing", "", col) }}
+{{ searchbar(_, "", "thing", col) }}
 {{ colfilter(_, cols, col, "/inventory?by=thing") }}
 {{ tplfilter(_, tpls, tpl, tpl_fields) }}
 <input type="search" id="thing-filter" placeholder="{{ _('Filter the list') }}" autocomplete="off">

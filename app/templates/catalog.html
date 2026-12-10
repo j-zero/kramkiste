@@ -20,7 +20,7 @@
       <input type="checkbox" name="names" value="{{ e.name }}"{% if not e.exists %} checked{% endif %}>
       <span class="catalog-pic">{% if e.preview %}<img src="{{ e.preview }}" alt="">{% endif %}</span>
       <span class="catalog-text"><strong>{{ e.name }}</strong>{% if e.exists %} <span class="pill">{{ _("exists") }}</span>{% endif %}
-        {% if e.data.category %}<small class="muted">{{ e.data.category }}</small>{% endif %}
+        {% if e.data.tags %}<small class="muted">{{ e.data.tags }}</small>{% endif %}
         <small>{{ e.field_names|join(", ") }}</small></span>
     </label>
     {% endfor %}

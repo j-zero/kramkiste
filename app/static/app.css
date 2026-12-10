@@ -347,23 +347,11 @@ main.wide form.stack > label, main.wide form.stack > details { max-width: 60rem;
   .valrow .vname { grid-column: 2 / -1; }
   .valrow .vmiddle { grid-column: 1 / 3; }
 }
-/* Header: on the phone the rarely used tabs sit behind the burger button, so the icons stay in one row */
-header nav.tabs .lbl, header nav.tabs .burger, header nav.tabs .phone-only { display: none; }
-header nav.tabs .more { display: contents; }
-header nav.tabs a.on-wide { background: var(--accent); color: var(--bg); }
+/* Header: few tabs, icons only; on the phone they stay in one row */
+header nav.tabs .lbl { display: none; }
 @media (max-width: 640px) {
-  header nav.tabs { flex-wrap: nowrap; flex: 1; position: relative; }
-  header nav.tabs .phone-only { display: flex; }
-  header nav.tabs a.on-wide:not(.on) { background: none; color: var(--text); }
+  header nav.tabs { flex-wrap: nowrap; flex: 1; justify-content: space-between; gap: .15rem; }
   header nav.tabs a::after { display: none; }
-  header nav.tabs .burger { display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.4rem; margin-left: auto;
-    background: none; border: 0; border-radius: 8px; color: var(--text); padding: 0; }
-  header nav.tabs .burger.has-on { color: var(--accent); }
-  header nav.tabs .more { display: none; position: absolute; right: 0; top: calc(100% + .5rem); z-index: 30; flex-direction: column; gap: .2rem;
-    min-width: 13rem; padding: .4rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
-  header nav.tabs.open .more { display: flex; }
-  header nav.tabs .more a { width: auto; height: 2.8rem; justify-content: flex-start; gap: .7rem; padding: 0 .8rem; }
-  header nav.tabs .more .lbl { display: inline; }
 }
 /* Abstract view of a container: its compartments as a grid, like looking into the box */
 .compgrid-wrap { overflow-x: auto; margin-bottom: .6rem; }
@@ -600,9 +588,6 @@ h2 .small-btn { font-size: .8rem; padding: .25rem .6rem; margin-left: .5rem; ver
 .zoombox:not(.zoomed) .pinwrap { display: inline-block; }
 .zoombox:not(.zoomed) .pinwrap img { width: auto; max-height: 70vh; }
 .zoombox.zoomed .pinwrap { max-width: none; }
-/* Category of a thing, right under the quantity */
-.category-line { display: flex; align-items: center; gap: .5rem; margin: .3rem 0 .6rem; }
-.category-line input { flex: 1; max-width: 22rem; }
 /* Suggestions under the search field */
 .searchbar.has-suggest { position: relative; }
 .suggest { position: absolute; top: calc(100% + .25rem); left: 0; right: 0; z-index: 40; background: var(--card, #2b2b2b);
@@ -679,6 +664,7 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 .file-row { display: flex; align-items: center; gap: .5rem; }
 .file-row a.grow { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow-wrap: anywhere; text-decoration: none; color: inherit; }
 .file-ext { flex: none; font-size: .7rem; font-weight: 700; padding: .15rem .35rem; border-radius: 4px; background: var(--accent); color: var(--bg); }
+.file-thumb { flex: none; width: 3.5rem; height: 3.5rem; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
 .file-add { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; }
 /* Tables of a collection */
 .col-rows .col-row { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)) 1.6rem; gap: .35rem; align-items: center; }
