@@ -314,16 +314,26 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         images = [(d, t) for _n, d, t in stored]
     if finish and it["draft"] and not text.strip():
         text = it["description"]                          # words typed at the start are the hint
+    news = text.strip() if finish and not it["draft"] else ""
+    if news and news.lower() not in it["description"].lower():   # the user's words stay, also if the AI fails
+        db.update(c.con, item_id, it["kind"], it["name"], (it["description"].rstrip() + "\n\n" + news).strip(), it["quantity"])
+        c.con.commit()
+        it = db.item(c.con, item_id)
+    if news:                                              # new words about a thing that exists: what it is so far, then them
+        known = "; ".join(f"{p['name']}: {p['value']}" for p in db.props_of(c.con, item_id))
+        text = (f"The item is '{it['name']}'." + (f" Description: {it['description'][:1500]}" if it["description"] else "")
+                + (f" Known values: {known}." if known else "") + f"\nNew information from the user: {news}\nUse it to complete the entry; values may also come from "
+                "what is reliably known about a named part or model (its datasheet), not only from the photos.")
     if not stored and not images and not text.strip():
         return c.redirect(f"/i/{item_id}", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
     after = f"/i/{item_id}"          # the item page has everything: place, values, tags, photos and "Finish draft"
     if not ai.enabled():
-        if text.strip() and not it["description"]:
+        if text.strip() and not it["description"] and not news:
             db.update(c.con, item_id, it["kind"], it["name"], text, it["quantity"])
         return c.redirect(after, "Photo added." if stored else "Note saved.")
     language = i18n.ai_language(c.locale)
     try:
-        if images:
+        if images or news:
             hint = text.strip() or (f"This is the photo of the contents of the item '{it['name']}'."
                                     if not it["draft"] else "")
             found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c), templates=db.templates(c.con), tags=[t for t, _n in db.all_tags(c.con)])

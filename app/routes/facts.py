@@ -142,10 +142,10 @@ def apply_candidate(c: Ctx, item_id: int, cand: sources.Candidate, take: set[str
 
 
 @router.get("/i/{item_id}/facts")
-def facts_page(item_id: int, c: Ctx = Depends(ctx), q: str = ""):
+def facts_page(item_id: int, c: Ctx = Depends(ctx), q: str = "", text: str = ""):
     it = _get_item(c, item_id)
     entries = db.collection_sources(c.con, it["collection_id"] or c.collection["id"])
-    q = " ".join(q.split()) or item_query(c, it)
+    q = " ".join((q or text).split())[:200] or item_query(c, it)        # text: the words from "Fill in with new information"
     found, problems = sources.find(entries, q, c.t, lang_of(c)) if entries else ([], [])
     have = {p["name"].casefold(): p["value"] for p in db.props_of(c.con, item_id)}
     cards = [{"c": f, "facts": shown_facts(c, f), "source": sources.CATALOG[f.source].name} for f in found[:8]]

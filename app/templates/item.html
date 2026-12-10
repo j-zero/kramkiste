@@ -191,7 +191,24 @@
   </form>
 </details>
 {% endif %}
-{% if fact_sources and item.kind == "thing" %}<p class="facts-link"><a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a> <small class="muted">{{ fact_sources|join(", ") }}</small></p>{% endif %}
+{% if fact_sources and item.kind == "thing" and item.draft %}<p class="facts-link"><a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a> <small class="muted">{{ fact_sources|join(", ") }}</small></p>{% endif %}
+{% if item.kind == "thing" and not item.draft and (ai or fact_sources) %}
+{# Learned something new about it (the chip, the model): the AI fills in more, or the sources are asked with it. #}
+<details class="refill">
+  <summary>{% if ai %}{{ icon_ai(18) }} {{ _("Let the AI fill it in") }}{% if fact_sources %} · {{ _("Look up facts") }}{% endif %}{% else %}{{ _("Look up facts") }}{% endif %}</summary>
+  <form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="stack" data-wait="{{ _('Working…') }}">
+    <input type="hidden" name="finish" value="1">
+    <label>{{ _("What do you know now? (optional)") }}
+      <textarea name="text" rows="2" placeholder="{{ _('e.g. the chip is a TPA6120A2') }}"></textarea></label>
+    {% if ai %}<div>{{ photo_input(_) }}</div>{% endif %}
+    <div class="actions">
+      {% if ai %}<button class="primary">{{ icon_ai(20) }} {{ _("Let the AI fill it in") }}</button>{% endif %}
+      {% if fact_sources %}<button formaction="/i/{{ item.id }}/facts" formmethod="get" formenctype="application/x-www-form-urlencoded">{{ _("Look up facts") }}</button>{% endif %}
+    </div>
+    <small class="muted">{% if ai %}{{ _("The AI looks at the photos and your words, adds what is missing and keeps your words in the description.") }}{% endif %}{% if fact_sources %} {{ _("Look up facts searches for your words, without words for the name ({sources}).", sources=fact_sources|join(", ")) }}{% endif %}</small>
+  </form>
+</details>
+{% endif %}
 <details class="files-box"{{ " open" if files }}>
   <summary>{{ _("Files") }}{% if files %} ({{ files|length }}){% endif %}</summary>
   {% if files %}<div class="list files">{% for f in files %}

@@ -970,5 +970,9 @@
  "Compartments (optional)": "Fächer (optional)",
  "Create the container": "Behälter anlegen",
  "Give the code to “{name}” itself": "Den Code „{name}“ selbst geben",
- "The label of a box: the thing goes in there, you choose the compartment. A free code becomes a new box or the thing's own code.": "Das Etikett eines Behälters: Das Ding kommt dort hinein, das Fach wählst du. Ein freier Code wird ein neuer Behälter oder der eigene Code des Dings."
+ "The label of a box: the thing goes in there, you choose the compartment. A free code becomes a new box or the thing's own code.": "Das Etikett eines Behälters: Das Ding kommt dort hinein, das Fach wählst du. Ein freier Code wird ein neuer Behälter oder der eigene Code des Dings.",
+ "e.g. the chip is a TPA6120A2": "z. B. der Chip ist ein TPA6120A2",
+ "The AI looks at the photos and your words, adds what is missing and keeps your words in the description.": "Die KI sieht sich die Fotos und deine Worte an, ergänzt, was fehlt, und hängt deine Worte an die Beschreibung an.",
+ "What do you know now? (optional)": "Was weißt du jetzt? (optional)",
+ "Look up facts searches for your words, without words for the name ({sources}).": "„Fakten suchen“ sucht nach deinen Worten, ohne Worte nach dem Namen ({sources})."
 }

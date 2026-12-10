@@ -2577,3 +2577,39 @@ def test_move_an_amount_of_a_thing_to_another_place(client):
     r = client.post(f"/i/{t}/stock/transfer", data={"from_id": str(a), "target_id": str(b), "quantity": "viele"})
     assert "msg=" in r.headers["location"] and places() == {a: "20 Stk"}
     con.close()
+
+
+def test_fill_in_an_existing_thing_with_new_information(client, monkeypatch):
+    from app import ai
+    con = db.connect()
+    t = db.create(con, "thing", "Headphone amp", None, "Small board", "1")
+    db.set_props(con, t, [("Supply", "12 V")]); con.commit()
+    page = client.get(f"/i/{t}").text
+    assert 'class="refill"' not in page                                       # nothing to do without AI or sources
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    asked = {}
+    def fake(images, language, text="", **kw):
+        asked.update(text=text, images=len(images))
+        return ai.Recognition(kind="thing", compartments=0, contents="", name="Other name", description="AI text",
+                              quantity="", visible_text="", search_terms=[], tags=["audio"], values=["Chip: TPA6120A2", "Supply: 15 V"])
+    monkeypatch.setattr(ai, "recognize", fake)
+    page = client.get(f"/i/{t}").text
+    assert 'class="refill"' in page and 'name="finish" value="1"' in page
+    client.post(f"/i/{t}/recognize", data={"finish": "1", "text": "the chip is a TPA6120A2"})
+    assert "Headphone amp" in asked["text"] and "Supply: 12 V" in asked["text"] and "TPA6120A2" in asked["text"]
+    it = db.item(con, t)
+    assert it["name"] == "Headphone amp" and it["description"] == "Small board\n\nthe chip is a TPA6120A2"
+    props = {p["name"]: p["value"] for p in db.props_of(con, t)}
+    assert props == {"Supply": "12 V", "Chip": "TPA6120A2"}       # new values only, own ones stay
+    # the words also go to "Look up facts" as the search
+    col = it["collection_id"]
+    client.post(f"/collections/{col}/sources", data={"source": ["openlibrary"]})
+    page = client.get(f"/i/{t}").text
+    assert f'formaction="/i/{t}/facts"' in page
+    from app import sources
+    seen = {}
+    monkeypatch.setattr(sources, "find", lambda entries, q, t_, lang: (seen.update(q=q) or ([], [])))
+    client.get(f"/i/{t}/facts", params={"text": "  TPA6120A2  amp "})
+    assert seen["q"] == "TPA6120A2 amp"
+    client.post(f"/collections/{col}/sources", data={})
+    con.close()
