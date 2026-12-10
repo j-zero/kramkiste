@@ -1,14 +1,33 @@
-# Works with `podman compose up -d` and `docker compose up -d`.
+# Kramkiste with Podman Compose (also works with Docker Compose):
+#
+#   cp .env.example .env        # then edit it
+#   podman compose up -d --build
+#
+# Settings come from .env next to this file (see .env.example). Everything Kramkiste keeps
+# (database, photos, files, daily backups, log) is in ./data.
 services:
   kramkiste:
     build:
       context: .
       dockerfile: Containerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}          # shown in the footer, e.g. $(git rev-parse --short HEAD)
+    image: localhost/kramkiste:latest
+    container_name: kramkiste
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8000:8000"   # only the reverse proxy on this host talks to it
+      # Only a reverse proxy on this host talks to it. For a quick test in the LAN set BIND=0.0.0.0.
+      - "${BIND:-127.0.0.1}:${PORT:-8000}:8000"
     volumes:
-      - ./data:/data:Z          # the only state: kramkiste.db and photos/
+      - ./data:/data:Z                         # :Z relabels for SELinux (Fedora, RHEL); harmless elsewhere
     environment:
-      BASE_URL: ${BASE_URL:-}   # e.g. https://kramkiste.example.org (printed into QR codes)
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # optional; empty = no AI
+      BASE_URL: ${BASE_URL:-}                  # public address, printed into QR codes
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}  # optional; empty = no AI
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      APP_NAME: ${APP_NAME:-Kramkiste}
+      TZ: ${TZ:-Europe/Berlin}                 # times in names of drafts and in the history
+    healthcheck:                               # Podman ignores the HEALTHCHECK of the image (OCI format)
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

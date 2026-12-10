@@ -1,0 +1,36 @@
+# Kramkiste as a systemd service with rootless Podman (Quadlet, Podman 4.4+).
+#
+#   mkdir -p ~/.config/containers/systemd
+#   cp contrib/podman/kramkiste.container ~/.config/containers/systemd/
+#   # adjust the paths and the address below, then:
+#   systemctl --user daemon-reload
+#   systemctl --user start kramkiste
+#   loginctl enable-linger "$USER"     # keeps it running without a login session
+#
+# The image is built from the source first:  podman build -t localhost/kramkiste:latest .
+
+[Unit]
+Description=Kramkiste inventory
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/kramkiste:latest
+ContainerName=kramkiste
+# Only a reverse proxy on this host talks to it; use 8000:8000 to reach it in the LAN directly.
+PublishPort=127.0.0.1:8000:8000
+# Everything Kramkiste keeps: database, photos, files, daily backups, log.
+Volume=%h/kramkiste/data:/data:Z
+Environment=BASE_URL=https://kramkiste.example.org
+Environment=TZ=Europe/Berlin
+# Further settings, e.g. ANTHROPIC_API_KEY=… for the AI features. The file must exist (it may be
+# empty): touch ~/kramkiste/kramkiste.env && chmod 600 ~/kramkiste/kramkiste.env
+EnvironmentFile=%h/kramkiste/kramkiste.env
+HealthCmd=python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"
+HealthInterval=30s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

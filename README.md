@@ -179,10 +179,13 @@ pick an existing object or create a new one; nothing is free text.
     podman run -d --name kramkiste -p 127.0.0.1:8000:8000 -v ./data:/data:Z \
       -e BASE_URL=https://kram.example.org kramkiste
 
-or `podman compose up -d` / `docker compose up -d` with the included `compose.yaml`.
-Open the page; the first account becomes the administrator. Set the public address under
-*Settings* **before** printing labels, because it is encoded in every QR code.
-(The short code works with any address.)
+or `cp .env.example .env && podman compose up -d --build` with the included `compose.yaml`.
+Open the page; the first account becomes the administrator. Check the instance ID under
+*Settings* **before** printing labels, because it is in every QR code.
+
+**[INSTALL.md](INSTALL.md)** describes the installation step by step: Podman Compose, a systemd
+service with Quadlet (`contrib/podman/kramkiste.container`), HTTPS behind a reverse proxy, updates,
+backups and troubleshooting.
 
 Without a container: `pip install -r requirements.txt && DATA_DIR=./data uvicorn app.main:app`.
 
