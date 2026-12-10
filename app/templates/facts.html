@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="crumbs"><a href="/i/{{ item.id }}">← {{ item.name }}</a></p>
+<h1>{{ _("Look up facts") }}</h1>
+<form method="get" action="/i/{{ item.id }}/facts" class="searchbar">
+  <input name="q" value="{{ q }}" aria-label="{{ _('Barcode or name') }}" placeholder="{{ _('Barcode or name') }}">
+  <button class="primary">{{ _("Search") }}</button>
+</form>
+{% if not used %}
+<p class="notice">{{ _("This collection has no fact sources yet. Choose them under Collections › Fact sources.") }} <a href="/collections">{{ _("Collections") }}</a></p>
+{% else %}
+<p class="muted">{{ _("Asked: {sources}", sources=used|join(", ")) }}</p>
+{% endif %}
+{% for p in problems %}<p class="notice">{{ p }}</p>{% endfor %}
+{% if used and not cards and not problems %}<p class="muted">{{ _("Nothing found. Try another name or the part number.") }}</p>{% endif %}
+{% for card in cards %}{% set f = card.c %}
+<form method="post" action="/i/{{ item.id }}/facts" class="fact-card stack">
+  <input type="hidden" name="source" value="{{ f.source }}"><input type="hidden" name="ref" value="{{ f.ref }}"><input type="hidden" name="q" value="{{ q }}">
+  <div class="fact-head">
+    {% if f.image_url %}<img src="{{ f.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    <div><strong>{{ f.title }}</strong>{% if f.brand %} <span class="muted">{{ f.brand }}</span>{% endif %}
+      <small class="muted">{{ card.source }}{% if f.url %} · <a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ _("open") }}</a>{% endif %}</small></div>
+  </div>
+  <label class="check"><input type="checkbox" name="take" value="name"> {{ _("Use as name") }}: {{ f.title }}</label>
+  {% if f.description %}<label class="check"><input type="checkbox" name="take" value="desc" {{ "checked" if not item.description }}> <span>{{ _("Add to the description") }}<small class="muted pre">{{ f.description|truncate(300) }}</small></span></label>{% endif %}
+  {% for n, v in card.facts %}{% set now = have.get(n|lower) %}
+  <label class="check"><input type="checkbox" name="take" value="fact:{{ loop.index0 }}" {{ "checked" if not now }}> <span>{{ n }}: <strong>{{ v|truncate(80) }}</strong>{% if now and now != v %} <small class="muted">{{ _("now: {value}", value=now) }}</small>{% endif %}</span></label>
+  {% endfor %}
+  {% if f.tags %}<label class="check"><input type="checkbox" name="take" value="tags" checked> {{ _("Tags") }}: {{ f.tags|join(", ") }}</label>{% endif %}
+  {% if f.image_url %}<label class="check"><input type="checkbox" name="take" value="photo" {{ "checked" if not has_photo }}> {{ _("Photo") }}</label>{% endif %}
+  {% for name, url in f.files %}<label class="check"><input type="checkbox" name="take" value="file:{{ loop.index0 }}" checked> {{ _("Attach file") }}: {{ name }}</label>{% endfor %}
+  <button class="primary">{{ _("Take over") }}</button>
+</form>
+{% endfor %}
+{% endblock %}

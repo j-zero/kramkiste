@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db, version
+from . import db, sources, version
 from .routes import ROUTERS
 from .web import APP_NAME, HERE, LOG, ApiError, Redirect, _remove_stale_photos
 
@@ -19,6 +19,7 @@ from .web import APP_NAME, HERE, LOG, ApiError, Redirect, _remove_stale_photos
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    sources.load_plugins(db.DATA_DIR / "sources")          # own fact sources, see docs/SOURCES.md
     _remove_stale_photos()
     if not LOG.handlers:        # errors and every change are written to data/kramkiste.log
         handler = logging.handlers.RotatingFileHandler(db.DATA_DIR / "kramkiste.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")

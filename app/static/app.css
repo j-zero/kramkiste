@@ -837,3 +837,20 @@ details.add-contents .assist-btn { max-width: 100%; }
 .key-copy input { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
 pre.api-doc { overflow-x: auto; font-size: .8rem; background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .7rem; }
 .key-prefix { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; color: var(--muted, #999); }
+
+/* fact sources: look up, scan hits, settings */
+.facts-link { margin: .5rem 0; }
+.fact-cards { display: grid; gap: .6rem; }
+.fact-card { border: 1px solid var(--line, #ddd); border-radius: .6rem; padding: .7rem; margin: .6rem 0; }
+section.fact-card { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
+.fact-card img, .fact-head img { width: 4.5rem; height: 4.5rem; object-fit: contain; border-radius: .4rem; background: #fff; }
+.fact-head { display: flex; gap: .7rem; align-items: center; }
+.fact-head small, section.fact-card small { display: block; }
+.fact-card label.check { display: flex; gap: .5rem; align-items: baseline; overflow-wrap: anywhere; }
+.fact-card label.check small.pre { display: block; white-space: pre-line; }
+.source-choice { display: flex; gap: .5rem; align-items: flex-start; }
+.source-choice input[type=password] { display: block; margin-top: .3rem; width: 100%; max-width: 24rem; }
+.col-choice small { display: block; }
+.col-choice .col-suggest { color: var(--accent, #2a6); font-weight: 600; }
+.source-group { margin: .8rem 0 .2rem; font-size: .95rem; color: var(--muted); }

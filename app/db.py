@@ -130,6 +130,12 @@ CREATE TABLE IF NOT EXISTS label_format(
   gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
   cut_lines INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS collection_source(
+  collection_id INTEGER NOT NULL REFERENCES collection(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  settings TEXT NOT NULL DEFAULT '{}',
+  pos INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(collection_id, source));
 CREATE TABLE IF NOT EXISTS api_token(
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -321,6 +327,23 @@ def token_user(con, token: str):
 def tokens_of(con, user_id: int) -> list:
     return con.execute("SELECT t.*, c.name AS collection_name FROM api_token t LEFT JOIN collection c ON c.id=t.collection_id "
                        "WHERE t.user_id=? ORDER BY t.created DESC, t.id DESC", (user_id,)).fetchall()
+
+
+# ------------------------------------------------- fact sources of a collection (Open Food Facts …)
+
+def collection_sources(con, collection_id: int | None) -> list[dict]:
+    """The fact sources a collection uses, in order: [{source, settings}]."""
+    if not collection_id:
+        return []
+    return [{"source": r["source"], "settings": json.loads(r["settings"] or "{}")}
+            for r in con.execute("SELECT source, settings FROM collection_source WHERE collection_id=? ORDER BY pos, source", (collection_id,))]
+
+
+def set_collection_sources(con, collection_id: int, chosen: list[tuple[str, dict]]) -> None:
+    con.execute("DELETE FROM collection_source WHERE collection_id=?", (collection_id,))
+    for pos, (source, settings) in enumerate(chosen):
+        con.execute("INSERT INTO collection_source(collection_id, source, settings, pos) VALUES(?,?,?,?)",
+                    (collection_id, source, json.dumps(settings), pos))
 
 
 def hidden_collections(con, user_id: int) -> set[int]:

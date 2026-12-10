@@ -158,6 +158,7 @@
   </form>
 </details>
 {% endif %}
+{% if fact_sources and item.kind == "thing" %}<p class="facts-link"><a class="button" href="/i/{{ item.id }}/facts">{{ _("Look up facts") }}</a> <small class="muted">{{ fact_sources|join(", ") }}</small></p>{% endif %}
 <details class="files-box"{{ " open" if files }}>
   <summary>{{ _("Files") }}{% if files %} ({{ files|length }}){% endif %}</summary>
   {% if files %}<div class="list files">{% for f in files %}

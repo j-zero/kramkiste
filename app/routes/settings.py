@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Form
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
-from .. import ai, db, i18n, units
+from .. import ai, db, i18n, sources, units
 from ..web import THEMES, Ctx, admin_ctx, ctx, hash_pw
 
 router = APIRouter()
@@ -157,6 +157,9 @@ def lists_delete(lid: int, c: Ctx = Depends(ctx)):
     return c.redirect("/lists", "Deleted.")
 
 
+GROUP_ORDER = {"Food and household": 0, "Electronics": 1, "Media and hobby": 2, "General": 3}
+
+
 @router.get("/collections")
 def collections_page(c: Ctx = Depends(ctx)):
     rows = c.con.execute(
@@ -165,7 +168,8 @@ def collections_page(c: Ctx = Depends(ctx)):
         "(SELECT COUNT(*) FROM vtemplate t WHERE t.collection_id=c.id) AS tpls "
         "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name COLLATE NOCASE").fetchall()
     return c.render("collections.html", collections=rows, list_names=[l["name"] for l in db.choice_lists(c.con)],
-                    hidden=db.hidden_collections(c.con, c.user["id"]))
+                    hidden=db.hidden_collections(c.con, c.user["id"]), catalog=sorted(sources.CATALOG.values(), key=lambda s: GROUP_ORDER.get(s.group, 9)), plugin_errors=sources.PLUGIN_ERRORS,
+                    col_sources={r["id"]: db.collection_sources(c.con, r["id"]) for r in rows})
 
 
 @router.post("/collections/{cid}/hide")

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from markupsafe import Markup, escape
 
 from .. import ai, db, i18n, outline
+from . import facts
 from ..web import PHOTO_NAME, Ctx, _ai_grid, _get_item, _new_start, _resolve_target, _sniff, _store_photos, _value_names, ctx
 
 router = APIRouter()
@@ -340,6 +341,9 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
             error = c.t(str(e))
     parent = _resolve_target(c, parent_id, parent_text)
     suggested = db.item(c.con, parent) if parent else None
+    suggestion = facts.suggest_collection(c, f"{form.get('name', '')} {form.get('description', '')}", db.parse_tags(form.get("tags", "")))
+    if suggestion and not form.get("collection_id"):
+        form["collection_id"] = suggestion["id"]
     best = next((h for h in candidates if verdict and h["id"] == verdict["item_id"]), None)
     # Only when the user has not chosen a place: "same" goes next to the match, "similar" into it.
     if best and not suggested:
@@ -350,5 +354,5 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
         parent_path=db.path_text(c.con, suggested["id"], True) if suggested else "",
         code=db.norm_code(code) if code.strip() else "", kind=new_kind, form=form,
         pending_photo=",".join(names), candidates=candidates, verdict=verdict, error=error,
-        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(), suggestion=suggestion,
     )

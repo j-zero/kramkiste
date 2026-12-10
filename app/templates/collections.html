@@ -43,6 +43,21 @@
       <button class="primary">{{ _("Save") }}</button>
     </form>
   </details>
+  {% set mine = col_sources[col.id] %}{% set on = mine|map(attribute="source")|list %}
+  <details class="col-fields col-sources">
+    <summary>{{ _("Fact sources") }}{% if on %} <span class="muted">({{ on|length }})</span>{% endif %}</summary>
+    <form method="post" action="/collections/{{ col.id }}/sources" class="stack">
+      {% for e in plugin_errors %}<p class="notice">{{ _("A source in data/sources could not be loaded:") }} {{ e }}</p>{% endfor %}
+      <p class="muted">{{ _("Where things of this collection are looked up by barcode or name, to fill in name, values, description, photo and datasheets. A scanned barcode that is not in the inventory yet is looked up there too, and the new thing is suggested for this collection.") }}</p>
+      {% for s in catalog %}{% if loop.first or s.group != loop.previtem.group %}<h3 class="source-group">{{ _(s.group) }}</h3>{% endif %}
+      <label class="check source-choice"><input type="checkbox" name="source" value="{{ s.id }}" {{ "checked" if s.id in on }}>
+        <span><strong>{{ s.name }}</strong> <small class="muted">{{ _(s.info) }}{% if s.by_barcode %} · {{ _("barcode") }}{% endif %}{% if s.by_name %} · {{ _("name") }}{% endif %}</small>
+        {% set saved = (mine|selectattr("source", "equalto", s.id)|first or {}).get("settings", {}) %}
+        {% for name, hint in s.secrets %}<input type="password" name="key_{{ s.id }}_{{ name }}" autocomplete="off" placeholder="{{ _('saved – leave empty to keep it') if saved.get(name) else _(hint) }}" aria-label="{{ _(hint) }}">{% endfor %}</span></label>
+      {% endfor %}
+      <button class="primary">{{ _("Save") }}</button>
+    </form>
+  </details>
   </section>
   {% else %}
   <p class="muted">{{ _("Nothing here yet.") }}</p>

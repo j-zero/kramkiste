@@ -33,7 +33,7 @@ def clean_inventory():
     if not db.DB_PATH.is_file():
         return
     con = db.connect()
-    for table in ("item", "code", "collection", "trash", "log", "vtemplate", "choice_list", "api_token", "shop"):
+    for table in ("item", "code", "collection", "collection_source", "trash", "log", "vtemplate", "choice_list", "api_token", "shop"):
         con.execute(f"DELETE FROM {table}")
     con.execute("DELETE FROM setting WHERE key='templates_seeded'")
     con.commit()
@@ -2151,3 +2151,261 @@ def test_ai_over_gemini_and_openai_compatible_servers(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ReadTimeout("slow")))
     with pytest.raises(ai.AIError, match="too long"):
         ai._ask(ai.Answer, "system", "Frage")
+
+
+PNG_1PX = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                        "1f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082")
+
+
+def _fake_off(monkeypatch, product):
+    """Open Food Facts answering with one product (or none) without the internet."""
+    import httpx
+    asked = []
+
+    class Reply:
+        status_code = 200
+
+        def __init__(self, data):
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    def get(url, params=None, **kw):
+        asked.append(url)
+        if "/api/v2/product/" in url:
+            return Reply({"status": 1, "product": product} if product else {"status": 0})
+        return Reply({"hits": [product] if product else []})
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr("app.sources.download", lambda url, limit: PNG_1PX if url else None)
+    return asked
+
+
+PIZZA = {"code": "4001724819806", "product_name": "Pizza Margherita", "brands": "Gutfroster", "quantity": "350 g",
+         "nutriments": {"energy-kcal_100g": 231, "fat_100g": 8.5, "salt_100g": 1.1}, "allergens_tags": ["en:gluten", "en:milk"],
+         "ingredients_text_en": "wheat flour, tomatoes, cheese", "image_front_url": "https://images.example/pizza.jpg"}
+
+
+def test_fact_sources_per_collection(client, monkeypatch):
+    from app import sources
+    assert sources.is_barcode("4001724819806") and not sources.is_barcode("4001724819807") and not sources.is_barcode("NE555")
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzfood')").lastrowid
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelectro')").lastrowid
+    con.commit(); con.close()
+    # chosen in the settings of the collection; a key is kept when its field is left empty and never shown
+    client.post(f"/collections/{elec}/sources", data={"source": ["mouser"], "key_mouser_api_key": "secret-mouser-key"})
+    client.post(f"/collections/{elec}/sources", data={"source": ["mouser", "openlibrary"], "key_mouser_api_key": ""})
+    client.post(f"/collections/{food}/sources", data={"source": ["openfoodfacts", "nonsense"]})
+    con = db.connect()
+    assert db.collection_sources(con, elec) == [{"source": "mouser", "settings": {"api_key": "secret-mouser-key"}},
+                                                {"source": "openlibrary", "settings": {}}]
+    assert [e["source"] for e in db.collection_sources(con, food)] == ["openfoodfacts"]
+    page = client.get("/collections").text
+    assert "Fact sources" in page and "Open Food Facts" in page and "secret-mouser-key" not in page
+    # a thing in the food collection with a barcode: looked up, the ticked parts are taken over
+    client.post("/collections/switch", data={"cid": str(food), "back": "/"})
+    asked = _fake_off(monkeypatch, PIZZA)
+    client.post("/new", data={"kind": "thing", "name": "Pizza", "values": "Barcode: 4001724819806"})
+    pizza = db.connect().execute("SELECT id FROM item WHERE name='Pizza'").fetchone()[0]
+    assert "Look up facts" in client.get(f"/i/{pizza}").text
+    page = client.get(f"/i/{pizza}/facts").text
+    assert asked[-1].endswith("/api/v2/product/4001724819806.json")             # by its barcode, not its name
+    assert "Pizza Margherita (350 g)" in page and "Gutfroster" in page and "Salt per 100 g" in page and "gluten, milk" in page
+    r = client.post(f"/i/{pizza}/facts", data={"source": "openfoodfacts", "ref": "4001724819806", "q": "4001724819806",
+                                               "take": ["name", "desc", "photo", "fact:0", "fact:2"]})
+    assert r.status_code == 303
+    con = db.connect()
+    it = db.item(con, pizza)
+    props = {p["name"]: p["value"] for p in db.props_of(con, pizza)}
+    assert it["name"] == "Pizza Margherita (350 g)" and "Ingredients: wheat flour" in it["description"]
+    assert props["Brand"] == "Gutfroster" and props["Energy per 100 g"] == "231 kcal" and "Net quantity" not in props
+    assert con.execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (pizza,)).fetchone()[0] == 1
+    # the electronics collection does not ask Open Food Facts
+    client.post("/collections/switch", data={"cid": str(elec), "back": "/"})
+    client.post("/new", data={"kind": "thing", "name": "NE555"})
+    timer = db.connect().execute("SELECT id FROM item WHERE name='NE555'").fetchone()[0]
+    import httpx
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("offline")))
+    asked.clear()
+    page = client.get(f"/i/{timer}/facts").text
+    assert "Mouser: not reachable" in page and not [u for u in asked if "openfoodfacts" in u]
+
+
+def test_unknown_barcode_is_found_at_a_source_and_suggests_its_collection(client, monkeypatch):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzfood')").lastrowid
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelectro')").lastrowid
+    con.commit(); con.close()
+    client.post(f"/collections/{food}/sources", data={"source": ["openfoodfacts"]})
+    client.post("/collections/switch", data={"cid": str(elec), "back": "/"})
+    _fake_off(monkeypatch, PIZZA)
+    page = client.get("/scan/result", params={"value": "4001724819806"}).text
+    assert "Known at the fact sources" in page and "Pizza Margherita" in page and "goes to Zzfood" in page
+    link = re.search(r'href="(/new\?[^"]+fsrc=openfoodfacts)"', page).group(1).replace("&amp;", "&")
+    page = client.get(link).text
+    assert 'value="Pizza Margherita (350 g)"' in page and "Suggested: Zzfood" in page
+    assert re.search(rf'<option value="{food}" selected>Zzfood', page)
+    assert "Brand: Gutfroster" in page and "Barcode: 4001724819806" in page
+    photo = re.search(r'name="pending_photo" value="([0-9a-f]{32}\.png)"', page).group(1)
+    r = client.post("/new", data={"kind": "thing", "name": "Pizza Margherita", "collection_id": str(food),
+                                  "values": "Barcode: 4001724819806", "pending_photo": photo})
+    new = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    assert db.item(db.connect(), new)["collection_id"] == food
+    # nothing known at the sources: no cards
+    _fake_off(monkeypatch, None)
+    assert "Known at the fact sources" not in client.get("/scan/result", params={"value": "4006381333931"}).text
+
+
+def test_new_thing_suggests_the_collection_of_similar_things(client):
+    con = db.connect()
+    food = con.execute("INSERT INTO collection(name) VALUES('Zzfood')").lastrowid
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelectro')").lastrowid
+    con.commit(); con.close()
+    client.post("/collections/switch", data={"cid": str(food), "back": "/"})
+    for name in ("Pizza Salami", "Frozen pizza dough", "Spinach"):
+        client.post("/new", data={"kind": "thing", "name": name})
+    client.post("/collections/switch", data={"cid": str(elec), "back": "/"})
+    for name in ("Resistor 10k", "Capacitor 100n"):
+        client.post("/new", data={"kind": "thing", "name": name})
+    page = client.get("/new", params={"nocode": 1, "name": "Pizza Hawaii"}).text
+    assert "Suggested: Zzfood" in page and "Pizza" in page and re.search(rf'<option value="{food}" selected>', page)
+    page = client.get("/new", params={"nocode": 1, "name": "Resistor 4k7"}).text      # already the right one
+    assert "Suggested:" not in page and re.search(rf'<option value="{elec}" selected>', page)
+    page = client.get("/new", params={"nocode": 1, "name": "Something else"}).text
+    assert "Suggested:" not in page
+
+
+def test_sources_with_keys_read_their_answers(monkeypatch):
+    """The sources that need a key, with answers as their documentation shows them (no internet)."""
+    import httpx
+
+    from app import ai, sources
+    sources._CACHE.clear()
+    sources._TOKENS.clear()
+    t = lambda s, **k: s.format(**k) if k else s       # noqa: E731
+    seen = []
+
+    class Reply:
+        def __init__(self, data, status=200, content=b""):
+            self._data, self.status_code, self.content = data, status, content
+
+        def json(self):
+            return self._data
+
+    answers = {
+        "api.digikey.com/v1/oauth2/token": {"access_token": "dk-token", "expires_in": 600},
+        "api.digikey.com/products/v4/search/keyword": {"Products": [{
+            "ManufacturerProductNumber": "NE555P", "Manufacturer": {"Name": "Texas Instruments"},
+            "Description": {"ProductDescription": "IC OSC SINGLE TIMER", "DetailedDescription": "555 Type, Timer/Oscillator"},
+            "DatasheetUrl": "//www.ti.com/lit/ds/symlink/ne555.pdf", "PhotoUrl": "https://mm.digikey.com/ne555.jpg",
+            "ProductUrl": "https://www.digikey.de/de/products/detail/NE555P", "Category": {"Name": "Clock/Timing"},
+            "Parameters": [{"ParameterText": "Voltage - Supply", "ValueText": "4.5V ~ 16V"}]}]},
+        "identity.nexar.com/connect/token": {"access_token": "nx-token", "expires_in": 600},
+        "api.nexar.com/graphql": {"data": {"supSearch": {"results": [{"part": {
+            "mpn": "NE555DR", "shortDescription": "Timer", "manufacturer": {"name": "TI"}, "category": {"name": "Timers"},
+            "bestDatasheet": {"url": "https://datasheet.octopart.com/NE555DR.pdf"}, "bestImage": {"url": "https://img/ne555.png"},
+            "octopartUrl": "https://octopart.com/ne555dr", "specs": [{"attribute": {"name": "Case/Package"}, "displayValue": "SOIC"}]}}]}}},
+        "api.discogs.com/database/search": {"results": [{"id": 249504, "title": "Rick Astley - Never Gonna Give You Up", "year": "1987",
+            "label": ["RCA"], "format": ["Vinyl", "7\""], "genre": ["Pop"], "style": ["Synth-pop"], "country": "UK", "catno": "PB 41447",
+            "cover_image": "https://i.discogs.com/c.jpg", "uri": "/release/249504"}]},
+        "api.themoviedb.org/3/search/multi": {"results": [{"media_type": "movie", "id": 603, "title": "Matrix", "original_title": "The Matrix",
+            "release_date": "1999-03-30", "overview": "Thomas Anderson …", "poster_path": "/p.jpg"}, {"media_type": "person", "name": "Keanu"}]},
+        "rebrickable.com/api/v3/lego/sets/": {"results": [{"set_num": "10497-1", "name": "Galaxy Explorer", "year": 2022, "num_parts": 1254,
+            "set_img_url": "https://cdn.rebrickable.com/10497-1.jpg", "set_url": "https://rebrickable.com/sets/10497-1/"}]},
+        "perenual.com/api/v2/species-list": {"data": [{"id": 1, "common_name": "european silver fir", "scientific_name": ["Abies alba"],
+            "family": "Pinaceae", "default_image": {"medium_url": "https://perenual.com/fir.jpg"}}]},
+    }
+
+    def answer(url, kw):
+        seen.append((url, kw))
+        if "opengtindb.org" in url:
+            return Reply(None, content="error=0\n---\nname=Club-Mate\ndetailname=Original\nvendor=Loscher\nmaincat=Getränke\n---\n".encode("iso-8859-1"))
+        for part, data in answers.items():
+            if part in url:
+                return Reply(data)
+        return Reply({}, 404)
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: answer(url, kw))
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: answer(url, kw))
+
+    def first(sid, q, settings):
+        return sources.lookup(sid, q, settings, t, "de")[0]
+    with pytest.raises(sources.SourceError, match="needs an API key"):
+        sources.lookup("digikey", "NE555", {"client_id": "x"}, t, "de")
+    dk = first("digikey", "NE555", {"client_id": "cid", "client_secret": "sec"})
+    assert dk.title == "Texas Instruments NE555P" and ("Voltage - Supply", "4.5V ~ 16V") in dk.facts
+    assert dk.files == [("NE555P datasheet.pdf", "https://www.ti.com/lit/ds/symlink/ne555.pdf")]
+    search = next(kw for url, kw in seen if "keyword" in url)
+    assert search["headers"]["Authorization"] == "Bearer dk-token" and search["headers"]["X-DIGIKEY-Client-Id"] == "cid"
+    nx = first("nexar", "NE555", {"client_id": "a", "client_secret": "b"})
+    assert nx.title == "TI NE555DR" and nx.files[0][1].endswith("NE555DR.pdf") and ("Case/Package", "SOIC") in nx.facts
+    dc = first("discogs", "Never gonna", {"token": "tok"})
+    assert dc.url == "https://www.discogs.com/release/249504" and ("Format", "Vinyl, 7\"") in dc.facts
+    assert next(kw for url, kw in seen if "discogs" in url)["headers"]["Authorization"] == "Discogs token=tok"
+    films = sources.lookup("tmdb", "Matrix", {"api_key": "v3key"}, t, "de")
+    assert len(films) == 1 and films[0].title == "Matrix (1999)" and films[0].image_url.endswith("/w500/p.jpg")
+    assert next(kw for url, kw in seen if "themoviedb" in url)["params"]["api_key"] == "v3key"
+    assert first("rebrickable", "Galaxy Explorer", {"api_key": "k"}).title == "LEGO 10497-1 Galaxy Explorer"
+    fir = first("perenual", "fir", {"api_key": "k"})
+    assert fir.title == "European silver fir" and ("Botanical name", "Abies alba") in fir.facts
+    mate = first("opengtindb", "4029764001807", {"user_id": "400000000"})
+    assert mate.title == "Club-Mate Original" and ("Category", "Getränke") in mate.facts
+    assert sources.lookup("opengtindb", "Club-Mate", {"user_id": "1"}, t, "de") == []          # barcodes only
+    assert sources.lookup("lcsc", "NE555", {}, t, "de") == []                                    # LCSC numbers only
+    # the AI web search: its answer becomes a candidate with the datasheet; asked twice, searched once
+    calls = []
+
+    def web_lookup(query, language):
+        calls.append(query)
+        return ai.WebFacts(items=[ai.WebItem(title="NE555 Timer", manufacturer="TI", values=["Supply: 4.5–16 V", "nonsense"],
+                                             datasheet_url="https://www.ti.com/lit/ds/symlink/ne555.pdf", page_url="https://www.ti.com/product/NE555")])
+    monkeypatch.setattr(ai, "web_search_possible", lambda: True)
+    monkeypatch.setattr(ai, "web_lookup", web_lookup)
+    web = first("aiweb", "NE555", {})
+    assert web.facts == [("Manufacturer", "TI"), ("Supply", "4.5–16 V")] and web.files[0][1].endswith("ne555.pdf")
+    first("aiweb", "NE555", {})
+    assert calls == ["NE555"]
+
+
+def test_own_fact_sources_as_plugins(client, monkeypatch, tmp_path):
+    from app import sources
+    (tmp_path / "shelf.py").write_text(
+        "from app.sources import Candidate, SourceError, get_json, source\n"
+        "@source('zzshelf', 'Zz Shelf DB', 'Shelves by name.', name=True, secrets=[('token', 'from zz')])\n"
+        "def lookup(query, settings, t, lang):\n"
+        "    if not settings.get('token'):\n"
+        "        raise SourceError('needs an API key')\n"
+        "    data = get_json('https://zz.example/api', params={'q': query})\n"
+        "    return [Candidate(source='zzshelf', ref=str(r['id']), title=r['name'], facts=[(t('Brand'), r['brand'])]) for r in data['rows']]\n")
+    (tmp_path / "broken.py").write_text("raise RuntimeError('kaputt')\n")
+    (tmp_path / "_helper.py").write_text("raise RuntimeError('never loaded')\n")
+    (tmp_path / "taken.py").write_text("from app.sources import source\n"
+                                       "@source('mouser', 'Again', 'x', name=True)\ndef f(*a):\n    return []\n")
+    monkeypatch.setattr(sources, "PLUGIN_ERRORS", [])
+    try:
+        assert sources.load_plugins(tmp_path) == ["zzshelf"]
+        assert [e.split(":")[0] for e in sources.PLUGIN_ERRORS] == ["broken.py", "taken.py"]
+        assert sources.CATALOG["mouser"].name == "Mouser"                       # a plugin cannot replace a source
+        import httpx
+
+        class Reply:
+            status_code = 200
+
+            def json(self):
+                return {"rows": [{"id": 7, "name": "IVAR 2x", "brand": "IKEA"}]}
+        monkeypatch.setattr(httpx, "get", lambda url, **kw: Reply())
+        con = db.connect()
+        cid = con.execute("INSERT INTO collection(name) VALUES('Zzhome')").lastrowid
+        con.commit(); con.close()
+        client.post(f"/collections/{cid}/sources", data={"source": ["zzshelf"], "key_zzshelf_token": "tok"})
+        page = client.get("/collections").text
+        assert "Zz Shelf DB" in page and "broken.py: RuntimeError: kaputt" in page
+        client.post("/collections/switch", data={"cid": str(cid), "back": "/"})
+        client.post("/new", data={"kind": "thing", "name": "IVAR"})
+        shelf = db.connect().execute("SELECT id FROM item WHERE name='IVAR'").fetchone()[0]
+        page = client.get(f"/i/{shelf}/facts").text
+        assert "IVAR 2x" in page and "IKEA" in page
+        client.post(f"/i/{shelf}/facts", data={"source": "zzshelf", "ref": "7", "q": "IVAR", "take": ["fact:0"]})
+        assert {p["name"]: p["value"] for p in db.props_of(db.connect(), shelf)}["Brand"] == "IKEA"
+    finally:
+        sources.CATALOG.pop("zzshelf", None)

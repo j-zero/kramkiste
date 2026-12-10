@@ -7,7 +7,8 @@ import time
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from .. import ai, db, i18n, outline
+from .. import ai, db, i18n, outline, sources
+from . import facts
 from ..web import (
     KIND_LABEL,
     PHOTO_NAME,
@@ -58,6 +59,8 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        fact_sources=[sources.CATALOG[e["source"]].name for e in db.collection_sources(c.con, it["collection_id"] or c.collection["id"])
+                      if e["source"] in sources.CATALOG],
         descendants=len(db.descendant_ids(c.con, item_id)), links=db.links_of(c.con, item_id),
         history=c.con.execute("SELECT datetime(ts,'localtime') AS at, user, action, detail FROM log WHERE item_id=? "
                               "ORDER BY id DESC LIMIT 15", (item_id,)).fetchall(),
@@ -65,11 +68,11 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
 
 
 def _new_form(c: Ctx, kind: str, parent, code: str, form: dict, pending_photo: str = "", error: str = "",
-              parent_text: str = "", status: int = 200) -> Response:
+              parent_text: str = "", status: int = 200, suggestion: dict | None = None) -> Response:
     response = c.render(
         "new.html", parent=parent, parent_path=db.path_text(c.con, parent["id"], True) if parent else parent_text,
         code=code, kind=kind, collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
-        form=form, pending_photo=pending_photo, candidates=[], verdict=None, error=error)
+        form=form, pending_photo=pending_photo, candidates=[], verdict=None, error=error, suggestion=suggestion)
     response.status_code = status
     return response
 
@@ -77,7 +80,8 @@ def _new_form(c: Ctx, kind: str, parent, code: str, form: dict, pending_photo: s
 @router.get("/new")
 def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str = "", nocode: str = "",
              barcode: str = "", text: str = "", photo: str = "", name: str = "", quantity: str = "",
-             tags: str = "", values: str = "", contents: str = "", compartments: str = "", tpl: int = 0):
+             tags: str = "", values: str = "", contents: str = "", compartments: str = "", tpl: int = 0,
+             col: int = 0, fsrc: str = ""):
     code = db.norm_code(code) if code else ""
     if not (kind or code or nocode or parent or name or barcode or text or photo):
         return _new_start(c)                      # "New" asks how to start: photo, text or by hand
@@ -87,12 +91,34 @@ def new_page(c: Ctx = Depends(ctx), parent: int = 0, code: str = "", kind: str =
         parent_item = db.item(c.con, int(last)) if last.isdigit() else None
         if parent_item and parent_item["kind"] == "thing":
             parent_item = None
+    suggestion = None
+    if fsrc and barcode.strip() and col:
+        # a scanned barcode a source knows: the form is filled from it, the collection with that source suggested
+        entry = next((e for e in db.collection_sources(c.con, col) if e["source"] == fsrc), None)
+        try:
+            found = sources.lookup(fsrc, barcode.strip(), entry["settings"], c.t, facts.lang_of(c)) if entry else []
+        except sources.SourceError:
+            found = []
+        if found:
+            hit = found[0]
+            name, text = name or hit.title, text or hit.description
+            values = "\n".join(x for x in (values.strip(), *(f"{n}: {v}" for n, v in facts.shown_facts(c, hit) if n != c.t("Barcode"))) if x)
+            tags = tags or ", ".join(hit.tags)
+            photo = photo or facts.store_photo_from(hit.image_url)
+            row = c.con.execute("SELECT id, name FROM collection WHERE id=?", (col,)).fetchone()
+            if row:
+                suggestion = {"id": row["id"], "name": row["name"],
+                              "reason": c.t("found at {source}, a source of this collection", source=sources.CATALOG[fsrc].name)}
+    if not suggestion and (name or text or tags):
+        suggestion = facts.suggest_collection(c, f"{name} {text}", db.parse_tags(tags))
     form = {k: v for k, v in (
         ("values", "\n".join(x for x in (values.strip(), f"{c.t('Barcode')}: {barcode.strip()}" if barcode.strip() else "") if x)),
         ("description", text.strip()), ("name", name.strip()), ("quantity", quantity.strip()), ("tags", tags.strip()),
         ("contents", contents.strip()), ("compartments", compartments.strip()), ("tplid", tpl), ("tplapply", bool(tpl))) if v}
+    if suggestion:
+        form["collection_id"] = suggestion["id"]
     return _new_form(c, kind or ("container" if code else "thing"), parent_item, code, form,
-                     photo if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file() else "")
+                     photo if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file() else "", suggestion=suggestion)
 
 
 @router.post("/new")

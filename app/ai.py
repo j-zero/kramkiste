@@ -391,3 +391,97 @@ def answer(question: str, listing: str, language: str) -> Answer:
     )
     result = _ask(Answer, system, f"Question: {question.strip()[:500]}\n\nInventory:\n{listing}")
     return result
+
+
+# ------------------------------------------------- web search: facts and datasheets of a thing (fact source "AI web search")
+
+class WebItem(BaseModel):
+    title: str
+    manufacturer: str = ""
+    description: str = ""
+    values: list[str] = []          # "Name: value"
+    datasheet_url: str = ""
+    image_url: str = ""
+    page_url: str = ""
+
+
+class WebFacts(BaseModel):
+    items: list[WebItem] = []
+
+
+def web_search_possible() -> bool:
+    return enabled() and PROVIDER in ("anthropic", "gemini")
+
+
+def web_lookup(query: str, language: str) -> WebFacts:
+    """Search the web for a product or part: manufacturer, short description, key values, a direct link to its
+    datasheet or manual (PDF) and a product picture. Claude uses its web search tool, Gemini Google Search."""
+    if not web_search_possible():
+        raise AIError("Web search needs Claude or Gemini as AI.")
+    system = ("You look up products and parts for a home inventory. Search the web, prefer the manufacturer's site and "
+              "well-known distributors. Answer in " + language + " with one JSON object only, no other text: "
+              '{"items": [{"title": str, "manufacturer": str, "description": str (2-3 sentences), '
+              '"values": ["Name: value", ...] (at most 12 key values with units), "datasheet_url": str (direct link to the '
+              'datasheet, manual or spec sheet, PDF if there is one), "image_url": str (direct link to a product picture), '
+              '"page_url": str (the product page)}]}. At most 3 items, the best match first. Only give URLs you actually '
+              "found; leave a field empty if unsure. No items if nothing fits.")
+    prompt = f"Find facts about: {query}"
+    text = _web_gemini(system, prompt) if PROVIDER == "gemini" else _web_anthropic(system, prompt)
+    try:
+        return WebFacts.model_validate_json(_json_in(text))
+    except ValidationError as e:
+        raise AIError("The AI gave no usable answer.") from e
+
+
+def _web_anthropic(system: str, prompt: str) -> str:
+    import anthropic
+
+    client = anthropic.Anthropic()
+    messages: list = [{"role": "user", "content": prompt}]
+    try:
+        for _turn in range(4):
+            response = client.beta.messages.create(
+                model=MODEL, max_tokens=16000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                system=system, output_config={"effort": EFFORT},
+                tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 5}],
+                messages=messages)
+            if response.stop_reason != "pause_turn":          # a long search pauses: send it back to go on
+                break
+            messages = [*messages, {"role": "assistant", "content": response.content}]
+    except anthropic.AuthenticationError as e:
+        raise AIError("The AI service rejected the API key.") from e
+    except anthropic.RateLimitError as e:
+        raise AIError("The AI service is busy. Try again in a moment.") from e
+    except anthropic.APIStatusError as e:
+        raise AIError(f"AI service error ({e.status_code}).") from e
+    except anthropic.APIConnectionError as e:
+        raise AIError("The AI service is not reachable.") from e
+    if response.stop_reason == "refusal":
+        raise AIError("The AI gave no usable answer.")
+    return "".join(b.text for b in response.content if b.type == "text")
+
+
+def _web_gemini(system: str, prompt: str) -> str:
+    import httpx
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+    body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}]}
+    try:
+        r = httpx.post(url, json=body, headers={"x-goog-api-key": os.environ.get("GEMINI_API_KEY", "")}, timeout=TIMEOUT)
+    except httpx.TimeoutException as e:
+        raise AIError("The AI service took too long to answer.") from e
+    except httpx.HTTPError as e:
+        raise AIError("The AI service is not reachable.") from e
+    if r.status_code in (401, 403):
+        raise AIError("The AI service rejected the API key.")
+    if r.status_code == 429:
+        raise AIError("The AI service is busy. Try again in a moment.")
+    if r.status_code >= 400:
+        raise AIError(f"AI service error ({r.status_code}).")
+    try:
+        parts = r.json()["candidates"][0]["content"]["parts"]
+    except (ValueError, KeyError, IndexError, TypeError) as e:
+        raise AIError("The AI gave no usable answer.") from e
+    return "".join(p.get("text", "") for p in parts)
+

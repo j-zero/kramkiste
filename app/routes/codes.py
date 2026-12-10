@@ -5,7 +5,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
 
-from .. import ai, db, i18n, labels
+from .. import ai, db, i18n, labels, sources
+from . import facts
 from ..web import Ctx, _get_item, _resolve_target, _store_photo, _value_names, ctx
 
 router = APIRouter()
@@ -49,7 +50,11 @@ def scan_result(c: Ctx = Depends(ctx), value: str = "", kk: int = 0):
     if len(rows) == 1:
         return c.redirect(f"/i/{rows[0]['id']}")
     hits = [db._hit(c.con, r) for r in rows] or db.search(c.con, value, c.user["id"], True, limit=20)
-    return c.render("scan_result.html", value=value, hits=hits, mode="barcode", photo="", found=None, verdict=None, chr10="\n")
+    known, problems = facts.barcode_candidates(c, value) if not rows and sources.is_barcode(value) else ([], [])
+    names = {r["id"]: r["name"] for r in c.con.execute("SELECT id, name FROM collection")}
+    known = [{"c": k, "col": cid, "col_name": names.get(cid, ""), "source": sources.CATALOG[k.source].name} for k, cid in known]
+    return c.render("scan_result.html", value=value, hits=hits, mode="barcode", photo="", found=None, verdict=None, chr10="\n",
+                    known=known, problems=problems)
 
 
 @router.post("/scan/assign")

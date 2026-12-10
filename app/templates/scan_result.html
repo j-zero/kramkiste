@@ -15,6 +15,18 @@
 <h1>{{ _("Scanned") }}</h1>
 <p class="pre scanned">{{ value or _("No text found.") }}</p>
 {% endif %}
+{% if known %}
+<h2>{{ _("Known at the fact sources") }}</h2>
+<div class="fact-cards">{% for k in known %}
+  <section class="fact-card">
+    {% if k.c.image_url %}<img src="{{ k.c.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    <div><strong>{{ k.c.title }}</strong>{% if k.c.brand %} <span class="muted">{{ k.c.brand }}</span>{% endif %}
+      <small class="muted">{{ k.source }}{% if k.col_name %} · {{ _("goes to {name}", name=k.col_name) }}{% endif %}</small></div>
+    <a class="button primary" href="/new?nocode=1&barcode={{ value|urlencode }}&col={{ k.col }}&fsrc={{ k.c.source }}">{{ _("Create with these facts") }}</a>
+  </section>{% endfor %}
+</div>
+{% endif %}
+{% for p in problems %}<p class="muted">{{ p }}</p>{% endfor %}
 {% if hits %}
 <h2>{{ _("Matching items") }}</h2>
 <div class="list">{% for i in hits %}{{ row(i, true) }}{% endfor %}</div>

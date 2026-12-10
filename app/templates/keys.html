@@ -46,6 +46,7 @@ POST   /api/v1/shopping              {"name": "Lötzinn", "quantity": "1"}  /  {
 PATCH  /api/v1/shopping/{id}         {"done": true, "quantity": "2"}
 DELETE /api/v1/shopping/{id}
 GET    /api/v1/low
+GET    /api/v1/lookup?q=4001724819806   (fact sources of the collection, suggested collection)
 POST   /api/v1/ask                   {"q": "Habe ich noch 10k-Potis?"}
 
 curl -H "Authorization: Bearer kk_…" {{ base }}/api/v1/search?q=poti</pre>

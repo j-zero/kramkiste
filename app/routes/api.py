@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends
 
-from .. import ai, db
+from .. import ai, db, sources
 from ..web import ApiError, Ctx, api_ctx
 from .assistant import ask_inventory, plain_answer
+from .facts import lang_of, suggest_collection
 
 router = APIRouter(prefix="/api/v1")
 
@@ -149,6 +150,19 @@ def shopping_delete(entry_id: int, c: Ctx = Depends(api_ctx)):
     c.con.execute("DELETE FROM shop WHERE id=?", (entry_id,))
     c.con.commit()
     return {"ok": True}
+
+
+@router.get("/lookup")
+def lookup(q: str, c: Ctx = Depends(api_ctx)):
+    """A barcode or name at the fact sources of the collection (Open Food Facts …), with a suggested collection."""
+    found, problems = sources.find(db.collection_sources(c.con, c.collection["id"]), q, c.t, lang_of(c))
+    keep = ("source", "ref", "title", "brand", "description", "facts", "tags", "image_url", "files", "url", "barcode")
+    hits = [{k: getattr(f, k) for k in keep} for f in found]
+    for h in hits:
+        h["facts"] = [{"name": n, "value": v} for n, v in h["facts"]]
+        h["files"] = [{"name": n, "url": u} for n, u in h["files"]]
+    return {"query": q, "results": hits, "problems": problems,
+            "suggested_collection": suggest_collection(c, " ".join([q] + [f.title for f in found[:1]]))}
 
 
 @router.get("/low")

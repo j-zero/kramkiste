@@ -45,6 +45,12 @@
       <button type="button" data-place-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}" data-found="{{ _('Label {code}: a container with this code is the place. If the code is still free, a new container is created.') }}">{{ _("Scan the label of the place") }}</button>
       <small class="muted" data-place-note></small></span>
   </label>
+  {% if collections|length > 1 and kind != "place" %}{% set chosen = (form.collection_id|string) if form.collection_id else (current_col.id|string) %}
+  <label class="col-choice">{{ _("Collection") }}
+    <select name="collection_id">{% for col in collections %}<option value="{{ col.id }}" {{ "selected" if col.id|string == chosen }}>{{ col.name }}</option>{% endfor %}</select>
+    {% if suggestion and suggestion.id != current_col.id %}<small class="col-suggest">{{ _("Suggested: {name}", name=suggestion.name) }} – {{ suggestion.reason }}</small>{% endif %}
+    <small class="muted">{{ _("In a box it always goes into the box's collection.") }}</small>
+  </label>{% endif %}
   <label>{{ _("Code of a printed label") }}
     <span class="code-field"><input name="code" value="{{ code }}" class="code" autocapitalize="characters" autocomplete="off" placeholder="{{ _('optional') }}">
       <button type="button" class="code-scan" data-code-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Photograph label") }}</button></span>

@@ -24,6 +24,23 @@
   - questions to the AI, with the answer as plain text to read out
 - See the README section *API*.
 
+### Fact sources and suggested collection
+- *Collections › Fact sources*: each collection chooses outside sources, grouped as food and household
+  (Open Food/Pet Food/Beauty/Products Facts, Open EAN Database, UPCitemdb), electronics (Mouser, DigiKey,
+  Nexar/Octopart, LCSC), media and hobby (Open Library, Discogs, TMDB, Rebrickable, Perenual) and general
+  (iFixit, Wikidata, AI web search with Claude or Gemini). Keys are kept hidden.
+- Own sources as plugins: a Python file in `data/sources/` with `@source(…)` (docs/SOURCES.md, example
+  `contrib/sources/wikipedia.py`). A broken file is skipped and named in the settings.
+- *Look up facts* on a thing: candidates by barcode or name; the ticked name, description, values, tags,
+  photo, datasheet PDFs and source link are taken over.
+- An unknown scanned barcode is looked up at the sources; *Create with these facts* fills in the form.
+- New things get a suggested collection (similar things there, or the source that knew the barcode).
+- API: `GET /api/v1/lookup?q=`.
+
+### Other AI providers
+- Besides Claude: Google Gemini (`GEMINI_API_KEY`, free tier) and OpenAI-compatible servers
+  (`AI_BASE_URL`: LocalAI, Ollama, OpenClaw, OpenRouter …).
+
 ### Lists for table columns
 - *Settings › Lists*: lists of choices such as *Suppliers*, each entry with an optional search address
   (`Reichelt | https://…SEARCH={}`).

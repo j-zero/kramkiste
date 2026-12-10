@@ -172,6 +172,40 @@ pick an existing object or create a new one; nothing is free text.
   written to `data/backups` every day (the last 14 are kept), and Settings offers a full backup
   (database and photos) as one zip file.
 - **Log file.** Changes and errors are written to `data/kramkiste.log`.
+- **Fact sources.** Each collection chooses where its things are looked up (*Collections › Fact sources*):
+
+  | Source | Finds by | Gives | Key |
+  |---|---|---|---|
+  | Open Food Facts | barcode, name | brand, net quantity, nutrition table per 100 g, Nutri-Score, allergens, ingredients, photo | – |
+  | Open Pet Food Facts, Open Beauty Facts, Open Products Facts | barcode | pet food, cosmetics, other products: brand, ingredients, photo | – |
+  | Open EAN Database (opengtindb.org) | barcode | German products: name, brand, category | free user id |
+  | UPCitemdb | barcode | name, brand, model, photo of all kinds of products (100 lookups a day) | – |
+  | Mouser | part number, name | manufacturer, values, **datasheet PDF**, photo | free API key |
+  | DigiKey | part number, name | manufacturer, parameters, **datasheet PDF**, photo | free client id + secret |
+  | Nexar (Octopart) | part number, name | specs, **datasheet**, photo from all distributors (1000 parts a month free) | client id + secret |
+  | LCSC | LCSC number (C14663) | values, **datasheet PDF**, photo | – |
+  | Open Library | ISBN, title | author, publisher, year, pages, cover | – |
+  | Discogs | barcode, title | records and CDs: label, year, format, genre, cover | free token |
+  | TMDB | title | films and series: year, plot, poster | free API key |
+  | Rebrickable | set number, name | LEGO sets: year, parts, picture | free API key |
+  | Perenual | name | plants: botanical name, watering, light, picture | free API key |
+  | iFixit | name | repair guides and teardowns (as links) | – |
+  | Wikidata | name, barcode | kind, manufacturer, since when, website, Wikipedia, picture | – |
+  | AI web search | anything | the AI (Claude or Gemini) searches the web: facts, datasheet or manual, picture | the AI's key |
+
+  Keys are stored per collection and never shown again. Answers are kept for 15 minutes, so taking
+  over a hit does not search again. **Own sources:** a Python file in `data/sources/` with an
+  `@source(…)` function is loaded at start, see [docs/SOURCES.md](docs/SOURCES.md) and the example
+  [contrib/sources/wikipedia.py](contrib/sources/wikipedia.py).
+
+  *Look up facts* on a thing asks them by its barcode (else its name); you tick what is taken over:
+  name, description, each value, tags, the photo, datasheets (attached as files) and the link to the
+  source. A scanned barcode that is not in the inventory yet is looked up at the sources of all
+  collections; *Create with these facts* fills in the new thing and suggests the collection whose
+  source found it. Pictures and files are fetched only from addresses on the internet.
+- **Suggested collection.** A new thing (typed, recognised on a photo, scanned) is offered for the
+  collection that holds the most similar things ("pizza" → food), or the one whose source knew the
+  barcode. It can be changed on the form; inside a box the box's collection wins.
 
 ## Run
 
@@ -277,6 +311,7 @@ collection: `?collection=` (id or name), else the key's, else the one the user w
 | `POST /api/v1/items/{id}/quantity` `{"delta": -2, "place_id": 12}` | take out or put in |
 | `GET/POST /api/v1/shopping`, `PATCH/DELETE /api/v1/shopping/{id}` | the collection's shopping list |
 | `GET /api/v1/low` | running low and soon empty |
+| `GET /api/v1/lookup?q=` | a barcode or name at the fact sources of the collection, with a suggested collection |
 | `POST /api/v1/ask` `{"q": "…"}` | the AI's answer as plain text (to read out) and with links; bookings only proposed |
 
 Errors come as `{"error": "…"}` with a status (401 without a valid key, 404, 400 …).
