@@ -46,7 +46,9 @@ free text you type yourself (`HN-23` for "chicken, 23.10.16"); searching for tex
 *Collections* are separate areas in one database, for example *Electronics* and *Food*: their boxes,
 things, tags, templates and shopping list are only seen in them, so the tag *resistor* never shows up
 among the food. Only the places (rooms, shelves, the freezer) are shared. You always work in one
-collection, chosen at the top of every page; opening a thing of another collection switches there.
+collection, chosen at the right of the top bar on every page; opening a thing of another collection
+switches there. Each user can hide collections they don't use from that switch (*Settings ›
+Collections*; one always stays).
 The *extended search* ("All collections") looks into all of them and names the collection of each
 hit, for what went into the wrong one; a thing's page moves it, with everything inside, to another
 collection. Data from older versions without a collection goes into a new collection *General*.
@@ -124,7 +126,9 @@ pick an existing object or create a new one; nothing is free text.
 - **Compartments and grids.** A box shows its compartments as a grid (`8x4`), with pieces / different
   things per cell. Compartments can be renamed in the grid, merged, split and swapped. With the AI a
   photo of a box creates its compartments and takes printed labels as their names; the things the AI
-  believes to see are only proposed and added with one button.
+  believes to see are only proposed and added with one button. On a phone the grid fits the width;
+  its size (`8x4`, rotate) is set under *Change the grid*. The contents below fold away, and each
+  compartment opens its add field with *+ Add*, so a box with 32 compartments stays a short list.
 - **Tree and shelf view.** *Inventory → By place* shows everything as a tree; tap ⇅ on an entry and
   then the place it belongs to (or drag it on a computer). A place can be set up as a shelf with
   slots (`4x5`) in which its boxes are rearranged by tapping or dragging.
@@ -155,11 +159,15 @@ pick an existing object or create a new one; nothing is free text.
   templates and tags (only the resistors). Nothing lands on the list by itself: the cart button there
   (with the missing quantity) or on a thing's page puts it there, free text goes in with the field on
   top. Entries are ticked off when bought, bought ones are cleared, the open ones copy as text.
-- **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory.
+- **Ask.** With the AI: "Do I still have 10k pots, and where?" is answered from the inventory. The
+  search field on the start page spans the width; *Search* (magnifier) and *Ask* (speech bubble)
+  sit in it as icons.
 - **History and trash.** Every change is logged with user and time. Deleted items stay in the
   trash for 30 days, with everything that was inside them.
 - **Photos.** A photo opens in an overlay, can be turned and made the main photo (shown in lists and on
-  the page of a box).
+  the page of a box). In the overlay two fingers (or the mouse wheel, or a double tap) zoom, one finger
+  moves the zoomed photo and a swipe goes to the next one; this also works in the Android app, whose
+  WebView has no zoom of its own.
 - **Export and backup.** CSV and JSON export of the whole inventory; a copy of the database is
   written to `data/backups` every day (the last 14 are kept), and Settings offers a full backup
   (database and photos) as one zip file.
@@ -223,7 +231,7 @@ printed for a previous installation keep working.
 ## Versions
 
 The release number is in `app/RELEASE` and shown in the footer next to the commit; releases are
-tagged `v0.1`, `v0.2` … `/instance.json` returns it as `release`.
+tagged `v0.1`, `v0.2` … `/instance.json` returns it as `release`. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Android app
 
