@@ -23,16 +23,13 @@
     {% if ai %}{{ tab("/ask", _("Ask the AI or book"), "chat", ["/ask"]) }}{% endif %}
     {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units", "/lists", "/templates", "/labels", "/collections"]) }}
   </nav>
+  {% if current_col %}<form class="colbar" method="post" action="/collections/switch" title="{{ _('Collection') }}">
+    {{ icon("folder", 18) }}<select name="cid" data-switch aria-label="{{ _('Collection') }}">{% for col in bulk_collections %}<option value="{{ col.id }}"{{ " selected" if col.id == current_col.id }}>{{ col.name }}</option>{% endfor %}</select>
+    <input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+    <noscript><button>{{ _("Switch") }}</button></noscript>
+  </form>{% endif %}
   {% endif %}
 </header>
-{% if user and current_col %}
-<form class="colbar" method="post" action="/collections/switch">
-  <label>{{ icon("folder", 18) }} <span class="muted">{{ _("Collection") }}</span>
-    <select name="cid" data-switch aria-label="{{ _('Collection') }}">{% for col in bulk_collections %}<option value="{{ col.id }}"{{ " selected" if col.id == current_col.id }}>{{ col.name }}</option>{% endfor %}</select></label>
-  <input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
-  <noscript><button>{{ _("Switch") }}</button></noscript>
-</form>
-{% endif %}
 <main class="{% block mainclass %}{% endblock %}">
 {% if series %}
 <div class="banner series"><span class="grow"><strong>{{ _("Series mode") }}</strong> · {{ _("every photo becomes a draft in") }} <a href="/i/{{ series.id }}">{{ series.path }}</a></span>
