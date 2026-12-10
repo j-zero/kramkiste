@@ -434,6 +434,18 @@ def stock_add(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""), ta
     return c.redirect(f"/i/{item_id}", error or "Place added.")
 
 
+@router.post("/i/{item_id}/stock/transfer")
+def stock_transfer(item_id: int, c: Ctx = Depends(ctx), from_id: int = Form(0), target_id: str = Form(""),
+                   target_text: str = Form(""), quantity: str = Form("")):
+    """Move an amount (or all) from one place of the thing to another one."""
+    it = _get_item(c, item_id)
+    target = _resolve_target(c, target_id, target_text)
+    if not target:
+        return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
+    error = db.transfer_stock(c.con, item_id, from_id or it["parent_id"], target, quantity)
+    return c.redirect(f"/i/{item_id}", error or "Moved.")
+
+
 @router.post("/i/{item_id}/stock/{parent_id}/set")
 def stock_set(item_id: int, parent_id: int, c: Ctx = Depends(ctx), quantity: str = Form("")):
     it = _get_item(c, item_id)
@@ -488,16 +500,9 @@ def leave_place(item_id: int, c: Ctx = Depends(ctx), parent_id: int = Form(0), b
 
 @router.post("/i/{item_id}/stock/{parent_id}/remove")
 def stock_remove(item_id: int, parent_id: int, c: Ctx = Depends(ctx)):
-    it = _get_item(c, item_id)
-    if parent_id == it["parent_id"]:
-        # The first place goes away: the next one takes over.
-        nxt = c.con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid LIMIT 1", (item_id,)).fetchone()
-        if not nxt:
-            return c.redirect(f"/i/{item_id}", "A thing needs at least one place. Use Move to change it.")
-        c.con.execute("UPDATE item SET parent_id=?, quantity=? WHERE id=?", (nxt["parent_id"], nxt["quantity"], item_id))
-        parent_id = nxt["parent_id"]
-    c.con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id))
-    return c.redirect(f"/i/{item_id}")
+    _get_item(c, item_id)
+    error = db.remove_stock(c.con, item_id, parent_id)        # the first place goes: the next one takes over
+    return c.redirect(f"/i/{item_id}", error or "")
 
 
 @router.post("/i/{item_id}/link")

@@ -2538,3 +2538,29 @@ def test_place_pickers_offer_scanning_the_box(client):
     # one place: its row can be changed (⇄, moves right after the scan), and another place added
     assert page.count('data-scan="Scan the box"') == 2 and page.count("data-scan-submit") == 1
     assert "Add place" in page and 'summary>Move<' not in page
+
+
+def test_move_an_amount_of_a_thing_to_another_place(client):
+    con = db.connect()
+    a = db.create(con, "container", "Tfa"); b = db.create(con, "container", "Tfb"); c3 = db.create(con, "container", "Tfc")
+    t = db.create(con, "thing", "Tfscrews", a, "", "20 Stk"); con.commit()
+    def places():
+        it = db.item(con, t)
+        return {it["parent_id"]: it["quantity"], **{r[0]: r[1] for r in con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=?", (t,))}}
+    page = client.get(f"/i/{t}").text
+    assert f'formaction="/i/{t}/stock/transfer"' in page and "Move to this place" in page
+    # 5 of 20 to a new place: 15 stay, the new place gets 5 with the unit
+    client.post(f"/i/{t}/stock/transfer", data={"from_id": str(a), "target_id": str(b), "quantity": "5"})
+    assert places() == {a: "15 Stk", b: "5 Stk"}
+    # 3 more from a to b, a place it has already: added up
+    client.post(f"/i/{t}/stock/transfer", data={"from_id": str(a), "target_id": str(b), "quantity": "3"})
+    assert places() == {a: "12 Stk", b: "8 Stk"}
+    # empty amount: the whole place b moves to c
+    client.post(f"/i/{t}/stock/transfer", data={"from_id": str(b), "target_id": str(c3), "quantity": ""})
+    assert places() == {a: "12 Stk", c3: "8 Stk"}
+    # more than there is: everything; c joins a, which it has already
+    client.post(f"/i/{t}/stock/transfer", data={"from_id": str(c3), "target_id": str(a), "quantity": "99"})
+    assert places() == {a: "20 Stk"}
+    r = client.post(f"/i/{t}/stock/transfer", data={"from_id": str(a), "target_id": str(b), "quantity": "viele"})
+    assert "msg=" in r.headers["location"] and places() == {a: "20 Stk"}
+    con.close()

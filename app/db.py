@@ -1257,6 +1257,57 @@ def adjust_quantity(con, item_id: int, delta: float, stock_parent: int | None = 
     return write_quantity(con, item_id, old, new, stock_parent)
 
 
+def remove_stock(con, item_id: int, parent_id: int | None) -> str | None:
+    """One place of a thing goes; if it was the first place, the next one takes over. The last one stays."""
+    it = item(con, item_id)
+    if parent_id == it["parent_id"]:
+        nxt = con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=? ORDER BY rowid LIMIT 1", (item_id,)).fetchone()
+        if not nxt:
+            return "A thing needs at least one place. Use Move to change it."
+        con.execute("UPDATE item SET parent_id=?, quantity=? WHERE id=?", (nxt["parent_id"], nxt["quantity"], item_id))
+        parent_id = nxt["parent_id"]
+    con.execute("DELETE FROM stock WHERE item_id=? AND parent_id=?", (item_id, parent_id))
+    return None
+
+
+def transfer_stock(con, item_id: int, source: int, target: int, amount: str) -> str | None:
+    """Move an amount of a thing from one of its places to another (also a new one). No amount, or all of it:
+    the whole place moves; if the thing lies there already, the two quantities are added up."""
+    it = item(con, item_id)
+    main = it["parent_id"]
+    if source == target:
+        return "The thing is already in this place."
+    places = {main} | {r[0] for r in con.execute("SELECT parent_id FROM stock WHERE item_id=?", (item_id,))}
+    if source not in places:
+        return "The storage location was not found or is ambiguous."
+    here = it["quantity"] if source == main else con.execute(
+        "SELECT quantity FROM stock WHERE item_id=? AND parent_id=?", (item_id, source)).fetchone()[0]
+    have, want = parse_qty(here), parse_qty(amount)
+    if amount.strip() and not want:
+        return "The amount to move is not a number."
+    if want and (not have or have[2] is not None):
+        return "The quantity there is not a plain number, so a part cannot be taken out."
+    move_all = not want or want[1] >= have[1]
+    slot = lambda p: None if p == main else p                    # adjust_quantity: the first place lives in item
+    if target in places:                                         # add to a place it already has
+        n = (have[1] if have and have[2] is None else None) if move_all else want[1]
+        if n is not None and adjust_quantity(con, item_id, n, slot(target)) is None:
+            return "The quantity there is not a plain number, so a part cannot be taken out."
+        if move_all:                                             # nothing left where it was
+            return remove_stock(con, item_id, source)
+        adjust_quantity(con, item_id, -n, slot(source))
+        return None
+    if move_all:                                                 # the whole place moves to the new one
+        if source == main:
+            return move(con, item_id, target)
+        con.execute("UPDATE stock SET parent_id=? WHERE item_id=? AND parent_id=?", (target, item_id, source))
+        return None
+    adjust_quantity(con, item_id, -want[1], slot(source))
+    con.execute("INSERT INTO stock(item_id,parent_id,quantity) VALUES(?,?,?)", (item_id, target, _fmt_number(want[1]) + have[3]))
+    log(con, item_id, "quantity", f"{_fmt_number(want[1])}{have[3]} → {path_text(con, target, True)}")
+    return None
+
+
 def write_quantity(con, item_id: int, old: str, new: str, stock_parent: int | None = None) -> tuple[str, str]:
     """Store a new quantity text and log the change."""
     log(con, item_id, "quantity", f"{old or '0'} → {new}" + (f" ({path_text(con, stock_parent, True)})" if stock_parent else ""))

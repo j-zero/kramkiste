@@ -955,5 +955,11 @@
  "This code is not on a box or place of this collection.": "Dieser Code gehört zu keinem Behälter oder Ort dieser Sammlung.",
  "No place yet": "Noch kein Ort",
  "Change this place": "Diesen Ort ändern",
- "Set the place": "Ort festlegen"
+ "Set the place": "Ort festlegen",
+ "Move from": "Verschieben von",
+ "Move to this place": "An diesen Ort verschieben",
+ "Takes the quantity from the place above (empty: all of it) to this place": "Nimmt die Menge vom gewählten Ort (leer: alles) und legt sie an diesen Ort",
+ "The amount to move is not a number.": "Die Menge zum Verschieben ist keine Zahl.",
+ "The quantity there is not a plain number, so a part cannot be taken out.": "Die Menge dort ist keine einfache Zahl, daher lässt sich kein Teil davon verschieben.",
+ "Tags, photos, serial mode, label, history": "Tags, Fotos, Serienmodus, Etikett, Verlauf"
 }
