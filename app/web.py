@@ -161,6 +161,10 @@ class Ctx:
 
     def render(self, template: str, **data) -> Response:
         self.seed_templates()
+        cols = self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else []
+        # the switch in the header: without the collections the user hid (the one worked in always shows)
+        hidden = db.hidden_collections(self.con, self.user["id"]) if self.user else set()
+        shown = [r for r in cols if r["id"] not in hidden or (self.collection and r["id"] == self.collection["id"])]
         self.con.commit()
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
@@ -168,7 +172,8 @@ class Ctx:
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "si_units": list(units.UNITS), "all_units": self.unit_options(), "themes": THEMES, "who": db.shown_names(self.con),
             "drawing_tpls": {r[0] for r in self.con.execute("SELECT id FROM vtemplate WHERE drawing!=''")} if self.user else set(),
-            "bulk_collections": self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else [],
+            "bulk_collections": cols,
+            "switch_collections": shown,
             "current_col": self.collection,
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,

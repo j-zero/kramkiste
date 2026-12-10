@@ -459,8 +459,8 @@
  "Add these things": "Diese Dinge anlegen",
  "Discard": "Verwerfen",
  "pieces / different things": "Stück / verschiedene Dinge",
- "More about this compartment": "Mehr zu diesem Fach (Tags, Fotos, Serienmodus, Verschieben, Etikett, Verlauf)",
- "More about this container": "Mehr zu diesem Behälter (Tags, Fotos, Serienmodus, Verschieben, Etikett, Verlauf)",
+ "More about this compartment": "Mehr zu diesem Fach",
+ "More about this container": "Mehr zu diesem Behälter",
  "Web link": "Link",
  "Value or web address": "Wert oder Web-Adresse",
  "Change the grid": "Raster ändern",
@@ -791,5 +791,10 @@
  "free text": "Freitext",
  "{Column} puts in the value of that column instead. Which column uses a list is set in the tables of a collection.": "{Spalte} setzt stattdessen den Wert dieser Spalte ein. Welche Spalte eine Liste nutzt, legst du in den Tabellen einer Sammlung fest.",
  "A list with this name exists already.": "Eine Liste mit diesem Namen gibt es schon.",
- "Please enter a name.": "Bitte einen Namen eingeben."
+ "Please enter a name.": "Bitte einen Namen eingeben.",
+ "Hidden collections are not offered at the top; the extended search still finds their things.": "Ausgeblendete Sammlungen stehen nicht in der Auswahl oben; die erweiterte Suche findet ihre Dinge trotzdem.",
+ "hidden for you": "für dich ausgeblendet",
+ "One collection has to stay shown.": "Eine Sammlung muss sichtbar bleiben.",
+ "Tags, photos, serial mode, move, label, history": "Tags, Fotos, Serienmodus, Verschieben, Etikett, Verlauf",
+ "A new size places all compartments in order again.": "Eine neue Größe ordnet alle Fächer wieder der Reihe nach an."
 }

@@ -228,7 +228,7 @@
 {% if layout %}
 <h2 id="grid">{{ _("Compartments") }} <small class="muted">{{ grid[0] }} × {{ grid[1] }} · {{ _("pieces / different things") }}</small></h2>
 <div class="compgrid-wrap" data-layout>
-  <div class="compgrid" style="grid-template-columns: repeat({{ grid[0] }}, minmax(4.2rem, 1fr));">
+  <div class="compgrid" style="--cols: {{ grid[0] }};">
   {% for k in children if k.kind == "compartment" %}{% set inside = grandkids.get(k.id, []) %}{% set cell = layout.cells[k.id] %}
   <div class="cell{{ ' empty' if not inside }}" data-id="{{ k.id }}" data-span="{{ cell[2] * cell[3] }}" style="grid-column: {{ cell[0] }} / span {{ cell[2] }}; grid-row: {{ cell[1] }} / span {{ cell[3] }};" data-cell-rename="/i/{{ k.id }}/rename"><button type="button" class="cell-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button><a href="/i/{{ k.id }}" title="{{ k.name }}{% if inside %}: {{ inside|map(attribute='name')|join(', ') }}{% endif %}"><span>{{ k.name }}</span>{% if inside %}<small title="{{ _('pieces / different things') }}">{{ pieces[k.id] }}/{{ inside|length }}</small>{% endif %}</a></div>
   {% endfor %}
@@ -242,6 +242,12 @@
       <button name="action" value="swap" disabled>{{ _("Swap places") }}</button>
       <button name="action" value="split" disabled>{{ _("Split") }}</button>
     </form>
+    <form method="post" action="/i/{{ item.id }}/grid" class="layout-size" hidden>
+      <label>{{ _("Grid (columns x rows)") }} <input name="grid" value="{{ grid[0] }}x{{ grid[1] }}" size="6" autocomplete="off"></label>
+      <button>{{ _("Save") }}</button>
+      <button name="rotate" value="1">{{ _("Rotate") }}</button>
+      <small class="muted">{{ _("A new size places all compartments in order again.") }}</small>
+    </form>
   </div>
 </div>
 {% endif %}
@@ -249,7 +255,7 @@
 <h2 id="shelf">{{ _("Shelf view") }} <small class="muted">{{ shelf.cols }} × {{ shelf.rows }}</small></h2>
 <div class="compgrid-wrap" data-shelf>
   <form method="post" action="/i/{{ item.id }}/shelf" hidden><input name="a"><input name="x"><input name="y"></form>
-  <div class="compgrid shelfgrid" style="grid-template-columns: repeat({{ shelf.cols }}, minmax(4.2rem, 1fr));">
+  <div class="compgrid shelfgrid" style="--cols: {{ shelf.cols }};">
   {% for k in children if k.id in shelf.cells %}{% set cell = shelf.cells[k.id] %}
   <div class="cell" draggable="true" data-id="{{ k.id }}" data-x="{{ cell[0] }}" data-y="{{ cell[1] }}" style="grid-column: {{ cell[0] }}; grid-row: {{ cell[1] }};"><a href="/i/{{ k.id }}" draggable="false" title="{{ k.name }}"><span><span class="icon">{{ kind_icon[k.kind] }}</span> {{ k.name }}</span>{% if k.child_count %}<small>{{ k.child_count }}</small>{% endif %}</a></div>
   {% endfor %}
@@ -271,7 +277,7 @@
   <p class="muted">{{ _("Shows the boxes and places in here as a shelf with slots that can be rearranged. A new size places everything in order again; empty removes the view.") }}</p>
 </details>
 {% endif %}
-{% if item.kind not in ("thing", "place") and compartment_count > 1 %}
+{% if item.kind not in ("thing", "place") and compartment_count > 1 and not layout %}
 <details class="gridset">
   <summary>{{ _("Grid view") }}</summary>
   <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">
@@ -284,7 +290,8 @@
 {% endif %}
 
 {% if children %}
-<h2>{{ _("Contents") }}</h2>
+<details class="contents-box" open>
+<summary><h2>{{ _("Contents") }} <small class="muted">{{ children|length }}</small></h2></summary>
 <div class="list">
   {% for k in children %}
   <div class="row-wrap">
@@ -312,6 +319,8 @@
         <form method="post" action="/i/{{ g.id }}/leave"><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
       </div>
       {% endfor %}
+      <details class="add-more"{{ " open" if not grandkids.get(k.id) and children|length <= 4 }}>
+      <summary>+ {{ _("Add") }}</summary>
       <form method="post" action="/i/{{ k.id }}/addobject" class="add-inline">
         <input type="hidden" name="back" value="{{ item.id }}">
         <input name="name" list="thing-names" placeholder="{{ _('Add object') }}" autocomplete="off" required>
@@ -320,15 +329,18 @@
         <button type="button" data-existing-add title="{{ _('Add a thing that exists already') }}">{{ _("Existing") }}</button>
         {% if vtemplates %}<button type="button" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" title="{{ _('Add an object from a template') }}">{{ _("Template") }}</button>{% endif %}
       </form>
+      </details>
     </div>
     {% endif %}
   </div>
   {% endfor %}
 </div>
+</details>
 {% endif %}
 
 {% if vtemplates and item.kind != "thing" %}
-<form method="post" action="/i/{{ item.id }}/addobject" class="add-direct">
+{# with compartments, things are added in the compartments above #}
+<form method="post" action="/i/{{ item.id }}/addobject" class="add-direct"{{ " hidden" if compartment_count }}>
   <input type="hidden" name="name"><button class="primary" hidden></button>
   <button type="button" data-existing-add>{{ _("Add a thing that exists already") }}</button>
   <button type="button" data-tpl-add="{{ item.id }}" data-tpl-title="{{ item.name }}">{{ _("Add an object from a template") }}</button>
@@ -343,8 +355,9 @@
   </form>
 </dialog>
 {% endif %}
-<details {{ "open" if not children and item.kind != "thing" }}>
+<details class="add-contents" {{ "open" if not children and item.kind != "thing" }}>
   <summary>{{ _("Add contents") }}</summary>
+  {% if below %}{{ assist }}{% endif %}
   <form method="post" action="/i/{{ item.id }}/add" class="stack">
     <div class="comp-editor" data-comp-editor data-placeholder="{{ _('Add object') }}" data-word="{{ _('Compartment') }}" data-start="{{ compartment_count }}" data-total="">
       <label>{{ _("Compartments to add") }}<input type="number" class="comp-total" min="0" max="200" inputmode="numeric"></label>
@@ -458,9 +471,9 @@
 
 {% endset %}
 {% if below %}
-{{ assist }}
 <details class="meta-more">
-  <summary>{% if item.kind == 'compartment' %}{{ _("More about this compartment") }}{% else %}{{ _("More about this container") }}{% endif %}</summary>
+  <summary>{% if item.kind == 'compartment' %}{{ _("More about this compartment") }}{% else %}{{ _("More about this container") }}{% endif %}
+    <small class="muted meta-hint">{{ _("Tags, photos, serial mode, move, label, history") }}</small></summary>
   <div class="meta-body">
   {{ meta }}
   {{ rest }}

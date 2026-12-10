@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row, icon, icon_ai with context %}
 {% block content %}
-<form action="/search" class="searchbar">
-  <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}" autofocus>
-  <button class="primary">{{ _("Search") }}</button>
-  {% if ai %}<button formaction="/ask" title="{{ _('Ask a question, the AI answers from the inventory') }}">{{ _("Ask") }}</button>{% endif %}
+<form action="/search" class="searchbar searchbox">
+  <input type="search" name="q" placeholder="{{ _('Search for a thing, box or code') }}" aria-label="{{ _('Search') }}" autofocus>
+  {% if ai %}<button class="sb-btn" formaction="/ask" title="{{ _('Ask a question, the AI answers from the inventory') }}" aria-label="{{ _('Ask') }}">{{ icon("chat", 22) }}</button>{% endif %}
+  <button class="sb-btn go" title="{{ _('Search') }}" aria-label="{{ _('Search') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
 </form>
 <nav class="tiles" aria-label="{{ _('Start') }}">
   <a class="tile main" href="/scan"><span class="ti">{{ icon("scan") }}</span>{{ _("Scan") }}</a>

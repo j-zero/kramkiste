@@ -1071,7 +1071,69 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
 (() => {
   const isPhoto = (a) => a && /^\/media\//.test(a.getAttribute("href") || "") && a.querySelector("img");
   let dialog, image, links = [], index = 0;
-  const show = (i) => { index = (i + links.length) % links.length; image.src = links[index].getAttribute("href"); };
+  // zoom: two fingers (or the wheel, or a double tap) make it larger, one finger then moves it
+  let scale = 1, tx = 0, ty = 0, moved = false;
+  const pointers = new Map();
+  let gesture = null;
+  const apply = () => {
+    const w = image.clientWidth, h = image.clientHeight;
+    const mx = Math.max(0, (w * scale - window.innerWidth) / 2), my = Math.max(0, (h * scale - window.innerHeight) / 2);
+    tx = Math.min(mx, Math.max(-mx, tx));
+    ty = Math.min(my, Math.max(-my, ty));
+    image.style.transform = scale > 1 ? `translate(${tx}px, ${ty}px) scale(${scale})` : "";
+    dialog.classList.toggle("zoomed", scale > 1);
+  };
+  // zoom to s, keeping the point (x, y) of the screen where it is
+  const zoomAt = (s, x, y) => {
+    s = Math.min(8, Math.max(1, s));
+    const cx = x - window.innerWidth / 2, cy = y - window.innerHeight / 2;
+    tx = cx - (cx - tx) * (s / scale);
+    ty = cy - (cy - ty) * (s / scale);
+    scale = s;
+    if (scale === 1) { tx = 0; ty = 0; }
+    apply();
+  };
+  const reset = () => { scale = 1; tx = 0; ty = 0; if (image) apply(); };
+  const show = (i) => { index = (i + links.length) % links.length; reset(); image.src = links[index].getAttribute("href"); };
+  const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const middle = () => { const [a, b] = [...pointers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  const wire = () => {
+    dialog.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".lightbox-close")) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) { moved = false; gesture = { x: e.clientX, y: e.clientY, tx, ty }; }
+      if (pointers.size === 2) { const m = middle(); gesture = { pinch: true, d: spread(), scale, x: m.x, y: m.y, tx, ty }; moved = true; }
+    });
+    dialog.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId) || !gesture) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (gesture.pinch && pointers.size >= 2) {
+        const m = middle();
+        scale = gesture.scale; tx = gesture.tx + (m.x - gesture.x); ty = gesture.ty + (m.y - gesture.y);
+        zoomAt(gesture.scale * spread() / gesture.d, m.x, m.y);
+      } else if (!gesture.pinch) {
+        const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+        if (Math.hypot(dx, dy) > 8) moved = true;
+        if (scale > 1) { tx = gesture.tx + dx; ty = gesture.ty + dy; apply(); }
+      }
+    });
+    const up = (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      const start = gesture;
+      pointers.delete(e.pointerId);
+      // a swipe sideways (not zoomed) goes to the next or previous photo
+      if (start && !start.pinch && scale === 1 && links.length > 1) {
+        const dx = e.clientX - start.x;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - start.y)) show(index + (dx < 0 ? 1 : -1));
+      }
+      if (pointers.size === 1) { const [p] = [...pointers.values()]; gesture = { x: p.x, y: p.y, tx, ty }; }
+      else if (!pointers.size) gesture = null;
+    };
+    dialog.addEventListener("pointerup", up);
+    dialog.addEventListener("pointercancel", up);
+    dialog.addEventListener("wheel", (e) => { e.preventDefault(); moved = true; zoomAt(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
+    dialog.addEventListener("dblclick", (e) => { moved = true; zoomAt(scale > 1 ? 1 : 2.5, e.clientX, e.clientY); });
+  };
   document.addEventListener("click", (e) => {
     const link = e.target.closest("a");
     if (!isPhoto(link) || e.ctrlKey || e.metaKey || e.shiftKey || typeof HTMLDialogElement === "undefined") return;
@@ -1083,7 +1145,17 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
       const close = Object.assign(document.createElement("button"), { type: "button", className: "lightbox-close", textContent: "×" });
       close.setAttribute("aria-label", "Close");
       dialog.append(image, close);
-      dialog.addEventListener("click", () => dialog.close());
+      wire();
+      // a tap closes; not after zooming or moving, and a double tap only zooms
+      let pending = null;
+      dialog.addEventListener("click", (e) => {
+        if (e.target.closest(".lightbox-close")) { dialog.close(); return; }
+        if (moved) { moved = false; return; }
+        clearTimeout(pending);
+        if (e.detail > 1) return;
+        pending = setTimeout(() => { if (!moved) dialog.close(); }, 280);
+      });
+      dialog.addEventListener("close", reset);
       dialog.addEventListener("keydown", (ev) => {
         if (ev.key === "ArrowRight") show(index + 1);
         if (ev.key === "ArrowLeft") show(index - 1);
@@ -1161,6 +1233,8 @@ document.querySelectorAll("[data-layout]").forEach((wrap) => {
   const setMode = (on) => {
     wrap.classList.toggle("editing", on);
     form.hidden = !on;
+    const size = wrap.querySelector(".layout-size");
+    if (size) size.hidden = !on;
     toggle.textContent = on ? toggle.dataset.on : toggle.dataset.off;
     selected.length = 0;
     sync();
@@ -1839,4 +1913,9 @@ document.querySelectorAll("[data-desc]").forEach((form) => {
   area.addEventListener("blur", send);
   form.addEventListener("submit", (e) => { e.preventDefault(); send(); });
   window.addEventListener("pagehide", () => { if (area.value !== saved) navigator.sendBeacon(form.action, new FormData(form)); });
+});
+
+// Adding to a compartment: opening it puts the cursor in the name field
+document.querySelectorAll("details.add-more").forEach((d) => {
+  d.addEventListener("toggle", () => { if (d.open) d.querySelector("input[name=name]")?.focus(); });
 });

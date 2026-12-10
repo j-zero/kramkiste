@@ -129,6 +129,10 @@ CREATE TABLE IF NOT EXISTS label_format(
   gap_x REAL NOT NULL DEFAULT 0, gap_y REAL NOT NULL DEFAULT 0,
   cut_lines INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS col_hidden(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  collection_id INTEGER NOT NULL REFERENCES collection(id) ON DELETE CASCADE,
+  PRIMARY KEY(user_id, collection_id));
 CREATE TABLE IF NOT EXISTS choice_list(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS choice(
@@ -273,6 +277,11 @@ def default_collection(con, name: str = "General") -> int:
     """The first collection; one is made when there is none yet (every thing and box belongs to one)."""
     row = con.execute("SELECT id FROM collection ORDER BY id LIMIT 1").fetchone()
     return row["id"] if row else con.execute("INSERT INTO collection(name) VALUES(?)", (name,)).lastrowid
+
+
+def hidden_collections(con, user_id: int) -> set[int]:
+    """The collections a user has hidden from the switch in the header (each user for themselves)."""
+    return {r[0] for r in con.execute("SELECT collection_id FROM col_hidden WHERE user_id=?", (user_id,))}
 
 
 def current_collection(con) -> int:

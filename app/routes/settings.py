@@ -139,7 +139,27 @@ def collections_page(c: Ctx = Depends(ctx)):
         "(SELECT COUNT(*) FROM item i WHERE i.collection_id=c.id) AS items, "
         "(SELECT COUNT(*) FROM vtemplate t WHERE t.collection_id=c.id) AS tpls "
         "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name COLLATE NOCASE").fetchall()
-    return c.render("collections.html", collections=rows, list_names=[l["name"] for l in db.choice_lists(c.con)])
+    return c.render("collections.html", collections=rows, list_names=[l["name"] for l in db.choice_lists(c.con)],
+                    hidden=db.hidden_collections(c.con, c.user["id"]))
+
+
+@router.post("/collections/{cid}/hide")
+def hide_collection(cid: int, c: Ctx = Depends(ctx), hide: int = Form(1)):
+    """Each user can hide collections from the switch in the header; one always stays."""
+    if not c.con.execute("SELECT 1 FROM collection WHERE id=?", (cid,)).fetchone():
+        return c.redirect("/collections", "Not found.")
+    if not hide:
+        c.con.execute("DELETE FROM col_hidden WHERE user_id=? AND collection_id=?", (c.user["id"], cid))
+        return c.redirect("/collections")
+    hidden = db.hidden_collections(c.con, c.user["id"]) | {cid}
+    shown = [r["id"] for r in c.con.execute("SELECT id FROM collection ORDER BY name COLLATE NOCASE") if r["id"] not in hidden]
+    if not shown:
+        return c.redirect("/collections", "One collection has to stay shown.")
+    c.con.execute("INSERT OR IGNORE INTO col_hidden(user_id, collection_id) VALUES(?,?)", (c.user["id"], cid))
+    if c.collection["id"] == cid:
+        c.use_collection(shown[0])
+        return c.redirect("/collections", c.t("Now working in {name}.", name=c.collection["name"]))
+    return c.redirect("/collections")
 
 
 @router.post("/collections")

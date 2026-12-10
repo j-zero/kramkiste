@@ -619,7 +619,7 @@ def test_thing_in_several_places_and_tags(client):
     assert "Zzpoti 10k" in client.get("/inventory?by=thing&tag=electronics").text
     page = client.get("/inventory?by=thing&tag=electronics").text          # the page filters; the address preselects the tag
     assert 'data-tagfilter data-selected="electronics"' in page and 'data-tags="3d printing|electronics"' in page
-    assert page.index('class="searchbar"') < page.index("data-tagfilter") < page.index('id="thing-list"')
+    assert page.index('class="searchbar searchbox"') < page.index("data-tagfilter") < page.index('id="thing-list"')
     client.post(f"/i/{t}/tags/remove", data={"tag": "electronics"})
     assert db.tags_of(db.connect(), t) == ["3d printing"]
     client.post(f"/i/{t}/stock/{a}/remove")                             # first place removed: second takes over
@@ -738,7 +738,7 @@ def test_search_filter_by_kind(client):
     things = client.get("/search?q=zzmagnet&kind=thing").text
     assert 'class="tag check on" data-kind="thing"' in things and "Zzmagnet box" in things                          # kind only preselects
     page = client.get("/inventory").text
-    assert 'class="searchbar"' in page and 'name="kind"' not in page and "search-go" in page        # no dropdown: the tabs do that
+    assert 'class="searchbar searchbox"' in page and 'name="kind"' not in page and "search-go" in page        # no dropdown: the tabs do that
 
 
 def test_contents_are_objects_and_existing_things_are_linked(client):
@@ -1078,13 +1078,13 @@ def test_container_shows_its_compartments_as_a_grid(client):
     con = db.connect(); box = con.execute("SELECT id, grid FROM item WHERE name='Gridbox'").fetchone(); con.close()
     assert box["grid"] == "4x2"
     page = client.get(f"/i/{box['id']}").text
-    assert "grid-template-columns: repeat(4," in page and page.count('class="cell empty"') == 8 and page.count("data-cell-rename=") == 8
+    assert "--cols: 4;" in page and page.count('class="cell empty"') == 8 and page.count("data-cell-rename=") == 8
     client.post(f"/i/{box['id']}/grid", data={"grid": "2x4"})
-    assert "grid-template-columns: repeat(2," in client.get(f"/i/{box['id']}").text
+    assert "--cols: 2;" in client.get(f"/i/{box['id']}").text
     client.post(f"/i/{box['id']}/grid", data={"grid": ""})
     assert "compgrid" not in client.get(f"/i/{box['id']}").text
     con = db.connect(); con.execute("UPDATE item SET description='Sortierkasten 2x4 Fächer, 120 x 80 mm' WHERE id=?", (box["id"],)); con.commit(); con.close()
-    assert "grid-template-columns: repeat(2," in client.get(f"/i/{box['id']}").text        # found in the description
+    assert "--cols: 2;" in client.get(f"/i/{box['id']}").text        # found in the description
     assert db.norm_grid("8×4") == "8x4" and db.norm_grid("abc") == "" and db.norm_grid("99x99") == ""
 
 
@@ -1119,12 +1119,12 @@ def test_compartment_page_shows_contents_first(client):
     con = db.connect(); box = db.create(con, "container", "Cfbox"); comp = db.create(con, "compartment", "Cffach", box, "cf description text")
     db.create(con, "thing", "Cf thing", comp); con.commit(); con.close()
     page = client.get(f"/i/{comp}").text
-    assert page.index("<h2>Contents</h2>") < page.index("More about this compartment") < page.index("cf description text") < page.index("Code and label")
+    assert page.index("<h2>Contents ") < page.index("More about this compartment") < page.index("cf description text") < page.index("Code and label")
     page = client.get(f"/i/{box}").text
-    assert page.index("<h2>Contents</h2>") < page.index("More about this container") < page.index("tagbar")
+    assert page.index("<h2>Contents ") < page.index("More about this container") < page.index("tagbar")
     con = db.connect(); place = db.create(con, "place", "Cfplace"); db.create(con, "thing", "Cf other", place); con.commit(); con.close()
     page = client.get(f"/i/{place}").text
-    assert "More about this" not in page and page.index("tagbar") < page.index("<h2>Contents</h2>")
+    assert "More about this" not in page and page.index("tagbar") < page.index("<h2>Contents ")
 
 
 def test_web_addresses_are_values_shown_as_links(client):
@@ -1172,7 +1172,7 @@ def test_variable_grid_merge_split_swap(client):
     client.post(f"/i/{box}/grid", data={"rotate": "1"})
     assert lay()[ids[3]] == "1,3,2,1" and db.item(db.connect(), box)["grid"] == "2x3"
     client.post(f"/i/{box}/grid", data={"grid": "5x1"})
-    assert set(lay().values()) == {""} and "grid-template-columns: repeat(5," in client.get(f"/i/{box}").text
+    assert set(lay().values()) == {""} and "--cols: 5;" in client.get(f"/i/{box}").text
 
 
 def test_code_is_shown_next_to_the_name(client):
@@ -2018,3 +2018,24 @@ def test_table_column_from_a_list_links_to_the_supplier(client):
     assert '<option value="Reichelt" data-url="" selected>' in page and "reichelt.de" not in page
     client.post(f"/lists/{lst['id']}/delete")
     assert not db.choice_lists(db.connect()) or all(l["name"] != "Zzlieferanten" for l in db.choice_lists(db.connect()))
+
+
+def test_each_user_can_hide_collections_from_the_switch(client):
+    con = db.connect()
+    a = con.execute("INSERT INTO collection(name) VALUES('Zzsichtbar')").lastrowid
+    b = con.execute("INSERT INTO collection(name) VALUES('Zzversteckt')").lastrowid
+    db.create(con, "thing", "Zzgeheimding", collection_id=b); con.commit(); con.close()
+    client.post("/collections/switch", data={"cid": str(b)})
+    client.post(f"/collections/{b}/hide")                                     # the one worked in: away from it
+    page = client.get("/collections").text
+    assert "hidden for you" in page and 'value="0"' in page
+    header = page[page.find('class="colbar"'):page.find("</form>", page.find('class="colbar"'))]
+    assert "Zzsichtbar" in header and "Zzversteckt" not in header
+    assert db.connect().execute("SELECT collection_id FROM users WHERE name='anna'").fetchone()[0] != b
+    assert "Zzgeheimding" in client.get("/search", params={"q": "zzgeheimding", "everything": 1}).text
+    for col in db.connect().execute("SELECT id FROM collection").fetchall():  # never all of them
+        client.post(f"/collections/{col[0]}/hide")
+    assert len(db.hidden_collections(db.connect(), 1)) == db.connect().execute("SELECT COUNT(*) FROM collection").fetchone()[0] - 1
+    for col in db.connect().execute("SELECT id FROM collection").fetchall():
+        client.post(f"/collections/{col[0]}/hide", data={"hide": "0"})
+    assert not db.hidden_collections(db.connect(), 1)

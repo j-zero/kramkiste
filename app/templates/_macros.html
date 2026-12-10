@@ -100,10 +100,10 @@
 {% endmacro %}
 
 {% macro searchbar(_, q="", kind="", everything=0) %}
-<form action="/search" class="searchbar" data-l-all="{{ _('Show all hits') }}">
+<form action="/search" class="searchbar searchbox" data-l-all="{{ _('Show all hits') }}">
   {% if everything %}<input type="hidden" name="everything" value="1">{% endif %}
   <input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search for a thing, box or code') }}">
-  <button class="primary search-go" title="{{ _('Search') }}" aria-label="{{ _('Search') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+  <button class="sb-btn go search-go" title="{{ _('Search') }}" aria-label="{{ _('Search') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
 </form>
 {% endmacro %}
 

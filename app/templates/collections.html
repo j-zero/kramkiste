@@ -4,13 +4,14 @@
 <p>{{ _("A collection is an area of its own, for example electronics or food: its boxes, things, tags, templates and shopping list are only seen in it. The places (rooms, shelves) are shared by all collections. You always work in one collection, chosen at the top; the extended search looks into all of them.") }}</p>
 <div class="col-cards">
   {% for col in collections %}
-  <section class="col-card{{ ' current' if col.id == current_col.id }}">
+  <section class="col-card{{ ' current' if col.id == current_col.id }}{{ ' hidden-col' if col.id in hidden }}">
   <div class="col-card-head">
     <h2>{{ col.name }}</h2>
+    <form method="post" action="/collections/{{ col.id }}/hide"><input type="hidden" name="hide" value="{{ 0 if col.id in hidden else 1 }}"><button class="link" title="{{ _('Hidden collections are not offered at the top; the extended search still finds their things.') }}">{{ _("Show") if col.id in hidden else _("Hide") }}</button></form>
     {% if col.id == current_col.id %}<span class="pill">{{ _("working in it") }}</span>
     {% else %}<form method="post" action="/collections/switch"><input type="hidden" name="cid" value="{{ col.id }}"><input type="hidden" name="back" value="/collections"><button>{{ _("Work in it") }}</button></form>{% endif %}
   </div>
-  <small class="muted">{{ _("{n} items", n=col["items"]) }} · {{ _("{n} templates", n=col.tpls) }}{% if col.owner %} · {{ col.owner }}{% endif %}</small>
+  <small class="muted">{% if col.id in hidden %}{{ _("hidden for you") }} · {% endif %}{{ _("{n} items", n=col["items"]) }} · {{ _("{n} templates", n=col.tpls) }}{% if col.owner %} · {{ col.owner }}{% endif %}</small>
   <details class="col-fields">
     <summary>{{ _("Rename") }}{% if not col["items"] and collections|length > 1 %} · {{ _("Delete") }}{% endif %}</summary>
     <form method="post" action="/collections/{{ col.id }}/rename" class="searchbar">

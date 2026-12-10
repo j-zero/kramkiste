@@ -24,7 +24,7 @@
     {{ tab("/settings", _("Settings"), "settings", ["/settings", "/history", "/trash", "/units", "/lists", "/templates", "/labels", "/collections"]) }}
   </nav>
   {% if current_col %}<form class="colbar" method="post" action="/collections/switch" title="{{ _('Collection') }}">
-    {{ icon("folder", 18) }}<select name="cid" data-switch aria-label="{{ _('Collection') }}">{% for col in bulk_collections %}<option value="{{ col.id }}"{{ " selected" if col.id == current_col.id }}>{{ col.name }}</option>{% endfor %}</select>
+    {{ icon("folder", 18) }}<select name="cid" data-switch aria-label="{{ _('Collection') }}">{% for col in switch_collections %}<option value="{{ col.id }}"{{ " selected" if col.id == current_col.id }}>{{ col.name }}</option>{% endfor %}</select>
     <input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
     <noscript><button>{{ _("Switch") }}</button></noscript>
   </form>{% endif %}
