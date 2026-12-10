@@ -23,10 +23,23 @@ def home(c: Ctx = Depends(ctx)):
     for r in c.con.execute(
             "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
             "FROM item i LEFT JOIN item up ON up.id=i.parent_id WHERE i.kind!='place' AND i.draft=0 AND i.collection_id=? "
-            "AND (up.id IS NULL OR up.kind='place') ORDER BY i.kind != 'container', i.name COLLATE NUMERIC", (c.collection["id"],)):
+            "AND (up.id IS NULL OR up.kind='place')", (c.collection["id"],)):
         d = dict(r)
         d["path"] = db.path_text(c.con, r["parent_id"], True) if r["parent_id"] else ""
         heads.append(d)
+    # the one changed last first; a change inside a box (a thing put in, a quantity) counts for the box
+    changed = {r[0]: r[1] for r in c.con.execute("SELECT item_id, MAX(ts) FROM log WHERE item_id IS NOT NULL GROUP BY item_id")}
+    last = {r["id"]: max(r["updated"], changed.get(r["id"], "")) for r in c.con.execute(
+        "SELECT id, updated FROM item WHERE collection_id=? OR kind='place'", (c.collection["id"],))}
+    parent = dict(c.con.execute("SELECT id, parent_id FROM item WHERE parent_id IS NOT NULL").fetchall())
+    head_ids = {h["id"] for h in heads}
+    for item_id, when in list(last.items()):
+        up, seen = parent.get(item_id), 0
+        while up and up not in head_ids and seen < 30:
+            up, seen = parent.get(up), seen + 1
+        if up in head_ids and when > last.get(up, ""):
+            last[up] = when
+    heads.sort(key=lambda h: (last.get(h["id"], ""), h["id"]), reverse=True)
     return c.render("home.html", heads=heads, favorites=[db._hit(c.con, f) for f in favorites],
                     drafts=[db._hit(c.con, r) for r in drafts], low=db.low_stock(c.con)[:10])
 

@@ -2613,3 +2613,19 @@ def test_fill_in_an_existing_thing_with_new_information(client, monkeypatch):
     assert seen["q"] == "TPA6120A2 amp"
     client.post(f"/collections/{col}/sources", data={})
     con.close()
+
+
+def test_home_lists_the_one_changed_last_first(client):
+    con = db.connect()
+    old_box = db.create(con, "container", "Hlold box"); thing = db.create(con, "thing", "Hlthing"); new_box = db.create(con, "container", "Hlnew box")
+    inner = db.create(con, "compartment", "Hlcomp", old_box)
+    con.execute("UPDATE item SET updated='2001-01-01 00:00:00' WHERE id IN (?,?,?,?)", (old_box, thing, new_box, inner))
+    con.execute("UPDATE item SET updated='2001-01-03 00:00:00' WHERE id=?", (new_box,))
+    con.execute("UPDATE item SET updated='2001-01-02 00:00:00' WHERE id=?", (thing,))
+    con.execute("DELETE FROM log WHERE item_id IN (?,?,?,?)", (old_box, thing, new_box, inner)); con.commit()
+    page = client.get("/").text
+    assert page.index("Hlnew box") < page.index("Hlthing") < page.index("Hlold box")
+    db.log(con, inner, "edited", "x"); con.commit()              # a change inside the old box: it comes first
+    page = client.get("/").text
+    assert page.index("Hlold box") < page.index("Hlnew box") < page.index("Hlthing")
+    con.close()
