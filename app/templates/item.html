@@ -108,16 +108,25 @@
   <button title="{{ _('Every photo becomes a draft in here, without questions in between') }}">{{ _("Series mode: photograph things into here") }}</button></form>
 {% endif %}
 {% if item.kind == "thing" %}
-<h2>{{ _("Lies in") }}</h2>
+{# Place(s): every place with its quantity; change one (⇄), remove one (×), add one below. #}
+{% set placed = stocks|selectattr("parent_id")|list %}
+<h2>{{ _("Places") if placed|length > 1 else _("Place") }}</h2>
 <div class="list stocks">
   {% for s in stocks %}
   <div class="stock-row">
     <div class="grow stock-place">
-      <a href="{{ '/i/%d' % s.parent_id if s.parent_id else '#' }}"><strong>{% if s.inside %}{% for part in s.inside_parts %}{{ " › " if not loop.first }}{{ part.name }}{% if part.code %} <span class="code row-ident">{{ part.code }}</span>{% endif %}{% endfor %}{% else %}{{ s.where or _("Top level") }}{% endif %}</strong></a>
+      {% if s.parent_id %}<a href="/i/{{ s.parent_id }}"><strong>{% if s.inside %}{% for part in s.inside_parts %}{{ " › " if not loop.first }}{{ part.name }}{% if part.code %} <span class="code row-ident">{{ part.code }}</span>{% endif %}{% endfor %}{% else %}{{ s.where }}{% endif %}</strong></a>
       {% if s.inside %}<small class="muted">{% if s.where %}{{ _("stands in") }} {{ s.where }}{% else %}<a href="/i/{{ s.container_id }}">{{ _("The container has no place yet") }}</a>{% endif %}</small>{% endif %}
+      {% else %}<strong class="muted">{{ _("No place yet") }}</strong>{% endif %}
     </div>
-    <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline"><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}"><button title="{{ _('Save') }}">✓</button></form>
+    <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline"><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}" placeholder="{{ _('Quantity') }}"><button title="{{ _('Save') }}">✓</button></form>
+    {% if s.parent_id %}<button type="button" class="icon-btn stock-change" title="{{ _('Change this place') }}" aria-label="{{ _('Change this place') }}" data-toggle-next>⇄</button>{% endif %}
     {% if stocks|length > 1 %}<form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/remove" class="inline"><button class="icon-btn del" title="{{ _('Remove this place') }}">×</button></form>{% endif %}
+    {% if s.parent_id %}<form method="post" action="/i/{{ item.id }}/stock/move" class="stack stock-move" hidden>
+      <input type="hidden" name="parent_id" value="{{ s.parent_id }}">
+      {{ picker(_, "target_id", "target_text", _("New place"), 1, exclude=item.id, scan=true, scan_submit=true) }}
+      <button class="primary">{{ _("Move here") }}</button>
+    </form>{% endif %}
   </div>
   {% endfor %}
 </div>
@@ -128,23 +137,14 @@
     <figcaption class="muted">{% if m.own %}{{ _("On the photo of {name}", name=m.photo_of_name) }}{% else %}{{ _("{box} on the photo of {name}", box=m.marked_name, name=m.photo_of_name) }}{% endif %}</figcaption>
   </figure>{% endfor %}
 </div>{% endif %}
-<details {{ "open" if stocks|length == 1 and not stocks[0].parent_id }}>
-  <summary>{{ _("Change place") }}</summary>
-  <form method="post" action="/i/{{ item.id }}/stock/move" class="stack">
-    {% if stocks|length > 1 %}<label>{{ _("Which place") }}<select name="parent_id">{% for s in stocks %}<option value="{{ s.parent_id }}">{{ s.path or _("Top level") }}</option>{% endfor %}</select></label>
-    {% else %}<input type="hidden" name="parent_id" value="{{ stocks[0].parent_id if stocks else 0 }}">{% endif %}
-    {{ picker(_, "target_id", "target_text", _("New place"), 1) }}
-    <button class="primary">{{ _("Move here") }}</button>
-  </form>
-</details>
-{% if ident %}<p class="muted">{{ _("One piece with its own code or serial number: it lies in one place only.") }}</p>{% else %}<details>
-  <summary>{{ _("Also lies somewhere else") }}</summary>
-  <form method="post" action="/i/{{ item.id }}/stock/add" class="stack">
-    {{ picker(_, "target_id", "target_text", _("Place"), 1) }}
-    <label>{{ _("Quantity there") }}<input name="quantity" autocomplete="off"></label>
-    <button>{{ _("Add place") }}</button>
-  </form>
-</details>{% endif %}
+{% if not (ident and placed) %}
+<form method="post" action="/i/{{ item.id }}/stock/add" class="stack stock-add">
+  <strong>{{ _("Add place") if placed else _("Set the place") }}</strong>
+  {{ picker(_, "target_id", "target_text", _("Place"), 1, exclude=item.id, scan=true) }}
+  {% if not ident %}<label>{{ _("Quantity there") }}<input name="quantity" autocomplete="off" value="{{ '' if placed else (stocks[0].quantity if stocks else '') }}"></label>{% endif %}
+  <button>{{ _("Add place") if placed else _("Set the place") }}</button>
+</form>
+{% elif ident %}<p class="muted">{{ _("One piece with its own code or serial number: it lies in one place only.") }}</p>{% endif %}
 {% endif %}
 {% if item.kind == "thing" or props %}
 <details class="props-box">
@@ -431,16 +431,16 @@
   </form>
 </details>
 
-<details>
+{% if item.kind != "thing" %}<details>
   <summary>{{ _("Move") }}</summary>
   <form method="post" action="/i/{{ item.id }}/move" class="stack">
-    {{ picker(_, "target_id", "target_text", _("Code or name of the new location"), exclude=item.id) }}
+    {{ picker(_, "target_id", "target_text", _("Code or name of the new location"), exclude=item.id, scan=true, scan_submit=true) }}
     <div class="actions">
       <button class="primary">{{ _("Move") }}</button>
       {% if item.parent_id %}<button name="to_top" value="1">{{ _("Move to top level") }}</button>{% endif %}
     </div>
   </form>
-</details>
+</details>{% endif %}
 
 <details>
   <summary>{{ _("Code and label") }}</summary>

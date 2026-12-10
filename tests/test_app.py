@@ -794,7 +794,7 @@ def test_change_the_place_of_a_thing(client):
     con = db.connect()
     a = db.create(con, "container", "Zzfrom", None, "", ""); b = db.create(con, "container", "Zzto", None, "", ""); c2 = db.create(con, "container", "Zzthird", None, "", "")
     t = db.create(con, "thing", "Zzmovable", a, "", "4"); con.commit()
-    assert "Change place" in client.get(f"/i/{t}").text
+    assert "Change this place" in client.get(f"/i/{t}").text
     client.post(f"/i/{t}/stock/move", data={"parent_id": str(a), "target_id": str(b)})
     assert db.item(db.connect(), t)["parent_id"] == b
     client.post(f"/i/{t}/stock/add", data={"target_id": str(a), "quantity": "9"})          # also lies in a
@@ -1227,7 +1227,7 @@ def test_thing_shows_container_and_where_the_container_stands(client):
     page = client.get(f"/i/{t}").text
     assert "<strong>Lwbox › B5K</strong>" in page and "stands in Lwroom › Lwshelf" in page
     assert "The container has no place yet" in client.get(f"/i/{t2}").text
-    assert page.index("Lies in") < page.index("props-box") < page.index("<summary>Minimum stock")
+    assert page.index("<h2>Place</h2>") < page.index("props-box") < page.index("<summary>Minimum stock")
 
 
 def test_photo_can_be_turned(client):
@@ -1299,9 +1299,9 @@ def test_thing_with_code_or_serial_is_a_single_piece(client):
     assert db.add_stock(con, m1, b, "1")                       # one piece cannot lie in two places
     con.close()
     page = client.get(f"/i/{m1}").text
-    assert "SN C123" in page and "Also lies somewhere else" not in page
+    assert "SN C123" in page and "/stock/add" not in page
     assert "SN C123" in client.get(f"/i/{a}").text             # tells the two apart in the list
-    assert "Also lies somewhere else" in client.get(f"/i/{rows[1]['id']}").text
+    assert "/stock/add" in client.get(f"/i/{rows[1]['id']}").text
 
 
 def test_edit_form_moves_the_item(client):
@@ -2518,3 +2518,23 @@ def test_compartments_and_names_sort_with_numbers_as_numbers(client):
         new(kind="container", name=f"Kiste {n}")
     page = client.get("/inventory", params={"by": "container"}).text
     assert page.index(">Kiste 1<") < page.index(">Kiste 2<") < page.index(">Kiste 10<")
+
+
+def test_scripts_of_the_scan_page_carry_the_version(client):
+    # without it a phone's WebView keeps running an old scan.js after an update
+    page = client.get("/scan").text
+    assert "/static/scan.js?v=" in page and "/static/vendor/jsQR.js?v=" in page
+
+
+def test_place_pickers_offer_scanning_the_box(client):
+    r = client.post("/new", data={"kind": "thing", "name": "Movable"})
+    thing = int(r.headers["location"].rsplit("/", 1)[1])
+    page = client.get(f"/i/{thing}").text
+    # no place yet: only "Set the place"; it fills the field, the quantity may still be typed
+    assert page.count('data-scan="Scan the box"') == 1 and "data-scan-submit" not in page and "Set the place" in page
+    box = int(client.post("/new", data={"kind": "container", "name": "Bin"}).headers["location"].rsplit("/", 1)[1])
+    client.post(f"/i/{thing}/stock/add", data={"target_id": str(box), "quantity": "3"})
+    page = client.get(f"/i/{thing}").text
+    # one place: its row can be changed (⇄, moves right after the scan), and another place added
+    assert page.count('data-scan="Scan the box"') == 2 and page.count("data-scan-submit") == 1
+    assert "Add place" in page and 'summary>Move<' not in page

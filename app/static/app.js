@@ -67,6 +67,37 @@ document.querySelectorAll("form[data-busy]").forEach((form) => {
   });
 });
 
+// Read a label: in the Android app its code scanner, in the browser a photo whose QR code is read.
+// Call it from a click. Resolves to our code, "" if none was found, null if cancelled.
+let labelFile = null;
+function scanLabel() {
+  if (window.KramkisteApp && KramkisteApp.scanCode) {
+    return new Promise((resolve) => {
+      window.kramkisteCode = (text) => { window.kramkisteCode = null; resolve(text == null ? null : codeFromQr(text)); };
+      KramkisteApp.scanCode();
+    });
+  }
+  if (!labelFile) {
+    labelFile = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+    labelFile.capture = "environment";
+    document.body.append(labelFile);
+  }
+  const file = labelFile;
+  file.value = "";
+  return new Promise((resolve) => {
+    file.onchange = async () => resolve(file.files[0] ? codeFromQr(await readQr(file.files[0])) : null);
+    file.oncancel = () => resolve(null);
+    file.click();
+  });
+}
+// A scan button: scanLabel, then use(code); no code found: the button's data-notfound.
+const onLabel = (button, use) => button.addEventListener("click", async (e) => {
+  e.preventDefault();
+  const code = await scanLabel();
+  if (code === null) return;
+  if (code) use(code); else alert(button.dataset.notfound);
+});
+
 // Shrink photos in the browser before upload: phones produce far larger files than needed.
 const MAX_EDGE = 1600;
 async function shrink(file) {
@@ -464,12 +495,23 @@ document.querySelectorAll(".picker").forEach((picker) => {
   open.className = "picker-open";
   open.textContent = picker.dataset.choose;
   const remember = (id, path) => { if (picker.dataset.remember !== undefined && id) localStorage.setItem("kk-last-place", JSON.stringify({ id, path })); };
-  open.addEventListener("click", () => chooseStorage(picker, (item) => {
+  const take = (item) => {
     idInput.value = item ? item.id : "";
     textInput.value = item ? item.path : "";
     remember(idInput.value, textInput.value);
-  }));
+  };
+  open.addEventListener("click", () => chooseStorage(picker, take));
   picker.append(open);
+  // "Scan the box": the label of a box opens the chooser inside that box (compartments); no compartments: taken at once.
+  if (picker.dataset.scan) {
+    const scan = Object.assign(document.createElement("button"), { type: "button", className: "picker-scan", textContent: picker.dataset.scan });
+    scan.dataset.notfound = picker.dataset.notfound;
+    onLabel(scan, (code) => chooseStorage(picker, (item) => {
+      take(item);
+      if (item && picker.dataset.scanSubmit !== undefined) picker.closest("form").requestSubmit();
+    }, code));
+    picker.append(scan);
+  }
   if (picker.dataset.remember !== undefined) {
     // Fresh form without a place: start with the place used last (inventorying goes faster).
     if (!idInput.value && !textInput.value) {
@@ -490,7 +532,7 @@ document.querySelectorAll(".picker").forEach((picker) => {
 // Overlay to pick a place, level by level: building, room, shelf ... A level with only one choice is
 // skipped. Typing a filter searches all places at once. Every row has a tick to take it right away.
 let chooser = null;
-async function chooseStorage(picker, done) {
+async function chooseStorage(picker, done, code = "") {
   if (!chooser) {
     const dialog = document.createElement("dialog");
     dialog.className = "chooser";
@@ -520,6 +562,21 @@ async function chooseStorage(picker, done) {
     stack.length = it.depth + 2;
   }
   const trail = [root];            // root ... current node
+  if (code) {                      // a scanned label: start inside that box
+    const node = (function find(n) {
+      if ((n.codes || []).includes(code)) return n;
+      for (const k of n.children) { const f = find(k); if (f) return f; }
+      return null;
+    })(root);
+    if (!node) { alert(picker.dataset.nobox); return; }
+    if (!node.children.length) { done(node); return; }
+    const chain = (function up(n, way) {
+      if (n === node) return way;
+      for (const k of n.children) { const f = up(k, [...way, k]); if (f) return f; }
+      return null;
+    })(root, []);
+    trail.push(...chain);
+  }
   const settle = () => {           // skip levels that offer no choice
     let node = trail[trail.length - 1];
     while (node.children.length === 1 && node.children[0].children.length) {
@@ -607,7 +664,7 @@ async function chooseStorage(picker, done) {
     }
     results.replaceChildren(...rows);
   };
-  settle();
+  if (!code) settle();
   filter.oninput = render;
   render();
   dialog.showModal();
@@ -921,37 +978,6 @@ document.querySelectorAll("form[data-quick]").forEach((form) => form.addEventLis
   }
   pill.textContent = data.quantity;
 }));
-
-// Read a label: in the Android app its code scanner, in the browser a photo whose QR code is read.
-// Call it from a click. Resolves to our code, "" if none was found, null if cancelled.
-let labelFile = null;
-function scanLabel() {
-  if (window.KramkisteApp && KramkisteApp.scanCode) {
-    return new Promise((resolve) => {
-      window.kramkisteCode = (text) => { window.kramkisteCode = null; resolve(text == null ? null : codeFromQr(text)); };
-      KramkisteApp.scanCode();
-    });
-  }
-  if (!labelFile) {
-    labelFile = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
-    labelFile.capture = "environment";
-    document.body.append(labelFile);
-  }
-  const file = labelFile;
-  file.value = "";
-  return new Promise((resolve) => {
-    file.onchange = async () => resolve(file.files[0] ? codeFromQr(await readQr(file.files[0])) : null);
-    file.oncancel = () => resolve(null);
-    file.click();
-  });
-}
-// A scan button: scanLabel, then use(code); no code found: the button's data-notfound.
-const onLabel = (button, use) => button.addEventListener("click", async (e) => {
-  e.preventDefault();
-  const code = await scanLabel();
-  if (code === null) return;
-  if (code) use(code); else alert(button.dataset.notfound);
-});
 
 // "Photograph label" next to the code field: the code of the label goes into the field.
 document.querySelectorAll("[data-code-scan]").forEach((button) => {
@@ -1338,6 +1364,16 @@ if (window.KramkisteApp && KramkisteApp.changeServer) {
 document.querySelectorAll("[data-draft-scan]").forEach((button) => {
   const form = button.form || button.closest("form");     // it may sit in the AI row, its form is named by form=
   onLabel(button, (code) => { form.elements.code.value = code; form.submit(); });
+});
+
+// ⇄ on a place of a thing: shows the form below it to change that place.
+document.querySelectorAll("[data-toggle-next]").forEach((button) => {
+  const form = button.closest(".stock-row").querySelector(".stock-move");
+  button.addEventListener("click", () => {
+    form.hidden = !form.hidden;
+    button.classList.toggle("on", !form.hidden);
+    if (!form.hidden) form.querySelector("input[type=text]").focus();
+  });
 });
 
 // Chooser for a thing that exists already: a filter field and the names of all things. onPick gets the name.

@@ -949,7 +949,11 @@
  "Change server": "Server wechseln",
  "This app: switch between Kramkiste servers or add one, e.g. the https address.": "Nur in der App: zwischen Kramkiste-Servern wechseln oder einen hinzufügen, z. B. die https-Adresse.",
  "Scan the box": "Behälter scannen",
- "Recognise a thing (photo)": "Ding erkennen (Foto)",
  "Recognise a thing: photograph it, the AI says what it is and looks whether it is already stored.": "Ding erkennen: fotografier es, die KI sagt, was es ist, und schaut, ob es schon gespeichert ist.",
- "QR codes and barcodes, or a photo of the thing itself.": "QR-Codes und Barcodes, oder ein Foto vom Ding selbst."
+ "QR codes and barcodes, or a photo of the thing itself.": "QR-Codes und Barcodes, oder ein Foto vom Ding selbst.",
+ "Recognise a thing": "Ding erkennen",
+ "This code is not on a box or place of this collection.": "Dieser Code gehört zu keinem Behälter oder Ort dieser Sammlung.",
+ "No place yet": "Noch kein Ort",
+ "Change this place": "Diesen Ort ändern",
+ "Set the place": "Ort festlegen"
 }

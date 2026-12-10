@@ -876,5 +876,15 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .place-choice button { width: 100%; text-align: left; }
 .scan-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; margin: .6rem 0; }
 .scan-ways > *, .scan-ways form label { width: 100%; margin: 0; box-sizing: border-box; }
-.scan-ways .big { min-height: 4.2rem; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; gap: .4rem; text-align: center; }
+.scan-ways .big { min-height: 4.2rem; font-size: 1rem; font-weight: 700; white-space: nowrap; padding: .5rem .4rem; display: flex; align-items: center; justify-content: center; gap: .4rem; text-align: center; }
 .scan-ways [hidden] { display: none !important; }
+.picker-scan { margin-left: .4rem; }
+.stock-row .stock-move { flex-basis: 100%; margin: .3rem 0 .2rem; }
+.stock-row .stock-change.on { background: var(--accent); color: var(--bg); }
+.stock-add { margin: .8rem 0; }
+.stocks .stock-row .stock-place { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.stocks .stock-row form.inline input { width: 4.2rem; }
+.stocks .stock-row .stock-move input[type=text] { width: 100%; }
+.stocks .stock-row .stock-move .picker { display: flex; flex-wrap: wrap; gap: .4rem; }
+.stocks .stock-row .stock-move .picker > input[type=text] { flex-basis: 100%; }
+.stocks .stock-row .stock-move .picker-scan { margin-left: 0; }

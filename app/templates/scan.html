@@ -19,7 +19,7 @@
   </label>
   {% if ai %}
   <form method="post" action="/scan/analyze" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
-    <label class="button big">{{ icon_ai(22) }} {{ _("Recognise a thing (photo)") }}
+    <label class="button big">{{ icon_ai(22) }} {{ _("Recognise a thing") }}
       <input type="file" name="photo" accept="image/*" capture="environment" hidden>
     </label>
   </form>
@@ -36,6 +36,6 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script src="/static/vendor/jsQR.js" defer></script>
-<script src="/static/scan.js" defer></script>
+<script src="/static/vendor/jsQR.js?v={{ version }}" defer></script>
+<script src="/static/scan.js?v={{ version }}" defer></script>
 {% endblock %}

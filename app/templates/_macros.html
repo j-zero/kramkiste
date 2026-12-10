@@ -10,11 +10,11 @@
 </a>
 {% endmacro %}
 
-{% macro picker(_, id_name, text_name, placeholder, storage=1, value_id="", value_text="", allow_top=false, remember=false, exclude="") %}
+{% macro picker(_, id_name, text_name, placeholder, storage=1, value_id="", value_text="", allow_top=false, remember=false, exclude="", scan=false, scan_submit=false) %}
 <div class="picker" data-storage="{{ storage }}" data-choose="{{ _('Choose a place from the list') }}"
      data-title="{{ _('Where does it belong?') }}" data-filter="{{ _('Filter, e.g. workshop shelf 4') }}"
      data-top="{{ _('Top level (no place)') if allow_top else '' }}" data-empty="{{ _('Nothing found.') }}"
-     data-here="{{ _('Put it here') }}" data-root="{{ _('Places') }}"{% if remember %} data-remember{% endif %}{% if exclude %} data-exclude="{{ exclude }}"{% endif %}>
+     data-here="{{ _('Put it here') }}" data-root="{{ _('Places') }}"{% if remember %} data-remember{% endif %}{% if exclude %} data-exclude="{{ exclude }}"{% endif %}{% if scan %} data-scan="{{ _('Scan the box') }}" data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}" data-nobox="{{ _('This code is not on a box or place of this collection.') }}"{% if scan_submit %} data-scan-submit{% endif %}{% endif %}>
   <input type="hidden" name="{{ id_name }}" value="{{ value_id }}">
   <input type="text" name="{{ text_name }}" value="{{ value_text }}" placeholder="{{ placeholder }}" autocomplete="off">
   <div class="picker-list"></div>
