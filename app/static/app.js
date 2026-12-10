@@ -1336,7 +1336,7 @@ if (window.KramkisteApp && KramkisteApp.changeServer) {
 
 // "Scan a code" on a draft: the code of the label goes to the server, which decides.
 document.querySelectorAll("[data-draft-scan]").forEach((button) => {
-  const form = button.closest("form");
+  const form = button.form || button.closest("form");     // it may sit in the AI row, its form is named by form=
   onLabel(button, (code) => { form.elements.code.value = code; form.submit(); });
 });
 

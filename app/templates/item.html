@@ -62,6 +62,7 @@
   <div class="actions">
     <button class="primary" data-busy-text="{{ _('Working…') }}">{{ icon_ai(20) }} {{ _("Let the AI fill it in") }}</button>
     {% if fact_sources and item.kind == "thing" %}<a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a>{% endif %}
+    <button type="button" form="draft-scan" data-draft-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Scan the box") }}</button>
     <small class="muted">{% if photos|length > 1 %}{{ _("The AI looks at all {n} photos of the draft and fills in what is still empty.", n=photos|length) }}{% elif photos %}{{ _("The AI looks at the photo of the draft and fills in what is still empty.") }}{% else %}{{ _("No photo yet: add one or write a hint.") }}{% endif %}</small>
   </div>
   <details{{ " open" if not photos }}>
@@ -72,10 +73,10 @@
   </details>
 </form>
 {% endif %}
-<form method="get" action="/i/{{ item.id }}/scanned" class="draft-scan">
+<form method="get" action="/i/{{ item.id }}/scanned" class="draft-scan" id="draft-scan">
   <div class="actions">
-    {% if not ai %}{% if fact_sources and item.kind == "thing" %}<a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a>{% endif %}{% endif %}
-    <button type="button" data-draft-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Scan a code") }}</button>
+    {% if not ai %}{% if fact_sources and item.kind == "thing" %}<a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a>{% endif %}
+    <button type="button" form="draft-scan" data-draft-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Scan the box") }}</button>{% endif %}
     <small class="muted">{{ _("The label of a box: the thing goes in there, you choose the compartment. A free code becomes its own code.") }}</small>
   </div>
   <details>

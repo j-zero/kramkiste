@@ -937,7 +937,7 @@
  "Taking over facts, photo and files…": "Übernehme Fakten, Foto und Dateien…",
  "Saving…": "Speichere…",
  "Scan a code": "Code scannen",
- "The label of a box: the thing goes in there, you choose the compartment. A free code becomes its own code.": "Etikett eines Behälters: Das Ding kommt hinein, das Fach wählst du aus. Ein freier Code wird sein eigener Code.",
+ "The label of a box: the thing goes in there, you choose the compartment. A free code becomes its own code.": "„Behälter scannen“: Etikett eines Behälters, das Ding kommt hinein, das Fach wählst du aus. Ein freier Code wird sein eigener Code.",
  "Code": "Code",
  "OK": "OK",
  "Code {code} now belongs to this item.": "Der Code {code} gehört jetzt zu diesem Ding.",
@@ -947,5 +947,6 @@
  "Where in it does “{name}” go?": "Wohin darin kommt „{name}“?",
  "Into {name} itself": "Direkt in {name}",
  "Change server": "Server wechseln",
- "This app: switch between Kramkiste servers or add one, e.g. the https address.": "Nur in der App: zwischen Kramkiste-Servern wechseln oder einen hinzufügen, z. B. die https-Adresse."
+ "This app: switch between Kramkiste servers or add one, e.g. the https address.": "Nur in der App: zwischen Kramkiste-Servern wechseln oder einen hinzufügen, z. B. die https-Adresse.",
+ "Scan the box": "Behälter scannen"
 }
