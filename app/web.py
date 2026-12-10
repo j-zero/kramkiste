@@ -14,7 +14,7 @@ from urllib.parse import quote
 from fastapi import Depends, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from . import ai, db, i18n, units, version
 
@@ -57,6 +57,26 @@ def _url_short(value: str) -> str:
 
 
 templates.env.filters["urlshort"] = _url_short
+
+# A web address in running text: http(s)://… or www.…, without a closing bracket or full stop at its end.
+LINK = re.compile(r"\b(?:https?://|www\.)[^\s<>\"']+[^\s<>\"'.,;:!?)\]}»“”]", re.IGNORECASE)
+
+
+def _linkify(value) -> Markup:
+    """Text with its web addresses as links that open in a new tab; everything else escaped."""
+    text, out, last = str(value or ""), [], 0
+    for m in LINK.finditer(text):
+        url = m.group(0)
+        href = url if url.lower().startswith("http") else "https://" + url
+        label = _url_short(href) if len(url) > 40 else url          # a long address is shown as host and file
+        out += [escape(text[last:m.start()]), Markup('<a href="{}" target="_blank" rel="noopener noreferrer" title="{}">{}</a>').format(href, url, label)]
+        last = m.end()
+    out.append(escape(text[last:]))
+    return Markup("").join(out)
+
+
+templates.env.filters["linkify"] = _linkify
+templates.env.filters["links_in"] = lambda value: list(dict.fromkeys(m.group(0) for m in LINK.finditer(str(value or ""))))
 
 
 def _approx(value: str) -> str:

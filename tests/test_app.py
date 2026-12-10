@@ -2630,3 +2630,18 @@ def test_home_lists_the_one_changed_last_first(client):
     page = client.get("/").text
     assert page.index("Hlold box") < page.index("Hlnew box") < page.index("Hlthing")
     con.close()
+
+
+def test_web_addresses_in_texts_are_links(client):
+    from app.web import _linkify
+    out = str(_linkify('See https://example.com/a?b=1, or www.ti.com/lit/ds/tpa6120a2.pdf. <b>x</b>'))
+    assert '<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer" title="https://example.com/a?b=1">https://example.com/a?b=1</a>, or' in out
+    assert '<a href="https://www.ti.com/lit/ds/tpa6120a2.pdf"' in out and "tpa6120a2.pdf</a>. &lt;b&gt;x&lt;/b&gt;" in out
+    assert ">reichelt.de/…/widerstand-10k-p12345.html</a>" in str(_linkify("https://www.reichelt.de/x/widerstand-10k-p12345.html"))
+    assert '"><script>' not in str(_linkify('https://x.org/"><script>alert(1)</script>'))
+    con = db.connect()
+    t = db.create(con, "thing", "Lkamp", None, "Datasheet: https://www.ti.com/lit/ds/symlink/tpa6120a2.pdf (page 3)", "1")
+    db.set_props(con, t, [("Source", "bought at shop.example.org/item/7 for 5 €")]); con.commit(); con.close()
+    page = client.get(f"/i/{t}").text
+    assert 'href="https://www.ti.com/lit/ds/symlink/tpa6120a2.pdf" target="_blank"' in page and "↗ ti.com/…/tpa6120a2.pdf" in page
+    assert "bought at shop.example.org/item/7 for 5 €" in page              # no scheme, no www: plain text

@@ -22,7 +22,7 @@
       <small class="muted">{{ card.source }}{% if f.url %} · <a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ _("open") }}</a>{% endif %}</small></div>
   </div>
   <label class="check"><input type="checkbox" name="take" value="name"> {{ _("Use as name") }}: {{ f.title }}</label>
-  {% if f.description %}<label class="check"><input type="checkbox" name="take" value="desc" {{ "checked" if not item.description }}> <span>{{ _("Add to the description") }}<small class="muted pre">{{ f.description|truncate(300) }}</small></span></label>{% endif %}
+  {% if f.description %}<label class="check"><input type="checkbox" name="take" value="desc" {{ "checked" if not item.description }}> <span>{{ _("Add to the description") }}<small class="muted pre">{{ f.description|truncate(300)|linkify }}</small></span></label>{% endif %}
   {% for n, v in card.facts %}{% set now = have.get(n|lower) %}
   <label class="check"><input type="checkbox" name="take" value="fact:{{ loop.index0 }}" {{ "checked" if not now }}> <span>{{ n }}: <strong>{{ v|truncate(80) }}</strong>{% if now and now != v %} <small class="muted">{{ _("now: {value}", value=now) }}</small>{% endif %}</span></label>
   {% endfor %}

@@ -198,15 +198,16 @@ _ANSWER_LINK = re.compile(r"\[([^\]\n]{1,200})\]\(#(\d+)\)")
 
 def _linked_answer(c: Ctx, text: str) -> Markup:
     """The AI's answer with "[name](#id)" made into links to the items; everything else stays plain text."""
+    from ..web import _linkify                           # web addresses in it are links too
     out, last = [], 0
     for m in _ANSWER_LINK.finditer(text):
-        out.append(escape(text[last:m.start()]))
+        out.append(_linkify(text[last:m.start()]))
         if db.item(c.con, int(m.group(2))):
             out.append(Markup('<a href="/i/{}">{}</a>').format(int(m.group(2)), m.group(1)))
         else:
             out.append(escape(m.group(1)))
         last = m.end()
-    out.append(escape(text[last:]))
+    out.append(_linkify(text[last:]))
     return Markup("").join(out)
 
 

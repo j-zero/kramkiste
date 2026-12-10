@@ -4,7 +4,7 @@
 {% if found %}
 <h1>{{ found.name or _("Scanned") }}</h1>
 {% if photo %}<div class="thumbs"><img src="/media/{{ photo }}" alt=""></div>{% endif %}
-{% if found.description %}<p>{{ found.description }}</p>{% endif %}
+{% if found.description %}<p>{{ found.description|linkify }}</p>{% endif %}
 {% if value %}<p class="muted">{{ _("Text on it") }}</p><p class="pre scanned">{{ value }}</p>{% endif %}
 <p class="notice"><strong>
   {% if verdict and verdict.verdict == "same" %}{{ _("This looks like something that is already stored.") }}

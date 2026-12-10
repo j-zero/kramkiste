@@ -6,7 +6,7 @@
 <div class="list log">
   {% for r in rows %}
   <div class="log-row"><span class="muted">{{ r.at[5:16] }}</span><span class="muted">{{ who.get(r.user, r.user) }}</span><span>{{ _(log_label.get(r.action, r.action)) }}</span>
-    <span class="grow">{% if r.alive %}<a href="/i/{{ r.item_id }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.detail %} <small class="muted">{{ r.detail }}</small>{% endif %}</span></div>
+    <span class="grow">{% if r.alive %}<a href="/i/{{ r.item_id }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.detail %} <small class="muted">{{ r.detail|linkify }}</small>{% endif %}</span></div>
   {% else %}<p class="muted">{{ _("Nothing yet.") }}</p>{% endfor %}
 </div>
 {% endblock %}

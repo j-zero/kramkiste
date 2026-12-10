@@ -2126,7 +2126,18 @@ document.querySelectorAll("[data-desc]").forEach((form) => {
   let saved = area.value;
   const grow = () => { area.style.height = "auto"; area.style.height = `${area.scrollHeight + 2}px`; };
   grow();
-  area.addEventListener("input", () => { grow(); save.hidden = area.value === saved; });
+  const links = form.querySelector("[data-desc-links]");
+  const showLinks = () => {                       // the web addresses in the text, clickable below it
+    if (!links) return;
+    const found = [...new Set(area.value.match(/\b(?:https?:\/\/|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]}»“”]/gi) || [])];
+    links.replaceChildren(...found.map((u) => {
+      const href = /^http/i.test(u) ? u : "https://" + u;
+      let label = u;
+      try { const p = new URL(href); const tail = p.pathname.replace(/\/$/, "").split("/").pop(); label = p.host.replace(/^www\./, "") + (tail ? (p.pathname.replace(/^\/|\/$/g, "").includes("/") ? "/…/" : "/") + tail : ""); } catch { /* keep it as typed */ }
+      return Object.assign(document.createElement("a"), { href, target: "_blank", rel: "noopener noreferrer", textContent: "↗ " + label.slice(0, 48) });
+    }));
+  };
+  area.addEventListener("input", () => { grow(); save.hidden = area.value === saved; showLinks(); });
   const send = async () => {
     if (area.value === saved) return;
     const value = area.value;

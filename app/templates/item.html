@@ -157,7 +157,7 @@
 <details class="props-box">
   <summary>{{ _("Values") }}{% if props %} ({{ props|length }}){% endif %}</summary>
 {% if props %}<div class="props">
-  {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value }}</strong>{% set ap = p.value|approx %}{% if ap %} <small class="muted approx">{{ ap }}</small>{% endif %}{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
+  {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value|linkify }}</strong>{% set ap = p.value|approx %}{% if ap %} <small class="muted approx">{{ ap }}</small>{% endif %}{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
 </div>{% endif %}
 <div class="props-edit">
   {% if vtemplates %}<form method="post" action="/i/{{ item.id }}/props" class="stack prop-tpl">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button class="primary">{{ _("Save") }}</button></form>{% endif %}
@@ -237,6 +237,8 @@
 <form method="post" action="/i/{{ item.id }}/description" class="desc-edit" data-desc>
   <textarea name="description" rows="1" placeholder="{{ _('Add a description') }}" aria-label="{{ _('Description') }}">{{ item.description }}</textarea>
   <button class="primary" hidden>{{ _("Save") }}</button>
+  {# the text field cannot hold links: the addresses in it, clickable, right below (kept up to date while typing) #}
+  <p class="desc-links" data-desc-links>{% for u in item.description|links_in %}<a href="{{ u if u.lower().startswith('http') else 'https://' ~ u }}" target="_blank" rel="noopener noreferrer">↗ {{ u|urlshort if u.lower().startswith('http') else u }}</a>{% endfor %}</p>
 </form>
 <details class="links" {{ "open" if links }}>
   <summary>{{ _("Belongs to") }}{% if links %} <span class="pill">{{ links|length }}</span>{% endif %}</summary>
@@ -529,7 +531,7 @@
 {% if history %}
 <details>
   <summary>{{ _("History") }}</summary>
-  <div class="list log">{% for r in history %}<div class="log-row"><span class="muted">{{ r.at[5:16] }}</span><span class="muted">{{ who.get(r.user, r.user) }}</span><span>{{ _(log_label.get(r.action, r.action)) }}</span><span class="grow"><small class="muted">{{ r.detail }}</small></span></div>{% endfor %}</div>
+  <div class="list log">{% for r in history %}<div class="log-row"><span class="muted">{{ r.at[5:16] }}</span><span class="muted">{{ who.get(r.user, r.user) }}</span><span>{{ _(log_label.get(r.action, r.action)) }}</span><span class="grow"><small class="muted">{{ r.detail|linkify }}</small></span></div>{% endfor %}</div>
 </details>
 {% endif %}
 
