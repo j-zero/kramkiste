@@ -91,7 +91,7 @@ def keys_page(c: Ctx = Depends(ctx)):
 
 def _keys(c: Ctx, new_key: str | None):
     return c.render("keys.html", keys=db.tokens_of(c.con, c.user["id"]), new_key=new_key, base=c.base_url(),
-                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall())
+                    collections=c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NUMERIC").fetchall())
 
 
 @router.post("/keys")
@@ -166,7 +166,7 @@ def collections_page(c: Ctx = Depends(ctx)):
         "SELECT c.*, COALESCE(NULLIF(u.display_name, ''), u.name) AS owner, "
         "(SELECT COUNT(*) FROM item i WHERE i.collection_id=c.id) AS items, "
         "(SELECT COUNT(*) FROM vtemplate t WHERE t.collection_id=c.id) AS tpls "
-        "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name COLLATE NOCASE").fetchall()
+        "FROM collection c LEFT JOIN users u ON u.id=c.owner_id ORDER BY c.name COLLATE NUMERIC").fetchall()
     return c.render("collections.html", collections=rows, list_names=[l["name"] for l in db.choice_lists(c.con)],
                     hidden=db.hidden_collections(c.con, c.user["id"]), catalog=sorted(sources.CATALOG.values(), key=lambda s: GROUP_ORDER.get(s.group, 9)), plugin_errors=sources.PLUGIN_ERRORS,
                     col_sources={r["id"]: db.collection_sources(c.con, r["id"]) for r in rows})
@@ -181,7 +181,7 @@ def hide_collection(cid: int, c: Ctx = Depends(ctx), hide: int = Form(1)):
         c.con.execute("DELETE FROM col_hidden WHERE user_id=? AND collection_id=?", (c.user["id"], cid))
         return c.redirect("/collections")
     hidden = db.hidden_collections(c.con, c.user["id"]) | {cid}
-    shown = [r["id"] for r in c.con.execute("SELECT id FROM collection ORDER BY name COLLATE NOCASE") if r["id"] not in hidden]
+    shown = [r["id"] for r in c.con.execute("SELECT id FROM collection ORDER BY name COLLATE NUMERIC") if r["id"] not in hidden]
     if not shown:
         return c.redirect("/collections", "One collection has to stay shown.")
     c.con.execute("INSERT OR IGNORE INTO col_hidden(user_id, collection_id) VALUES(?,?)", (c.user["id"], cid))

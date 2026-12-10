@@ -2502,3 +2502,19 @@ def test_a_code_scanned_on_a_draft_puts_it_into_the_box(client):
     page = client.get(f"/i/{draft}").text
     assert page.index(f'href="/i/{draft}/facts"') < page.index("data-draft-scan")
     client.post(f"/collections/{col}/sources", data={})
+
+
+def test_compartments_and_names_sort_with_numbers_as_numbers(client):
+    new = lambda **f: int(client.post("/new", data=f).headers["location"].rsplit("/", 1)[1])
+    box = new(kind="container", name="Assorter", code="AS12")
+    for n in range(1, 13):
+        new(kind="compartment", name=f"Fach {n}", parent_id=str(box))
+    draft = new(kind="thing", name="Loose part", draft="1")
+    page = client.get(f"/i/{draft}/scanned", params={"code": "AS12"}).text
+    shown = [page.index(f"Fach {n}<") for n in range(1, 13)]
+    assert shown == sorted(shown)                          # 1, 2, … 10, 11, 12 as on the box page
+    assert sorted(["Fach 10", "fach 2", "Fach 1"], key=db.natural_key) == ["Fach 1", "fach 2", "Fach 10"]
+    for n in (10, 2, 1):
+        new(kind="container", name=f"Kiste {n}")
+    page = client.get("/inventory", params={"by": "container"}).text
+    assert page.index(">Kiste 1<") < page.index(">Kiste 2<") < page.index(">Kiste 10<")

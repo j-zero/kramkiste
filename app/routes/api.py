@@ -46,7 +46,7 @@ def me(c: Ctx = Depends(api_ctx)):
 
 @router.get("/collections")
 def collections(c: Ctx = Depends(api_ctx)):
-    return [{"id": r["id"], "name": r["name"]} for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE")]
+    return [{"id": r["id"], "name": r["name"]} for r in c.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NUMERIC")]
 
 
 @router.get("/search")

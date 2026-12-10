@@ -170,7 +170,7 @@ class Ctx:
 
     def render(self, template: str, **data) -> Response:
         self.seed_templates()
-        cols = self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NOCASE").fetchall() if self.user else []
+        cols = self.con.execute("SELECT id, name FROM collection ORDER BY name COLLATE NUMERIC").fetchall() if self.user else []
         # the switch in the header: without the collections the user hid (the one worked in always shows)
         hidden = db.hidden_collections(self.con, self.user["id"]) if self.user else set()
         shown = [r for r in cols if r["id"] not in hidden or (self.collection and r["id"] == self.collection["id"])]

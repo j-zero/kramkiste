@@ -354,5 +354,5 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
         parent_path=db.path_text(c.con, suggested["id"], True) if suggested else "",
         code=db.norm_code(code) if code.strip() else "", kind=new_kind, form=form,
         pending_photo=",".join(names), candidates=candidates, verdict=verdict, error=error,
-        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(), suggestion=suggestion,
+        collections=c.con.execute("SELECT * FROM collection ORDER BY name COLLATE NUMERIC").fetchall(), suggestion=suggestion,
     )

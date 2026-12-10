@@ -15,7 +15,7 @@ router = APIRouter()
 def home(c: Ctx = Depends(ctx)):
     where, args = db.scope(c.con)
     favorites = [r for r in c.con.execute(
-        "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name", (c.user["id"],)).fetchall()
+        "SELECT i.* FROM favorite f JOIN item i ON i.id=f.item_id WHERE f.user_id=? ORDER BY i.name COLLATE NUMERIC", (c.user["id"],)).fetchall()
         if db.in_scope(c.con, r)]
     drafts = c.con.execute(f"SELECT * FROM item i WHERE draft=1{where} ORDER BY id DESC LIMIT 20", args).fetchall()
     # the highest boxes and things of the collection: loose ones and those that lie directly in a place
@@ -23,7 +23,7 @@ def home(c: Ctx = Depends(ctx)):
     for r in c.con.execute(
             "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
             "FROM item i LEFT JOIN item up ON up.id=i.parent_id WHERE i.kind!='place' AND i.draft=0 AND i.collection_id=? "
-            "AND (up.id IS NULL OR up.kind='place') ORDER BY i.kind != 'container', i.name COLLATE NOCASE", (c.collection["id"],)):
+            "AND (up.id IS NULL OR up.kind='place') ORDER BY i.kind != 'container', i.name COLLATE NUMERIC", (c.collection["id"],)):
         d = dict(r)
         d["path"] = db.path_text(c.con, r["parent_id"], True) if r["parent_id"] else ""
         heads.append(d)
@@ -71,7 +71,7 @@ def containers(c: Ctx):
     """Flat list of every container with its place and a line of what is inside."""
     where, args = db.scope(c.con)
     rows = c.con.execute("SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image "
-                         f"FROM item i WHERE kind='container'{where} ORDER BY name COLLATE NOCASE", args).fetchall()
+                         f"FROM item i WHERE kind='container'{where} ORDER BY name COLLATE NUMERIC", args).fetchall()
     items = []
     for r in rows:
         d = db._hit(c.con, r)
@@ -79,7 +79,7 @@ def containers(c: Ctx):
         marks = ",".join("?" * len(inside))
         names = [x[0] for x in c.con.execute(
             f"SELECT DISTINCT name FROM item WHERE kind='thing' AND (parent_id IN ({marks}) OR id IN "
-            f"(SELECT item_id FROM stock WHERE parent_id IN ({marks}))) ORDER BY name COLLATE NOCASE", inside + inside)]
+            f"(SELECT item_id FROM stock WHERE parent_id IN ({marks}))) ORDER BY name COLLATE NUMERIC", inside + inside)]
         d["inside"] = names
         d["codes"] = db.codes_of(c.con, r["id"])
         d["compartments"] = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0]
@@ -91,7 +91,7 @@ def things(c: Ctx, tag: str = ""):
     """Flat list of every thing with its place, filtered on the page."""
     # a tag from the address only preselects the tag filter of the page
     where, args = db.scope(c.con)
-    rows = c.con.execute(f"SELECT * FROM item i WHERE kind='thing'{where} ORDER BY name COLLATE NOCASE", args).fetchall()
+    rows = c.con.execute(f"SELECT * FROM item i WHERE kind='thing'{where} ORDER BY name COLLATE NUMERIC", args).fetchall()
     items = []
     for r in rows:
         d = db._hit(c.con, r)
@@ -172,7 +172,7 @@ def search_page(c: Ctx = Depends(ctx), q: str = "", everything: int = 0, kind: s
             hits = [h for h in hits if h["kind"] == "thing" and h["vtemplate_id"] == int(tpl)]
         else:
             hits = [db._hit(c.con, r) for r in c.con.execute(
-                "SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY name COLLATE NOCASE", (int(tpl),))]
+                "SELECT * FROM item WHERE kind='thing' AND vtemplate_id=? ORDER BY name COLLATE NUMERIC", (int(tpl),))]
     names = {r["id"]: r["name"] for r in c.con.execute("SELECT id, name FROM collection")}
     for h in hits:          # hits of another collection (extended search) say where they are
         h["other_collection"] = names.get(h["collection_id"], "") if h["kind"] != "place" and h["collection_id"] != c.collection["id"] else ""
@@ -198,7 +198,7 @@ def api_code_free(c: Ctx = Depends(ctx), code: str = "", item_id: int = 0):
 def api_thing_names(c: Ctx = Depends(ctx)):
     """Names of the things of the collection, to suggest while objects are added to a container."""
     where, args = db.scope(c.con)
-    return [r[0] for r in c.con.execute(f"SELECT DISTINCT name FROM item i WHERE kind='thing'{where} ORDER BY name COLLATE NOCASE LIMIT 3000", args)]
+    return [r[0] for r in c.con.execute(f"SELECT DISTINCT name FROM item i WHERE kind='thing'{where} ORDER BY name COLLATE NUMERIC LIMIT 3000", args)]
 
 
 @router.get("/api/thing-choices")
@@ -208,7 +208,7 @@ def api_thing_choices(c: Ctx = Depends(ctx)):
     out: dict[str, dict] = {}
     where, args = db.scope(c.con)
     for r in c.con.execute(f"SELECT id, name FROM item i WHERE kind='thing' AND draft=0{where} "
-                           "ORDER BY name COLLATE NOCASE LIMIT 5000", args):
+                           "ORDER BY name COLLATE NUMERIC LIMIT 5000", args):
         e = out.setdefault(r["name"], {"name": r["name"], "collections": [], "words": ""})
         extra = " ".join(db.tags_of(c.con, r["id"]) + [p["value"] for p in db.props_of(c.con, r["id"])])
         e["words"] = (e["words"] + " " + extra).strip()

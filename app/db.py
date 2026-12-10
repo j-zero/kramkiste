@@ -190,9 +190,24 @@ class Con(sqlite3.Connection):
     collection: int | None = None
 
 
+_NUMBERS = re.compile(r"(\d+)")
+
+
+def natural_key(text: str) -> list:
+    """Sort key that reads numbers as numbers and ignores case: "Fach 2" before "Fach 10"."""
+    # re.split with a group alternates text and digits, so each position always holds the same type
+    return [int(part) if i % 2 else part.casefold() for i, part in enumerate(_NUMBERS.split(text or ""))]
+
+
+def _natural(a: str, b: str) -> int:
+    ka, kb = natural_key(a), natural_key(b)
+    return (ka > kb) - (ka < kb) or (a > b) - (a < b)
+
+
 def connect() -> sqlite3.Connection:
     # One connection per request; FastAPI may run dependency and endpoint on different threads.
     con = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False, factory=Con)
+    con.create_collation("NUMERIC", _natural)          # ORDER BY name COLLATE NUMERIC
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     return con
@@ -664,7 +679,7 @@ def refresh_search(con, item_id: int) -> None:
 # ----------------------------------------------------------------------- values
 
 def attachments_of(con, item_id: int) -> list[dict]:
-    return [dict(r) for r in con.execute("SELECT * FROM attachment WHERE item_id=? ORDER BY name COLLATE NOCASE", (item_id,))]
+    return [dict(r) for r in con.execute("SELECT * FROM attachment WHERE item_id=? ORDER BY name COLLATE NUMERIC", (item_id,))]
 
 
 def props_of(con, item_id: int) -> list[dict]:
@@ -755,9 +770,9 @@ def parse_groups(text: str) -> list[dict]:
 
 def choice_lists(con) -> list[dict]:
     """Every list with its entries: [{id, name, entries: [{id, name, url}]}]."""
-    lists = [{"id": r["id"], "name": r["name"], "entries": []} for r in con.execute("SELECT id, name FROM choice_list ORDER BY name COLLATE NOCASE")]
+    lists = [{"id": r["id"], "name": r["name"], "entries": []} for r in con.execute("SELECT id, name FROM choice_list ORDER BY name COLLATE NUMERIC")]
     by_id = {l["id"]: l for l in lists}
-    for r in con.execute("SELECT id, list_id, name, url FROM choice ORDER BY pos, name COLLATE NOCASE"):
+    for r in con.execute("SELECT id, list_id, name, url FROM choice ORDER BY pos, name COLLATE NUMERIC"):
         if r["list_id"] in by_id:
             by_id[r["list_id"]]["entries"].append({"id": r["id"], "name": r["name"], "url": r["url"]})
     return lists
@@ -880,7 +895,7 @@ def templates(con) -> list[dict]:
     out = []
     # those of the collection worked in (one without a collection, which only older data can have, is seen everywhere)
     where, args = ("WHERE collection_id=? OR collection_id IS NULL ", (con.collection,)) if getattr(con, "collection", None) else ("", ())
-    for r in con.execute(f"SELECT id, name, fields, pattern, data, drawing, collection_id FROM vtemplate {where}ORDER BY name COLLATE NOCASE", args):
+    for r in con.execute(f"SELECT id, name, fields, pattern, data, drawing, collection_id FROM vtemplate {where}ORDER BY name COLLATE NUMERIC", args):
         fields = parse_fields(r["fields"])
         try:
             data = json.loads(r["data"] or "{}")
@@ -973,7 +988,7 @@ def thing_from_template(con, template_id: int, pairs: list[tuple[str, str]], par
 def links_of(con, item_id: int) -> list[dict]:
     """Items this one belongs to or that belong to it (a free link, seen from both sides)."""
     rows = con.execute("SELECT i.* FROM item i WHERE i.id IN (SELECT b FROM link WHERE a=? UNION SELECT a FROM link WHERE b=?) "
-                       "ORDER BY i.name COLLATE NOCASE", (item_id, item_id)).fetchall()
+                       "ORDER BY i.name COLLATE NUMERIC", (item_id, item_id)).fetchall()
     return [_hit(con, r) for r in rows]
 
 
@@ -1470,7 +1485,7 @@ def low_stock(con) -> list[dict]:
     """Things whose total over all places is below their minimum."""
     out = []
     where, args = scope(con)
-    for r in con.execute(f"SELECT * FROM item i WHERE kind='thing' AND min_quantity!='' AND draft=0{where} ORDER BY name", args):
+    for r in con.execute(f"SELECT * FROM item i WHERE kind='thing' AND min_quantity!='' AND draft=0{where} ORDER BY name COLLATE NUMERIC", args):
         limit = number(r["min_quantity"])
         if limit is None:
             continue
@@ -1538,7 +1553,7 @@ def shop_list(con) -> dict:
     row = con.execute("SELECT name FROM collection WHERE id=?", (cid,)).fetchone()
     out = {"id": cid, "name": row["name"] if row else "", "entries": [], "open": 0}
     alive = {r[0] for r in con.execute("SELECT id FROM item WHERE kind='thing'")}
-    for r in con.execute("SELECT * FROM shop WHERE collection_id=? ORDER BY done, name COLLATE NOCASE, id", (cid,)):
+    for r in con.execute("SELECT * FROM shop WHERE collection_id=? ORDER BY done, name COLLATE NUMERIC, id", (cid,)):
         e = dict(r)
         if e["item_id"] and e["item_id"] in alive:
             e["path"] = path_text(con, e["item_id"])
@@ -1557,7 +1572,7 @@ def running_low(con, horizon: int = 30) -> dict:
     rates = consumption(con)
     out: dict = {"low": [], "soon": []}
     where, args = scope(con)
-    for r in con.execute(f"SELECT * FROM item i WHERE kind='thing' AND draft=0{where} ORDER BY name COLLATE NOCASE", args):
+    for r in con.execute(f"SELECT * FROM item i WHERE kind='thing' AND draft=0{where} ORDER BY name COLLATE NUMERIC", args):
         parts = [r["quantity"], *[s[0] for s in con.execute("SELECT quantity FROM stock WHERE item_id=?", (r["id"],))]]
         total = sum(number(q) or 0.0 for q in parts)
         limit = number(r["min_quantity"]) if r["min_quantity"] else None

@@ -58,7 +58,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
-        collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        collections=c.con.execute("SELECT * FROM collection ORDER BY name COLLATE NUMERIC").fetchall(),
         fact_sources=[sources.CATALOG[e["source"]].name for e in db.collection_sources(c.con, it["collection_id"] or c.collection["id"])
                       if e["source"] in sources.CATALOG],
         descendants=len(db.descendant_ids(c.con, item_id)), links=db.links_of(c.con, item_id),
@@ -71,7 +71,7 @@ def _new_form(c: Ctx, kind: str, parent, code: str, form: dict, pending_photo: s
               parent_text: str = "", status: int = 200, suggestion: dict | None = None) -> Response:
     response = c.render(
         "new.html", parent=parent, parent_path=db.path_text(c.con, parent["id"], True) if parent else parent_text,
-        code=code, kind=kind, collections=c.con.execute("SELECT * FROM collection ORDER BY name").fetchall(),
+        code=code, kind=kind, collections=c.con.execute("SELECT * FROM collection ORDER BY name COLLATE NUMERIC").fetchall(),
         form=form, pending_photo=pending_photo, candidates=[], verdict=None, error=error, suggestion=suggestion)
     response.status_code = status
     return response
@@ -782,20 +782,19 @@ def scanned_code(item_id: int, c: Ctx = Depends(ctx), code: str = ""):
         error = db.move(c.con, item_id, target["id"])
         c.con.commit()
         return c.redirect(back, error or c.t("It now lies in {place}.", place=db.path_text(c.con, target["id"], True)))
-    order = {target["id"]: ""}
-    pending = list(inner)
-    while pending:                                         # tree order: every row right after its parent
-        rest = []
-        for r in pending:
-            if r["parent_id"] in order:
-                order[r["id"]] = (order[r["parent_id"]] + " › " if order[r["parent_id"]] else "") + r["name"]
-            else:
-                rest.append(r)
-        if len(rest) == len(pending):
-            break
-        pending = rest
-    rows = [{"id": r["id"], "kind": r["kind"], "label": order[r["id"]], "depth": r["depth"]} for r in inner if r["id"] in order]
-    rows.sort(key=lambda r: r["label"].lower())
+    # in the order of the box page (position), each compartment right after the one it lies in
+    kids: dict = {}
+    for r in inner:
+        kids.setdefault(r["parent_id"], []).append(r)
+    rows: list[dict] = []
+
+    def walk(parent_id: int, trail: str) -> None:
+        for r in sorted(kids.get(parent_id, []), key=lambda r: (r["pos"], r["id"])):
+            label = f"{trail} › {r['name']}" if trail else r["name"]
+            rows.append({"id": r["id"], "kind": r["kind"], "label": label, "depth": r["depth"]})
+            walk(r["id"], label)
+
+    walk(target["id"], "")
     return c.render("scanned_place.html", item=it, target=target, target_path=db.path_text(c.con, target["id"], True),
                     code=code, inner=rows)
 

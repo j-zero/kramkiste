@@ -46,7 +46,7 @@ def scan_result(c: Ctx = Depends(ctx), value: str = "", kk: int = 0):
     if db.code_valid(code) and (kk or c.con.execute("SELECT 1 FROM code WHERE code=?", (code,)).fetchone()):
         return c.redirect(f"/c/{code}")
     rows = c.con.execute("SELECT DISTINCT i.* FROM item i JOIN prop p ON p.item_id=i.id WHERE p.value=? COLLATE NOCASE "
-                         "ORDER BY i.name LIMIT 30", (value,)).fetchall()
+                         "ORDER BY i.name COLLATE NUMERIC LIMIT 30", (value,)).fetchall()
     if len(rows) == 1:
         return c.redirect(f"/i/{rows[0]['id']}")
     hits = [db._hit(c.con, r) for r in rows] or db.search(c.con, value, c.user["id"], True, limit=20)
