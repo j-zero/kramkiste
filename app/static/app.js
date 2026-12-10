@@ -1,3 +1,38 @@
+// A form sent from a page that comes back to the same page (a tag or value removed, a quantity saved): it opens
+// where it was, with the same sections open, never at the top. The section the form sat in stays where it was
+// on the screen; without it, the old scroll position.
+(() => {
+  const KEY = "kk-keep-place";
+  const keyOf = (d) => (d.querySelector("summary")?.textContent || "").replace(/[\d()·]/g, "").replace(/\s+/g, " ").trim();
+  const selectorOf = (el) => el.tagName.toLowerCase() + [...el.classList].filter((c) => /^[\w-]+$/.test(c)).map((c) => "." + c).join("");
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (e.defaultPrevented || (form.getAttribute("method") || "get").toLowerCase() !== "post") return;
+    // the section around the form: it is still there after the reload (the form itself may be gone)
+    let box = form.parentElement;
+    while (box && box !== document.body && !box.classList.length) box = box.parentElement;
+    const sel = box && box !== document.body ? selectorOf(box) : "";
+    const index = sel ? [...document.querySelectorAll(sel)].indexOf(box) : -1;
+    sessionStorage.setItem(KEY, JSON.stringify({
+      path: location.pathname, y: scrollY, sel, index, at: box && sel ? box.getBoundingClientRect().top : 0,
+      open: [...document.querySelectorAll("details[open]")].map(keyOf), t: Date.now() }));
+  });
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch { saved = null; }
+  sessionStorage.removeItem(KEY);
+  if (!saved || saved.path !== location.pathname || Date.now() - saved.t > 120000) return;
+  document.querySelectorAll("details").forEach((d) => { if (saved.open.includes(keyOf(d))) d.open = true; });
+  let placed = -1;
+  const go = () => {
+    const box = saved.sel ? document.querySelectorAll(saved.sel)[saved.index] : null;
+    placed = box ? Math.max(0, box.getBoundingClientRect().top + scrollY - saved.at) : saved.y;
+    scrollTo(0, placed);
+  };
+  go();
+  setTimeout(go, 0);                                              // after the other scripts have laid out the page
+  addEventListener("load", () => { if (Math.abs(scrollY - placed) < 4) go(); }, { once: true });   // pictures have their size now
+})();
+
 // A quantity in a row of objects: a number, a range (10-12) or about (ca. 10)
 const QTY_PART = "(?:(?:ca\\.?|~|≈)\\s*)?\\d+(?:[.,]\\d+)?(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?";
 const QTY_TEXT = new RegExp(`^${QTY_PART}$`, "i");
