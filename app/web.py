@@ -177,7 +177,7 @@ class Ctx:
         self.con.commit()
         return templates.TemplateResponse(self.request, template, {
             "_": self.t, "user": self.user, "app_name": APP_NAME, "ai": ai.enabled(),
-            "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.MODEL, "instance_id": db.instance_id(self.con),
+            "version": version.VERSION, "release": version.RELEASE, "ai_model": ai.label(), "instance_id": db.instance_id(self.con),
             "instance_ids": ",".join([db.instance_id(self.con), *db.instance_aliases(self.con)]),
             "si_units": list(units.UNITS), "all_units": self.unit_options(), "themes": THEMES, "who": db.shown_names(self.con),
             "drawing_tpls": {r[0] for r in self.con.execute("SELECT id FROM vtemplate WHERE drawing!=''")} if self.user else set(),

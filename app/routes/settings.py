@@ -254,7 +254,7 @@ def settings_page(c: Ctx = Depends(ctx)):
         "settings.html", locales=i18n.locales(),
         users=c.con.execute("SELECT id,name,display_name,admin,locale FROM users ORDER BY name").fetchall(),
         instance_id=db.instance_id(c.con), aliases=", ".join(db.instance_aliases(c.con)),
-        code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.MODEL,
+        code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.label(),
     )
 
 

@@ -27,8 +27,9 @@ Contents:
 - About 300 MB of disk for the image, plus your photos.
 - For the camera on a phone (scanning and photos in the browser): **HTTPS**, see step 5. The Android
   app also works over plain `http://` in your home network.
-- Optional: an Anthropic API key for the AI features (recognise photos, structure descriptions,
-  answer questions). Everything else works without it.
+- Optional, for the AI features (recognise photos, structure descriptions, answer questions): an
+  Anthropic API key (Claude), a Google Gemini key (free tier) or your own OpenAI-compatible server
+  (LocalAI, Ollama, OpenClaw). Everything else works without it.
 
 ## 2. Quick start with Podman Compose
 
@@ -58,8 +59,11 @@ All settings go into `.env` next to `compose.yaml`. `.env.example` is the templa
 | `BASE_URL` | empty | The address people open, e.g. `https://kramkiste.example.org`. Used for the links the API returns. Empty: the address of each request. |
 | `BIND` | `127.0.0.1` | Interface the port is published on. `127.0.0.1`: only a reverse proxy on this host. `0.0.0.0`: the whole network. |
 | `PORT` | `8000` | Port on the host. |
-| `ANTHROPIC_API_KEY` | empty | Turns on the AI features. |
-| `AI_MODEL` | `claude-opus-5-5` | Model for the AI features. |
+| `ANTHROPIC_API_KEY` | empty | AI with Claude. |
+| `GEMINI_API_KEY` | empty | AI with Google Gemini (key from Google AI Studio; has a free tier). |
+| `AI_BASE_URL` | empty | AI with an OpenAI-compatible server, e.g. `http://localai:8080/v1` (LocalAI), `http://ollama:11434/v1` (Ollama), the OpenClaw gateway `…/v1`. |
+| `AI_API_KEY` | empty | Key for `AI_BASE_URL`, if the server wants one (OpenClaw: the gateway token). |
+| `AI_MODEL` | by provider | Claude: `claude-opus-5-5`, Gemini: `gemini-3.6-flash`; required with `AI_BASE_URL`. |
 | `TZ` | `Europe/Berlin` | Time zone, for draft names and the history. |
 | `APP_NAME` | `Kramkiste` | Name in the title bar. |
 | `APP_VERSION` | empty | Shown in the footer, e.g. `APP_VERSION=$(git rev-parse --short HEAD) podman compose up -d --build`. |
@@ -82,7 +86,7 @@ podman build --build-arg APP_VERSION=$(git rev-parse --short HEAD) -t localhost/
 # data folder and settings
 mkdir -p ~/kramkiste/data
 touch ~/kramkiste/kramkiste.env && chmod 600 ~/kramkiste/kramkiste.env
-echo 'ANTHROPIC_API_KEY=sk-ant-…' >> ~/kramkiste/kramkiste.env      # optional
+echo 'GEMINI_API_KEY=…' >> ~/kramkiste/kramkiste.env      # optional AI, see step 3
 
 # the service
 mkdir -p ~/.config/containers/systemd
@@ -238,5 +242,6 @@ DATA_DIR=./data uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `Permission denied` on `data/` | SELinux or user mapping. Keep the `:Z` on the volume. With rootless Podman the folder must belong to your user. |
 | Old labels open nothing after a new installation | The new instance has another ID. Take the old ID over under *Settings* (admin: "IDs taken over"). |
 | The footer shows an old version after an update | The image was not rebuilt. Use `--build` (Compose) or `podman build` again. |
-| AI features are missing | `ANTHROPIC_API_KEY` is not set in the container. Check with `podman exec kramkiste env \| grep ANTHROPIC`. |
+| AI features are missing | No AI key reaches the container. Check with `podman exec kramkiste env \| grep -E "ANTHROPIC\|GEMINI\|AI_"`; *Settings* shows which provider is used. |
+| A local model answers nonsense or "no usable answer" | Small models struggle with the JSON answers; try a larger one. For photos it must be a vision model. Raise `AI_TIMEOUT` if it times out. |
 | `podman compose` is not found | Install `podman-compose`, or Docker Compose as the provider. |

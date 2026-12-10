@@ -27,7 +27,7 @@
 <form method="post" action="/logout"><button>{{ _("Sign out") }}</button></form>
 
 <h2>{{ _("AI") }}</h2>
-<p>{% if ai %}{{ _("AI is set up (model {model}).", model=ai_model) }}{% else %}{{ _("AI is not set up. Everything works without it; to enable it, set ANTHROPIC_API_KEY for the container.") }}{% endif %}</p>
+<p>{% if ai %}{{ _("AI is set up (model {model}).", model=ai_model) }}{% else %}{{ _("AI is not set up. Everything works without it. To enable it, give the container ANTHROPIC_API_KEY (Claude), GEMINI_API_KEY (Google Gemini, has a free tier) or AI_BASE_URL and AI_MODEL (LocalAI, Ollama, OpenClaw and other OpenAI-compatible servers).") }}{% endif %}</p>
 
 {% if user.admin %}
 <h2>{{ _("System") }}</h2>

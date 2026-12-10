@@ -21,9 +21,13 @@ services:
     volumes:
       - ./data:/data:Z                         # :Z relabels for SELinux (Fedora, RHEL); harmless elsewhere
     environment:
-      BASE_URL: ${BASE_URL:-}                  # public address, printed into QR codes
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}  # optional; empty = no AI
-      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      BASE_URL: ${BASE_URL:-}                  # public address, for the links the API returns
+      # AI (optional, one of them): Claude, Google Gemini, or an OpenAI-compatible server (LocalAI, Ollama, OpenClaw …)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}                  # empty: the provider's default
       APP_NAME: ${APP_NAME:-Kramkiste}
       TZ: ${TZ:-Europe/Berlin}                 # times in names of drafts and in the history
     healthcheck:                               # Podman ignores the HEALTHCHECK of the image (OCI format)

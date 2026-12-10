@@ -1,5 +1,6 @@
 """End-to-end test of the app without AI, using a throw-away data directory."""
 import io
+import json
 from urllib.parse import unquote
 import os
 import re
@@ -2097,3 +2098,56 @@ def test_api_with_access_keys(client, monkeypatch):
     kid = db.connect().execute("SELECT id FROM api_token").fetchone()[0]
     client.post(f"/keys/{kid}/delete")
     assert client.get("/api/v1/me", headers=h).status_code == 401
+
+
+def test_ai_over_gemini_and_openai_compatible_servers(monkeypatch):
+    import httpx
+    from app import ai
+    calls = []
+
+    class Reply:
+        def __init__(self, status, content=""):
+            self.status_code, self._content = status, content
+
+        def json(self):
+            return {"choices": [{"message": {"content": self._content}}]}
+
+    answers = []
+
+    def post(url, json, headers, timeout):
+        calls.append({"url": url, "body": json, "headers": headers})
+        return answers.pop(0)
+    monkeypatch.setattr(httpx, "post", post)
+    # Gemini: Google's OpenAI-compatible address, the key as bearer, pictures as data URLs, $refs inlined
+    monkeypatch.setattr(ai, "PROVIDER", "gemini"); monkeypatch.setattr(ai, "MODEL", "gemini-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    assert ai.enabled() and "Gemini" in ai.label()
+    answers[:] = [Reply(200, '{"answer": "Ja, drei.", "item_ids": [4], "bookings": []}')]
+    got = ai._ask(ai.Answer, "system", [{"type": "text", "text": "Frage"},
+                                         {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}])
+    assert got.answer == "Ja, drei." and got.item_ids == [4]
+    c = calls[-1]
+    assert c["url"] == ai.GEMINI_URL + "/chat/completions" and c["headers"]["Authorization"] == "Bearer g-key"
+    assert c["body"]["model"] == "gemini-test" and c["body"]["response_format"]["type"] == "json_schema"
+    assert "$ref" not in json.dumps(c["body"]["response_format"]) and "$defs" not in json.dumps(c["body"]["response_format"])
+    assert c["body"]["messages"][1]["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}}
+    # LocalAI & co.: own address, no key; json_schema unknown (400) -> json_object; an answer in a ```json fence
+    monkeypatch.setattr(ai, "PROVIDER", "openai"); monkeypatch.setattr(ai, "MODEL", "local-model")
+    monkeypatch.setenv("AI_BASE_URL", "http://localai:8080/v1/"); monkeypatch.delenv("AI_API_KEY", raising=False)
+    calls.clear()
+    answers[:] = [Reply(400), Reply(200, 'Hier:\n```json\n{"answer": "Nein.", "item_ids": []}\n```')]
+    assert ai._ask(ai.Answer, "system", "Frage").answer == "Nein."
+    assert [x["body"]["response_format"]["type"] for x in calls] == ["json_schema", "json_object"]
+    assert calls[0]["url"] == "http://localai:8080/v1/chat/completions" and "Authorization" not in calls[0]["headers"]
+    # an answer that does not fit the schema is sent back once with the error
+    calls.clear()
+    answers[:] = [Reply(200, '{"antwort": "?"}'), Reply(200, '{"answer": "Zwei.", "item_ids": [1]}')]
+    assert ai._ask(ai.Answer, "system", "Frage").answer == "Zwei."
+    assert "does not fit the JSON schema" in calls[1]["body"]["messages"][-1]["content"]
+    # errors are told in words
+    answers[:] = [Reply(401)]
+    with pytest.raises(ai.AIError, match="rejected the API key"):
+        ai._ask(ai.Answer, "system", "Frage")
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ReadTimeout("slow")))
+    with pytest.raises(ai.AIError, match="too long"):
+        ai._ask(ai.Answer, "system", "Frage")

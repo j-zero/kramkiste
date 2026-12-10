@@ -135,7 +135,6 @@
  "Sign out": "Abmelden",
  "AI": "KI",
  "AI is set up (model {model}).": "Die KI ist eingerichtet (Modell {model}).",
- "AI is not set up. Everything works without it; to enable it, set ANTHROPIC_API_KEY for the container.": "Die KI ist nicht eingerichtet. Alles funktioniert auch ohne sie; zum Einschalten ANTHROPIC_API_KEY für den Container setzen.",
  "System": "System",
  "Length of new codes": "Länge neuer Codes",
  "Users": "Benutzer",
@@ -813,5 +812,7 @@
  "never used": "noch nie benutzt",
  "the one you work in": "die, in der du arbeitest",
  "The key no longer works.": "Der Schlüssel funktioniert nicht mehr.",
- "the one chosen at the top": "die oben gewählte"
+ "the one chosen at the top": "die oben gewählte",
+ "AI is not set up. Everything works without it. To enable it, give the container ANTHROPIC_API_KEY (Claude), GEMINI_API_KEY (Google Gemini, has a free tier) or AI_BASE_URL and AI_MODEL (LocalAI, Ollama, OpenClaw and other OpenAI-compatible servers).": "KI ist nicht eingerichtet. Alles funktioniert auch ohne. Zum Einschalten bekommt der Container ANTHROPIC_API_KEY (Claude), GEMINI_API_KEY (Google Gemini, mit kostenlosem Kontingent) oder AI_BASE_URL und AI_MODEL (LocalAI, Ollama, OpenClaw und andere OpenAI-kompatible Server).",
+ "The AI service took too long to answer.": "Der KI-Dienst hat zu lange für die Antwort gebraucht."
 }

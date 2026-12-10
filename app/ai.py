@@ -1,16 +1,43 @@
-"""Optional AI helpers (Claude). The app works without this module being usable:
-no API key or no `anthropic` package simply means `enabled()` is False.
+"""Optional AI helpers. The app works without this module being usable: no provider set up simply
+means `enabled()` is False.
+
+Providers (AI_PROVIDER, or chosen by the key that is set):
+- anthropic: Claude, with ANTHROPIC_API_KEY.
+- gemini: Google Gemini (has a free tier), with GEMINI_API_KEY, over Google's OpenAI-compatible endpoint.
+- openai: any server that speaks the OpenAI chat completions API: LocalAI, Ollama, OpenClaw, OpenRouter,
+  LM Studio, OpenAI itself. AI_BASE_URL (e.g. http://localai:8080/v1), AI_API_KEY if it wants one.
 """
 from __future__ import annotations
 
 import base64
+import json
 import os
+import re
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
-MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "gemini": "gemini-3.6-flash", "openai": ""}
+
+
+def _provider() -> str:
+    wanted = os.environ.get("AI_PROVIDER", "").strip().lower()
+    if wanted in DEFAULT_MODELS:
+        return wanted
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if os.environ.get("GEMINI_API_KEY"):
+        return "gemini"
+    if os.environ.get("AI_BASE_URL"):
+        return "openai"
+    return ""
+
+
+PROVIDER = _provider()
+MODEL = os.environ.get("AI_MODEL") or DEFAULT_MODELS.get(PROVIDER, "")
 EFFORT = os.environ.get("AI_EFFORT", "low")
+TIMEOUT = float(os.environ.get("AI_TIMEOUT", "180"))      # local models can be slow
 
 OUTLINE_RULES = """Outline notation for contents (plain text):
 - one line per compartment or thing; two spaces of indentation mean "is inside the line above"
@@ -78,16 +105,33 @@ class Match(BaseModel):
 
 
 def enabled() -> bool:
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        return False
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    if PROVIDER == "anthropic":
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            return False
+        try:
+            import anthropic  # noqa: F401
+        except ImportError:
+            return False
+        return True
+    if PROVIDER == "gemini":
+        return bool(os.environ.get("GEMINI_API_KEY")) and bool(MODEL)
+    if PROVIDER == "openai":
+        return bool(os.environ.get("AI_BASE_URL")) and bool(MODEL)
+    return False
+
+
+def label() -> str:
+    """What is used, for the footer and the settings: "claude-opus-5-5", "gemini-3.6-flash (Gemini)"."""
+    return MODEL if PROVIDER == "anthropic" else f"{MODEL} ({ {'gemini': 'Gemini', 'openai': 'OpenAI-compatible'}.get(PROVIDER, PROVIDER)})"
 
 
 def _ask(schema: type[BaseModel], system: str, content: list | str):
+    if PROVIDER in ("gemini", "openai"):
+        return _ask_openai(schema, system, content)
+    return _ask_anthropic(schema, system, content)
+
+
+def _ask_anthropic(schema: type[BaseModel], system: str, content: list | str):
     import anthropic
 
     client = anthropic.Anthropic()
@@ -116,6 +160,99 @@ def _ask(schema: type[BaseModel], system: str, content: list | str):
     if response.stop_reason == "refusal" or response.parsed_output is None:
         raise AIError("The AI gave no usable answer.")
     return response.parsed_output
+
+
+# ----------------------------------------------------------- OpenAI-compatible servers (Gemini, LocalAI …)
+
+def _inline_refs(schema: dict) -> dict:
+    """The JSON schema of a model with its $defs put in place: several servers (Gemini, llama.cpp
+    grammars) do not follow $ref."""
+    defs = schema.get("$defs", {})
+
+    def walk(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                return walk(defs[node["$ref"].split("/")[-1]])
+            return {k: walk(v) for k, v in node.items() if k != "$defs"}
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+    return walk(schema)
+
+
+def _openai_content(content: list | str) -> list | str:
+    """Anthropic content blocks as OpenAI ones: pictures become data URLs."""
+    if isinstance(content, str):
+        return content
+    out = []
+    for block in content:
+        if block.get("type") == "image":
+            src = block["source"]
+            out.append({"type": "image_url", "image_url": {"url": f"data:{src['media_type']};base64,{src['data']}"}})
+        else:
+            out.append({"type": "text", "text": block.get("text", "")})
+    return out
+
+
+def _json_in(text: str) -> str:
+    """The JSON object in an answer, also when it comes in a ```json fence or with words around it."""
+    text = (text or "").strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.S)
+    if fence:
+        return fence.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    return text[start:end + 1] if start >= 0 and end > start else text
+
+
+def _ask_openai(schema: type[BaseModel], system: str, content: list | str):
+    """One structured answer from a server with the OpenAI chat completions API. Asks for the JSON schema
+    (response_format json_schema); a server that does not know it gets json_object and the schema in the
+    instructions. An answer that does not fit the schema is sent back once with the error."""
+    import httpx
+
+    if PROVIDER == "gemini":
+        base, key = GEMINI_URL, os.environ.get("GEMINI_API_KEY", "")
+    else:
+        base, key = os.environ.get("AI_BASE_URL", "").rstrip("/"), os.environ.get("AI_API_KEY", "")
+    shape = _inline_refs(schema.model_json_schema())
+    instructions = (system + "\n\nAnswer with one JSON object only, no other text, following this JSON schema:\n"
+                    + json.dumps(shape, ensure_ascii=False))
+    messages = [{"role": "system", "content": instructions}, {"role": "user", "content": _openai_content(content)}]
+    formats = [{"type": "json_schema", "json_schema": {"name": schema.__name__, "schema": shape}}, {"type": "json_object"}]
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+
+    def post(body: dict) -> httpx.Response:
+        try:
+            return httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=TIMEOUT)
+        except httpx.TimeoutException as e:
+            raise AIError("The AI service took too long to answer.") from e
+        except httpx.HTTPError as e:
+            raise AIError("The AI service is not reachable.") from e
+
+    last_error = ""
+    for attempt in range(2):
+        response = None
+        for fmt in formats:
+            response = post({"model": MODEL, "messages": messages, "response_format": fmt, "max_tokens": 8000})
+            if response.status_code not in (400, 422) or fmt is formats[-1]:
+                break                         # a server that does not know json_schema: try json_object
+        if response.status_code in (401, 403):
+            raise AIError("The AI service rejected the API key.")
+        if response.status_code == 429:
+            raise AIError("The AI service is busy. Try again in a moment.")
+        if response.status_code >= 400:
+            raise AIError(f"AI service error ({response.status_code}).")
+        try:
+            text = response.json()["choices"][0]["message"]["content"] or ""
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            raise AIError("The AI gave no usable answer.") from e
+        try:
+            return schema.model_validate_json(_json_in(text))
+        except ValidationError as e:
+            last_error = str(e)[:1500]
+            messages = [*messages, {"role": "assistant", "content": text},
+                        {"role": "user", "content": "That does not fit the JSON schema: " + last_error + "\nAnswer again with the corrected JSON object only."}]
+    raise AIError("The AI gave no usable answer.")
 
 
 def structure(text: str, language: str) -> Structure:

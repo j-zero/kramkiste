@@ -7,5 +7,7 @@ segno>=1.6
 pillow>=10
 # Previews of attached PDFs (first page); without it PDFs show their file type only.
 pypdfium2>=4.30
-# Optional AI features only need this package plus ANTHROPIC_API_KEY.
+# Optional AI features: Claude needs this package plus ANTHROPIC_API_KEY; Gemini and OpenAI-compatible
+# servers (LocalAI, Ollama, OpenClaw …) are called over HTTP with httpx.
 anthropic>=2.0
+httpx>=0.27

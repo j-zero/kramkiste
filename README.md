@@ -284,11 +284,26 @@ Errors come as `{"error": "…"}` with a status (401 without a valid key, 404, 4
 
 ## AI (optional)
 
+Three kinds of providers; the key that is set chooses one (or `AI_PROVIDER`):
+
+| Provider | Set | Model (`AI_MODEL`) |
+|---|---|---|
+| **Claude** (Anthropic) | `ANTHROPIC_API_KEY` | default `claude-opus-5-5`; any vision-capable Claude model |
+| **Google Gemini** (has a free tier) | `GEMINI_API_KEY` from Google AI Studio | default `gemini-3.6-flash` |
+| **OpenAI-compatible server**: LocalAI, Ollama, OpenClaw, OpenRouter, LM Studio, OpenAI | `AI_BASE_URL` (e.g. `http://localai:8080/v1`), `AI_API_KEY` if the server wants one | required, as the server names it (OpenClaw: `openclaw/default` or `openclaw:<agent>`) |
+
 | Variable | Default | |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | enables the AI features |
-| `AI_MODEL` | `claude-opus-5-5` | any vision-capable Claude model |
-| `AI_EFFORT` | `low` | `low` … `max` |
+| `AI_PROVIDER` | by the key | `anthropic`, `gemini` or `openai` |
+| `AI_EFFORT` | `low` | Claude only: `low` … `max` |
+| `AI_TIMEOUT` | `180` | seconds to wait for Gemini and OpenAI-compatible servers (local models can be slow) |
+
+Gemini and the OpenAI-compatible servers are asked for answers in a JSON schema; a server that does not
+know that gets the schema in the instructions, and an answer that does not fit is sent back once.
+For photos the model has to understand images (e.g. a vision model in LocalAI or Ollama). Small local
+models handle the questions and the structure of descriptions better than photo recognition.
+OpenClaw serves its chat completions endpoint only after `gateway.http.endpoints.chatCompletions.enabled`
+is switched on; its gateway token is the `AI_API_KEY`.
 
 Photo flow: photo → recognised name/details/text → candidates from your inventory → "already
 stored here" / "similar things are here" / "new" → editable form → save. Photos are sent to the
