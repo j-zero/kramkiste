@@ -854,3 +854,6 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .col-choice small { display: block; }
 .col-choice .col-suggest { color: var(--accent, #2a6); font-weight: 600; }
 .source-group { margin: .8rem 0 .2rem; font-size: .95rem; color: var(--muted); }
+.draft-ai { border: 1px dashed var(--line); border-radius: .6rem; padding: .6rem; margin: .5rem 0; }
+.draft-ai .actions { align-items: center; }
+.draft-ai summary { cursor: pointer; margin-top: .3rem; }

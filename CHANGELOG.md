@@ -55,6 +55,8 @@
 - **Code:** `main.py` split into `web.py` and one module per area in `app/routes/`.
 
 ### Phone
+- **Drafts:** a draft that was left (or made in series mode) can be filled by the AI later: *Let the AI
+  fill it in* on its page looks at all its photos, optionally with another photo or a hint.
 - Box page:
   - The compartment grid fits the width.
   - The grid size is set under *Change the grid*.

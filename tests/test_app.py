@@ -2409,3 +2409,27 @@ def test_own_fact_sources_as_plugins(client, monkeypatch, tmp_path):
         assert {p["name"]: p["value"] for p in db.props_of(db.connect(), shelf)}["Brand"] == "IKEA"
     finally:
         sources.CATALOG.pop("zzshelf", None)
+
+
+def test_an_existing_draft_can_be_filled_by_the_ai_later(client, monkeypatch):
+    import re
+    from app import ai
+    page = client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    item_id = int(re.findall(r'/i/(\d+)/recognize', page)[0])               # left without "Finish"
+    assert "Let the AI fill it in" not in client.get(f"/i/{item_id}").text   # no AI set up: no button
+    seen = {}
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+
+    def fake(images, language, text="", **kw):
+        seen["n"], seen["text"] = len(images), text
+        return ai.Recognition(kind="thing", compartments=0, contents="", name="Soldering iron", description="TS101",
+                              quantity="1", visible_text="", search_terms=[], tags=[], values=[])
+    monkeypatch.setattr(ai, "recognize", fake)
+    page = client.get(f"/i/{item_id}").text
+    assert "Let the AI fill it in" in page and "looks at the photo of the draft" in page
+    r = client.post(f"/i/{item_id}/recognize", data={"finish": "1"})          # just the button: the photos it has
+    assert r.status_code == 303 and seen["n"] == 1
+    row = db.item(db.connect(), item_id)
+    assert (row["name"], row["draft"]) == ("Soldering iron", 1)
+    client.post(f"/i/{item_id}/recognize", data={"finish": "1", "text": "Pinecil"}, files=[("photo", ("b.jpg", JPEG, "image/jpeg"))])
+    assert seen == {"n": 2, "text": "Pinecil"}                                 # another photo and a hint

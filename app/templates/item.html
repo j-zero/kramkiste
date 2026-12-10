@@ -56,6 +56,21 @@
   <form method="post" action="/i/{{ item.id }}/done"><button class="primary">{{ _("Finish draft") }}</button></form>
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
 </div>
+{% if ai %}
+<form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="draft-ai stack">
+  <input type="hidden" name="finish" value="1">
+  <div class="actions">
+    <button class="primary" data-busy-text="{{ _('Working…') }}">{{ icon_ai(20) }} {{ _("Let the AI fill it in") }}</button>
+    <small class="muted">{% if photos|length > 1 %}{{ _("The AI looks at all {n} photos of the draft and fills in what is still empty.", n=photos|length) }}{% elif photos %}{{ _("The AI looks at the photo of the draft and fills in what is still empty.") }}{% else %}{{ _("No photo yet: add one or write a hint.") }}{% endif %}</small>
+  </div>
+  <details{{ " open" if not photos }}>
+    <summary>{{ _("Another photo or a hint") }}</summary>
+    <div>{{ photo_input(_) }}</div>
+    <label>{{ _("Hint for the AI (optional)") }}
+      <textarea name="text" rows="2" placeholder="{{ _('e.g. 20 pieces, goes to the workshop, belongs to the 3D printer') }}"></textarea></label>
+  </details>
+</form>
+{% endif %}
 {% endif %}
 {% if place_hints %}
 <div class="banner place-hints"><span class="grow"><strong>{{ _("No place yet.") }}</strong> {{ _("Similar things lie here:") }}</span>

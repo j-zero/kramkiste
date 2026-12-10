@@ -923,5 +923,10 @@
  "too many requests, try again later": "zu viele Anfragen, bitte später nochmal",
  "A source in data/sources could not be loaded:": "Eine Quelle in data/sources ließ sich nicht laden:",
  "Other": "Weitere",
- "City": "Stadt"
+ "City": "Stadt",
+ "Let the AI fill it in": "Mit KI ausfüllen",
+ "The AI looks at all {n} photos of the draft and fills in what is still empty.": "Die KI schaut sich alle {n} Fotos des Entwurfs an und füllt aus, was noch leer ist.",
+ "No photo yet: add one or write a hint.": "Noch kein Foto: füge eins hinzu oder schreib einen Hinweis.",
+ "Another photo or a hint": "Weiteres Foto oder Hinweis",
+ "The AI looks at the photo of the draft and fills in what is still empty.": "Die KI schaut sich das Foto des Entwurfs an und füllt aus, was noch leer ist."
 }
