@@ -105,6 +105,7 @@ def test_collections_are_separate_areas_that_share_the_places(client):
     peas = con.execute("SELECT id FROM item WHERE name='Peas'").fetchone()[0]
     assert db.item(con, freezer)["collection_id"] is None and db.item(con, peas)["collection_id"] == food     # places are shared
     assert "Peas" in client.get("/search", params={"q": "peas"}).text and "Zzsoup" in client.get("/templates").text
+    assert re.search(r'class="item-col"[^>]*>.*?Zzfood</p>', client.get(f"/i/{peas}").text, re.S)   # the collection, small under the name
     # in another collection: the place is there, the peas, their tag and the template are not
     r = client.post("/collections/switch", data={"cid": str(elec), "back": f"/i/{peas}"})
     assert r.headers["location"] == "/"                                      # a page of the old collection is left

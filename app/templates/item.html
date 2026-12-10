@@ -17,6 +17,8 @@
   {% else %}<form method="post" action="/shopping/add"><input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="back" value="/i/{{ item.id }}">
     <button class="star cart" title="{{ _('Put on the shopping list') }}" aria-label="{{ _('Put on the shopping list') }}">{{ icon("cart", 24) }}</button></form>{% endif %}{% endif %}
 </div>
+{% set own_col = switch_collections|selectattr("id", "equalto", item.collection_id)|first if item.collection_id and switch_collections|length > 1 %}
+{% if own_col %}<p class="item-col{{ ' other' if current_col and own_col.id != current_col.id }}" title="{{ _('Collection') }}">{{ icon("folder", 14) }} {{ own_col.name }}</p>{% endif %}
 <form method="post" action="/i/{{ item.id }}/rename" class="rename title-rename" hidden>
   <input type="hidden" name="stay" value="1">
   <input name="name" value="{{ item.name }}" aria-label="{{ _('Name') }}" required>

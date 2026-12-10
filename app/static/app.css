@@ -888,3 +888,5 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .stocks .stock-row .stock-move .picker { display: flex; flex-wrap: wrap; gap: .4rem; }
 .stocks .stock-row .stock-move .picker > input[type=text] { flex-basis: 100%; }
 .stocks .stock-row .stock-move .picker-scan { margin-left: 0; }
+.item-col { margin: -.3rem 0 .6rem; font-size: .85rem; color: var(--muted, #999); display: flex; align-items: center; gap: .3rem; }
+.item-col.other { color: var(--accent, #fabd2f); font-weight: 600; }
