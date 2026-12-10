@@ -156,7 +156,7 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
     const transfer = new DataTransfer();
     files.forEach((f) => transfer.items.add(f));
     main.files = transfer.files;
-    const cell = (url, remove) => {
+    const cell = (url, remove, edit) => {
       const fig = document.createElement("figure");
       const img = document.createElement("img");
       img.src = url;
@@ -169,11 +169,26 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
         x.addEventListener("click", () => { remove(); sync(); });
         fig.append(x);
       }
+      if (edit) {
+        const pen = document.createElement("button");
+        pen.type = "button";
+        pen.className = "edit";
+        pen.textContent = "✎";
+        pen.title = box.dataset.editLabel || "";
+        pen.addEventListener("click", edit);
+        fig.append(pen);
+      }
       return fig;
+    };
+    const editFile = (f) => async () => {
+      const change = await editPhoto(f).catch(() => null);
+      if (!change || unchanged(change)) return;
+      const done = await applyEdit(f, change).catch(() => null);
+      if (done) { files[files.indexOf(f)] = done; sync(); }
     };
     thumbs.replaceChildren(
       ...frozen.map((url) => cell(url)),
-      ...files.map((f) => cell(URL.createObjectURL(f), () => files.splice(files.indexOf(f), 1))),
+      ...files.map((f) => cell(URL.createObjectURL(f), () => files.splice(files.indexOf(f), 1), editFile(f))),
     );
     label.textContent = files.length + frozen.length ? label.dataset.more : label.dataset.first;
   };
@@ -527,6 +542,12 @@ async function chooseStorage(picker, done) {
     main.className = "result";
     const name = document.createElement("strong");
     name.innerHTML = it.icon; name.append(" " + it.name);
+    if (it.codes && it.codes.length) {
+      const code = document.createElement("code");
+      code.className = "code-tag";
+      code.textContent = it.codes[0];
+      name.append(" ", code);
+    }
     main.append(name);
     if (label) {
       const small = document.createElement("small");
@@ -553,7 +574,12 @@ async function chooseStorage(picker, done) {
     const rows = [];
     bar.replaceChildren();
     if (words.length) {
-      for (const it of flat.filter((x) => words.every((w) => x.path.toLowerCase().includes(w))).slice(0, 100)) {
+      // a code (also scanned as a link) or its beginning finds the box; otherwise every word in the path
+      const typed = (filter.value.trim().split("/").pop() || "").toUpperCase().replace(/[-\s]/g, "");
+      const byCode = (x) => typed.length >= 2 && (x.codes || []).some((c) => c.startsWith(typed));
+      const found = flat.filter((x) => byCode(x) || words.every((w) => x.path.toLowerCase().includes(w)));
+      found.sort((a, b) => byCode(b) - byCode(a));
+      for (const it of found.slice(0, 100)) {
         const cut = it.path.lastIndexOf(" › ");
         rows.push(rowFor({ ...it, children: [] }, cut >= 0 ? it.path.slice(0, cut) : ""));
       }
@@ -595,6 +621,16 @@ const busyOverlay = (text) => {
   o.textContent = text;
   document.body.append(o);
 };
+// Links and forms that take a while (fact lookup, uploads): the same overlay while the next page loads.
+document.querySelectorAll("a[data-wait]").forEach((a) =>
+  a.addEventListener("click", (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) busyOverlay(a.dataset.wait); }));
+document.querySelectorAll("form[data-wait]").forEach((form) =>
+  // after the other submit handlers: a check may still stop the form
+  form.addEventListener("submit", (e) => setTimeout(() => {
+    if (!e.defaultPrevented && !document.querySelector(".busy-overlay")) busyOverlay(form.dataset.wait);
+  })));
+// Back to a page from the browser cache: no overlay left over.
+addEventListener("pageshow", (e) => { if (e.persisted) document.querySelectorAll(".busy-overlay").forEach((o) => o.remove()); });
 document.querySelectorAll("form[data-auto-submit]").forEach((form) => {
   const input = form.querySelector("input[type=file]");
   input.addEventListener("change", async () => {
@@ -1276,6 +1312,23 @@ document.querySelectorAll("[data-place-scan]").forEach((button) => {
   form.elements.parent_text.addEventListener("input", () => { wrap.querySelector("input[name=parent_code]").value = ""; wrap.querySelector("[data-place-note]").textContent = ""; });
 });
 
+// "Scan a code" on a draft: the code from a photo of the label goes to the server, which decides.
+document.querySelectorAll("[data-code-scan]").forEach((button) => {
+  const form = button.closest("form");
+  const file = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+  file.capture = "environment";
+  button.after(file);
+  button.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    if (!file.files[0]) return;
+    const code = codeFromQr(await readQr(file.files[0]));
+    file.value = "";
+    if (!code) { alert(button.dataset.notfound); return; }
+    form.elements.code.value = code;
+    form.submit();
+  });
+});
+
 // Chooser for a thing that exists already: a filter field and the names of all things. onPick gets the name.
 let thingDialog = null;
 function chooseThing(onPick, preset = {}) {
@@ -1736,16 +1789,9 @@ document.querySelectorAll("[data-autosubmit-files] input[type=file]").forEach((i
   input.addEventListener("change", () => { if (input.files.length) input.form.requestSubmit(); });
 });
 
-// Cropping: drag a frame over the photo (finger or mouse); a drag inside the frame moves it
-document.querySelectorAll("[data-crop]").forEach((form) => {
-  const wrap = form.querySelector(".cropwrap");
-  const box = form.querySelector(".cropbox");
-  const f = form.elements;
-  let rect = { x: +f.x.value, y: +f.y.value, w: +f.w.value, h: +f.h.value };
-  const show = () => {
-    Object.assign(box.style, { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` });
-    f.x.value = rect.x.toFixed(5); f.y.value = rect.y.toFixed(5); f.w.value = rect.w.toFixed(5); f.h.value = rect.h.toFixed(5);
-  };
+// Cropping: drag a frame over the photo (finger or mouse); a drag inside the frame moves it.
+// rect holds parts of the picture (0…1); show() puts the frame where rect says.
+function frameDrag(wrap, rect, show) {
   const at = (e) => {
     const r = wrap.getBoundingClientRect();
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
@@ -1766,13 +1812,108 @@ document.querySelectorAll("[data-crop]").forEach((form) => {
       rect.y = Math.min(1 - rect.h, Math.max(0, p.y - moving.dy));
       show();
     } else if (start) {
-      rect = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+      Object.assign(rect, { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) });
       show();
     }
   });
   const end = () => { start = null; moving = null; };
   wrap.addEventListener("pointerup", end);
   wrap.addEventListener("pointercancel", end);
+}
+const placeFrame = (box, rect) =>
+  Object.assign(box.style, { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` });
+
+document.querySelectorAll("[data-crop]").forEach((form) => {
+  const box = form.querySelector(".cropbox");
+  const f = form.elements;
+  const rect = { x: +f.x.value, y: +f.y.value, w: +f.w.value, h: +f.h.value };
+  const show = () => {
+    placeFrame(box, rect);
+    f.x.value = rect.x.toFixed(5); f.y.value = rect.y.toFixed(5); f.w.value = rect.w.toFixed(5); f.h.value = rect.h.toFixed(5);
+  };
+  frameDrag(form.querySelector(".cropwrap"), rect, show);
+});
+
+// Photo editor before saving (new item, assistant): turn by quarters and cut out a part.
+// editPhoto(blob) resolves to { turns, rect } or null (cancelled); turns are quarters to the right,
+// rect is in parts of the turned picture.
+async function editPhoto(blob) {
+  const tpl = document.getElementById("photo-editor");
+  if (!tpl) return null;
+  const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const node = tpl.content.firstElementChild.cloneNode(true);
+  const img = node.querySelector("img");
+  const box = node.querySelector(".cropbox");
+  let turns = 0;
+  const rect = { x: 0, y: 0, w: 1, h: 1 };
+  const show = () => placeFrame(box, rect);
+  const draw = () => {
+    const c = turned(bitmap, turns, 900);
+    img.src = c.toDataURL("image/jpeg", 0.85);
+    Object.assign(rect, { x: 0, y: 0, w: 1, h: 1 });
+    show();
+  };
+  frameDrag(node.querySelector(".cropwrap"), rect, show);
+  document.body.append(node);
+  draw();
+  return new Promise((resolve) => {
+    const close = (result) => { node.remove(); document.removeEventListener("keydown", key); resolve(result); };
+    const key = (e) => { if (e.key === "Escape") close(null); };
+    document.addEventListener("keydown", key);
+    node.querySelector("[data-left]").addEventListener("click", () => { turns = (turns + 3) % 4; draw(); });
+    node.querySelector("[data-right]").addEventListener("click", () => { turns = (turns + 1) % 4; draw(); });
+    node.querySelector("[data-whole]").addEventListener("click", () => { Object.assign(rect, { x: 0, y: 0, w: 1, h: 1 }); show(); });
+    node.querySelector("[data-cancel]").addEventListener("click", () => close(null));
+    node.querySelector("[data-apply]").addEventListener("click", () => {
+      const small = rect.w < 0.02 || rect.h < 0.02;
+      close({ turns, rect: small ? { x: 0, y: 0, w: 1, h: 1 } : { ...rect } });
+    });
+  });
+}
+// The picture turned by quarters to the right, at most `edge` pixels on its long side (0: full size).
+function turned(bitmap, turns, edge = 0) {
+  const scale = edge ? Math.min(1, edge / Math.max(bitmap.width, bitmap.height)) : 1;
+  const w = Math.round(bitmap.width * scale), h = Math.round(bitmap.height * scale);
+  const c = document.createElement("canvas");
+  [c.width, c.height] = turns % 2 ? [h, w] : [w, h];
+  const g = c.getContext("2d");
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate((turns * Math.PI) / 2);
+  g.drawImage(bitmap, -w / 2, -h / 2, w, h);
+  return c;
+}
+// Apply an edit to a picture in the browser: a new JPEG file.
+async function applyEdit(blob, { turns, rect }) {
+  const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const whole = turned(bitmap, turns);
+  const sx = Math.round(rect.x * whole.width), sy = Math.round(rect.y * whole.height);
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(rect.w * whole.width));
+  out.height = Math.max(1, Math.round(rect.h * whole.height));
+  out.getContext("2d").drawImage(whole, sx, sy, out.width, out.height, 0, 0, out.width, out.height);
+  const jpeg = await new Promise((done) => out.toBlob(done, "image/jpeg", 0.9));
+  return new File([jpeg], "photo.jpg", { type: "image/jpeg" });
+}
+const unchanged = (e) => !e.turns && e.rect.w > 0.995 && e.rect.h > 0.995;
+
+// Photos already uploaded for a new item (after recognition): edited on the server, the form gets the new name.
+document.querySelectorAll("[data-pending-photo]").forEach((fig) => {
+  fig.querySelector("[data-edit]").addEventListener("click", async () => {
+    const img = fig.querySelector("img");
+    const name = fig.dataset.pendingPhoto;
+    let change;
+    try { change = await editPhoto(await (await fetch(img.src)).blob()); } catch { return; }
+    if (!change || unchanged(change)) return;
+    const body = new FormData();
+    Object.entries({ name, turns: change.turns, ...change.rect }).forEach(([k, v]) => body.append(k, v));
+    const answer = await (await fetch("/photos/pending/edit", { method: "POST", body })).json().catch(() => ({}));
+    if (!answer.name) { alert(answer.error || "?"); return; }
+    fig.dataset.pendingPhoto = answer.name;
+    img.src = `/media/${answer.name}`;
+    document.querySelectorAll("input[name=pending_photo]").forEach((input) => {
+      input.value = input.value.split(",").map((n) => (n === name ? answer.name : n)).join(",");
+    });
+  });
 });
 
 // Drawing editor of a template: examples, live preview with sample values

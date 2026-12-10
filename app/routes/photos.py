@@ -4,9 +4,10 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import JSONResponse
 
 from .. import db
-from ..web import Ctx, _get_item, _store_photos, ctx
+from ..web import PHOTO_NAME, Ctx, _get_item, _store_photos, ctx
 
 router = APIRouter()
 
@@ -181,6 +182,33 @@ def crop_photo(photo_id: int, c: Ctx = Depends(ctx), x: float = Form(0), y: floa
     if p["original"] and p["file"] not in db.trash_files(c.con) | db.photo_files(c.con):
         (db.PHOTO_DIR / p["file"]).unlink(missing_ok=True)       # the previous part; the whole picture stays
     return c.redirect(back)
+
+
+@router.post("/photos/pending/edit")
+def edit_pending_photo(c: Ctx = Depends(ctx), name: str = Form(""), turns: int = Form(0),
+                       x: float = Form(0), y: float = Form(0), w: float = Form(1), h: float = Form(1)):
+    """A photo uploaded for a new item that is not saved yet: turned by quarters to the right, then cut to
+    x, y, w, h (parts of the turned picture). Returns the name of the new file; the old one goes."""
+    from PIL import Image, ImageOps
+    path = db.PHOTO_DIR / name
+    if not PHOTO_NAME.match(name) or not path.is_file() or name in db.photo_files(c.con) | db.trash_files(c.con):
+        return JSONResponse({"error": c.t("Not found.")}, status_code=404)
+    x, y = min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)
+    w, h = min(max(w, 0.0), 1.0 - x), min(max(h, 0.0), 1.0 - y)
+    try:
+        with Image.open(path) as img:
+            fmt = img.format
+            img = ImageOps.exif_transpose(img)
+            for _turn in range(turns % 4):
+                img = img.transpose(Image.Transpose.ROTATE_270)          # a quarter to the right
+            if w >= 0.02 and h >= 0.02 and not (w > 0.995 and h > 0.995):
+                img = img.crop((round(x * img.width), round(y * img.height), round((x + w) * img.width), round((y + h) * img.height)))
+            new = f"{uuid.uuid4().hex}.{path.suffix.lstrip('.')}"
+            img.save(db.PHOTO_DIR / new, format=fmt, **({"quality": 92} if fmt in ("JPEG", "WEBP") else {}))
+    except (OSError, ValueError):
+        return JSONResponse({"error": c.t("The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")}, status_code=400)
+    path.unlink(missing_ok=True)
+    return {"name": new}
 
 
 @router.post("/photo/{photo_id}/delete")

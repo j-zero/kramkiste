@@ -28,7 +28,7 @@
 {% endmacro %}
 
 {% macro photo_input(_, max=6) %}
-<div class="multi" data-multi data-max="{{ max }}">
+<div class="multi" data-multi data-max="{{ max }}" data-edit-label="{{ _('Turn or cut out') }}">
   <div class="thumbs"></div>
   <div class="actions">
     <label class="button"><span class="add-label" data-first="{{ _('Take photo') }}" data-more="{{ _('Add another photo') }}">{{ _("Take photo") }}</span>

@@ -71,6 +71,16 @@
   </details>
 </form>
 {% endif %}
+<form method="get" action="/i/{{ item.id }}/scanned" class="draft-scan">
+  <div class="actions">
+    <button type="button" data-code-scan data-notfound="{{ _('No code found in the photo. Try again, closer and sharper.') }}">{{ _("Scan a code") }}</button>
+    <small class="muted">{{ _("The label of a box: the thing goes in there, you choose the compartment. A free code becomes its own code.") }}</small>
+  </div>
+  <details>
+    <summary>{{ _("Type the code") }}</summary>
+    <div class="actions"><input name="code" autocomplete="off" autocapitalize="characters" placeholder="{{ _('Code') }}" aria-label="{{ _('Code') }}"><button>{{ _("OK") }}</button></div>
+  </details>
+</form>
 {% endif %}
 {% if place_hints %}
 <div class="banner place-hints"><span class="grow"><strong>{{ _("No place yet.") }}</strong> {{ _("Similar things lie here:") }}</span>
@@ -173,7 +183,7 @@
   </form>
 </details>
 {% endif %}
-{% if fact_sources and item.kind == "thing" %}<p class="facts-link"><a class="button" href="/i/{{ item.id }}/facts">{{ _("Look up facts") }}</a> <small class="muted">{{ fact_sources|join(", ") }}</small></p>{% endif %}
+{% if fact_sources and item.kind == "thing" %}<p class="facts-link"><a class="button" href="/i/{{ item.id }}/facts" data-wait="{{ _('Looking up facts…') }}">{{ _("Look up facts") }}</a> <small class="muted">{{ fact_sources|join(", ") }}</small></p>{% endif %}
 <details class="files-box"{{ " open" if files }}>
   <summary>{{ _("Files") }}{% if files %} ({{ files|length }}){% endif %}</summary>
   {% if files %}<div class="list files">{% for f in files %}
@@ -184,7 +194,7 @@
       <form method="post" action="/file/{{ f.id }}/delete" data-confirm="{{ _('Delete this file?') }}"><button class="link" title="{{ _('Delete') }}">×</button></form>
     </div>{% endfor %}
   </div>{% endif %}
-  <form method="post" action="/i/{{ item.id }}/files" enctype="multipart/form-data" class="file-add" data-autosubmit-files>
+  <form method="post" action="/i/{{ item.id }}/files" enctype="multipart/form-data" class="file-add" data-autosubmit-files data-wait="{{ _('Uploading…') }}">
     <label class="button">{{ _("Attach files") }}<input type="file" name="file" multiple hidden
       accept=".pdf,image/*,.zip,.7z,.rar,.tar,.gz,.tgz,.bz2,.xz,.zst,application/pdf,application/zip"></label>
     <small class="muted">{{ _("PDF, pictures, archives – up to 100 MB each") }}</small>
@@ -412,7 +422,7 @@
   {% endfor %}
 </div>
 {% endif %}
-  <form method="post" action="/i/{{ item.id }}/photo" enctype="multipart/form-data" class="stack">
+  <form method="post" action="/i/{{ item.id }}/photo" enctype="multipart/form-data" class="stack" data-wait="{{ _('Uploading…') }}">
     {{ photo_input(_) }}
     <button class="primary">{{ _("Add photos") }}</button>
   </form>

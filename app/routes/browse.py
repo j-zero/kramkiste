@@ -248,6 +248,10 @@ def api_storage(c: Ctx = Depends(ctx)):
     where, args = db.scope(c.con)
     rows = c.con.execute(f"SELECT id,parent_id,kind,name,collection_id FROM item i WHERE kind != 'thing'{where} ORDER BY pos,id", args).fetchall()
     known = {r["id"] for r in rows}
+    codes: dict = {}
+    for r in c.con.execute("SELECT item_id, code FROM code WHERE item_id IS NOT NULL ORDER BY code"):
+        if r["item_id"] in known:
+            codes.setdefault(r["item_id"], []).append(r["code"])
     by_parent: dict = {}
     for r in rows:
         by_parent.setdefault(r["parent_id"] if r["parent_id"] in known else None, []).append(r)
@@ -256,7 +260,7 @@ def api_storage(c: Ctx = Depends(ctx)):
     def walk(parent, depth, trail):
         for r in by_parent.get(parent, []):
             out.append({"id": r["id"], "name": r["name"], "depth": depth, "icon": KIND_ICON[r["kind"]],
-                        "path": " › ".join(trail + [r["name"]])})
+                        "path": " › ".join(trail + [r["name"]]), "codes": codes.get(r["id"], [])})
             if depth < 30:
                 walk(r["id"], depth + 1, trail + [r["name"]])
 
@@ -267,7 +271,17 @@ def api_storage(c: Ctx = Depends(ctx)):
 @router.get("/api/search")
 def api_search(c: Ctx = Depends(ctx), q: str = "", storage: int = 0):
     hits = db.search(c.con, q, None, False, bool(storage), limit=12)
-    return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"]} for h in hits]
+    code = db.norm_code(q)
+    if 2 <= len(code) <= 12 and code.isascii() and code.isalnum() and " " not in q.strip():
+        # the beginning of a code is enough here: "AB" finds the box AB7K
+        seen = {h["id"] for h in hits}
+        where, args = db.scope(c.con)
+        kinds = " AND i.kind != 'thing'" if storage else ""
+        for r in c.con.execute(f"SELECT DISTINCT i.* FROM code k JOIN item i ON i.id=k.item_id WHERE k.code LIKE ?{kinds}{where} "
+                               "ORDER BY k.code LIMIT 12", (code + "%", *args)):
+            if r["id"] not in seen:
+                hits.append(db._hit(c.con, r))
+    return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"], "code": h.get("ident") or ""} for h in hits[:12]]
 
 
 @router.get("/api/suggest")

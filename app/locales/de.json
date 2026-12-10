@@ -928,5 +928,22 @@
  "The AI looks at all {n} photos of the draft and fills in what is still empty.": "Die KI schaut sich alle {n} Fotos des Entwurfs an und füllt aus, was noch leer ist.",
  "No photo yet: add one or write a hint.": "Noch kein Foto: füge eins hinzu oder schreib einen Hinweis.",
  "Another photo or a hint": "Weiteres Foto oder Hinweis",
- "The AI looks at the photo of the draft and fills in what is still empty.": "Die KI schaut sich das Foto des Entwurfs an und füllt aus, was noch leer ist."
+ "The AI looks at the photo of the draft and fills in what is still empty.": "Die KI schaut sich das Foto des Entwurfs an und füllt aus, was noch leer ist.",
+ "Drag a frame over the part to keep.": "Zieh einen Rahmen über den Teil, der bleiben soll.",
+ "Edit photo": "Foto bearbeiten",
+ "Turn or cut out": "Drehen oder ausschneiden",
+ "Looking up facts…": "Suche Fakten…",
+ "Uploading…": "Lade hoch…",
+ "Taking over facts, photo and files…": "Übernehme Fakten, Foto und Dateien…",
+ "Saving…": "Speichere…",
+ "Scan a code": "Code scannen",
+ "The label of a box: the thing goes in there, you choose the compartment. A free code becomes its own code.": "Etikett eines Behälters: Das Ding kommt hinein, das Fach wählst du aus. Ein freier Code wird sein eigener Code.",
+ "Code": "Code",
+ "OK": "OK",
+ "Code {code} now belongs to this item.": "Der Code {code} gehört jetzt zu diesem Ding.",
+ "Code {code} already belongs to this item.": "Der Code {code} gehört schon zu diesem Ding.",
+ "Code {code} belongs to the thing “{name}”, not to a place.": "Der Code {code} gehört zum Ding „{name}“, nicht zu einem Ort oder Behälter.",
+ "It now lies in {place}.": "Liegt jetzt in {place}.",
+ "Where in it does “{name}” go?": "Wohin darin kommt „{name}“?",
+ "Into {name} itself": "Direkt in {name}"
 }

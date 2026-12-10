@@ -754,6 +754,52 @@ def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
     return c.redirect(f"/i/{item_id}", error or "")
 
 
+@router.get("/i/{item_id}/scanned")
+def scanned_code(item_id: int, c: Ctx = Depends(ctx), code: str = ""):
+    """A code scanned on the page of a draft (or any thing). The code of a box or place: the thing goes there;
+    if the box has compartments, they are offered first. A free code becomes the code of the thing."""
+    it = _get_item(c, item_id)
+    back = f"/i/{item_id}"
+    code = db.norm_code(code)
+    if not db.code_valid(code):
+        return c.redirect(back, "No code found in the photo. Try again, closer and sharper.")
+    row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    target = db.item(c.con, row["item_id"]) if row and row["item_id"] else None
+    if not target:                                        # free (or printed and unused): it is the thing's own code
+        db.assign_code(c.con, code, item_id)
+        c.con.commit()
+        return c.redirect(back, c.t("Code {code} now belongs to this item.", code=code))
+    if target["id"] == item_id:
+        return c.redirect(back, c.t("Code {code} already belongs to this item.", code=code))
+    if target["kind"] == "thing":
+        return c.redirect(back, c.t("Code {code} belongs to the thing “{name}”, not to a place.", code=code, name=target["name"]))
+    # the compartments and boxes inside, as a list with their path below the scanned box
+    inner = c.con.execute(
+        "WITH RECURSIVE d(id, depth) AS (SELECT id, 1 FROM item WHERE parent_id=? AND kind != 'thing' "
+        "UNION ALL SELECT i.id, d.depth + 1 FROM item i JOIN d ON i.parent_id=d.id WHERE i.kind != 'thing' AND d.depth < 6) "
+        "SELECT i.*, d.depth FROM d JOIN item i ON i.id=d.id ORDER BY i.pos, i.id", (target["id"],)).fetchall()
+    if not inner:
+        error = db.move(c.con, item_id, target["id"])
+        c.con.commit()
+        return c.redirect(back, error or c.t("It now lies in {place}.", place=db.path_text(c.con, target["id"], True)))
+    order = {target["id"]: ""}
+    pending = list(inner)
+    while pending:                                         # tree order: every row right after its parent
+        rest = []
+        for r in pending:
+            if r["parent_id"] in order:
+                order[r["id"]] = (order[r["parent_id"]] + " › " if order[r["parent_id"]] else "") + r["name"]
+            else:
+                rest.append(r)
+        if len(rest) == len(pending):
+            break
+        pending = rest
+    rows = [{"id": r["id"], "kind": r["kind"], "label": order[r["id"]], "depth": r["depth"]} for r in inner if r["id"] in order]
+    rows.sort(key=lambda r: r["label"].lower())
+    return c.render("scanned_place.html", item=it, target=target, target_path=db.path_text(c.con, target["id"], True),
+                    code=code, inner=rows)
+
+
 @router.post("/i/{item_id}/copy")
 def copy_item(item_id: int, c: Ctx = Depends(ctx), contents: str = Form("")):
     """A copy of a container, compartment or place with its structure; see db.copy_item."""

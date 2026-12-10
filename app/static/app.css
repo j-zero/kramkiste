@@ -857,3 +857,20 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .draft-ai { border: 1px dashed var(--line); border-radius: .6rem; padding: .6rem; margin: .5rem 0; }
 .draft-ai .actions { align-items: center; }
 .draft-ai summary { cursor: pointer; margin-top: .3rem; }
+
+/* photo editor before saving: turn and cut out */
+.thumbs .edit { position: absolute; bottom: -.4rem; right: -.4rem; width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 50%; line-height: 1; }
+.photo-editor { position: fixed; inset: 0; z-index: 1000; background: #111; display: flex; flex-direction: column; padding: .8rem; gap: .5rem; }
+.photo-editor .pe-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.photo-editor .cropwrap img { max-height: calc(100vh - 11rem); max-width: calc(100vw - 1.6rem); }
+.photo-editor .pe-hint { margin: 0; text-align: center; color: #ccc; font-size: .85rem; }
+.photo-editor .pe-bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.photo-editor .pe-bar [data-left], .photo-editor .pe-bar [data-right] { font-size: 1.4rem; width: 3rem; padding: .3rem 0; }
+.photo-editor .pe-bar .grow { flex-basis: 100%; height: 0; }
+.photo-editor .pe-bar [data-cancel] { margin-left: auto; }
+.chooser .code-tag { font-size: .75em; font-weight: normal; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); }
+.draft-scan { margin: .6rem 0; }
+.draft-scan details { margin-top: .3rem; }
+.draft-scan input[name=code] { max-width: 9rem; text-transform: uppercase; }
+.place-choice form { margin: 0; }
+.place-choice button { width: 100%; text-align: left; }

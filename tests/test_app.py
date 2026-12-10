@@ -2433,3 +2433,66 @@ def test_an_existing_draft_can_be_filled_by_the_ai_later(client, monkeypatch):
     assert (row["name"], row["draft"]) == ("Soldering iron", 1)
     client.post(f"/i/{item_id}/recognize", data={"finish": "1", "text": "Pinecil"}, files=[("photo", ("b.jpg", JPEG, "image/jpeg"))])
     assert seen == {"n": 2, "text": "Pinecil"}                                 # another photo and a hint
+
+
+def test_photos_of_a_new_item_can_be_turned_and_cut_before_saving(client):
+    import uuid as _uuid
+
+    from PIL import Image
+    name = f"{_uuid.uuid4().hex}.png"
+    img = Image.new("RGB", (40, 20), "white")
+    img.putpixel((0, 0), (255, 0, 0))                      # red corner top left
+    img.save(db.PHOTO_DIR / name)
+    page = client.get("/new", params={"nocode": 1, "photo": name}).text
+    assert f'data-pending-photo="{name}"' in page and 'id="photo-editor"' in page
+    # a quarter to the right: 20 wide, 40 high, the red corner now top right; then the upper half
+    r = client.post("/photos/pending/edit", data={"name": name, "turns": 1, "x": 0, "y": 0, "w": 1, "h": 0.5}).json()
+    new = r["name"]
+    assert new != name and not (db.PHOTO_DIR / name).exists()
+    with Image.open(db.PHOTO_DIR / new) as out:
+        assert out.size == (20, 20) and out.getpixel((19, 0))[:3] == (255, 0, 0)
+    client.post("/new", data={"kind": "thing", "name": "Turned", "pending_photo": new})
+    con = db.connect()
+    thing = con.execute("SELECT id FROM item WHERE name='Turned'").fetchone()[0]
+    assert con.execute("SELECT file FROM photo WHERE item_id=?", (thing,)).fetchone()[0] == new
+    # a photo that belongs to an item, or a name from outside, is not touched here
+    assert client.post("/photos/pending/edit", data={"name": new, "turns": 1}).status_code == 404
+    assert client.post("/photos/pending/edit", data={"name": "../db.sqlite", "turns": 1}).status_code == 404
+
+
+def test_containers_are_found_by_code_in_the_place_choosers(client):
+    r = client.post("/new", data={"kind": "container", "name": "Red crate", "code": "AB7K"})
+    crate = int(r.headers["location"].rsplit("/", 1)[1])
+    client.post("/new", data={"kind": "thing", "name": "Screw", "parent_id": str(crate), "code": "AB7M"})
+    # the chooser list carries the codes, the typing field takes the beginning of a code
+    entry = next(e for e in client.get("/api/storage").json() if e["id"] == crate)
+    assert entry["codes"] == ["AB7K"]
+    assert [h["name"] for h in client.get("/api/search", params={"q": "ab7", "storage": 1}).json()] == ["Red crate"]
+    assert [h["name"] for h in client.get("/api/search", params={"q": "AB7K", "storage": 1}).json()] == ["Red crate"]
+
+
+def test_a_code_scanned_on_a_draft_puts_it_into_the_box(client):
+    con = db.connect()
+    new = lambda **f: int(client.post("/new", data=f).headers["location"].rsplit("/", 1)[1])
+    plain = new(kind="container", name="Plain box", code="PB11")
+    drawers = new(kind="container", name="Drawer cabinet", code="DC22")
+    top = new(kind="compartment", name="Top drawer", parent_id=str(drawers))
+    new(kind="compartment", name="Left part", parent_id=str(top))
+    screw = new(kind="thing", name="Lone screw", code="LS33")
+    draft = new(kind="thing", name="Mystery part", draft="1")
+    page = client.get(f"/i/{draft}").text
+    assert "data-code-scan" in page and f'action="/i/{draft}/scanned"' in page
+    # a box without compartments: straight in
+    r = client.get(f"/i/{draft}/scanned", params={"code": "pb11"})
+    assert r.headers["location"].startswith(f"/i/{draft}")
+    assert con.execute("SELECT parent_id FROM item WHERE id=?", (draft,)).fetchone()[0] == plain
+    # a box with compartments: the choice, the inner ones with their path
+    page = client.get(f"/i/{draft}/scanned", params={"code": "kramkiste://X/DC22"}).text
+    assert "Into Drawer cabinet itself" in page and "Top drawer › Left part" in page and f'value="{top}"' in page
+    client.post(f"/i/{draft}/move", data={"target_id": str(top)})
+    assert con.execute("SELECT parent_id FROM item WHERE id=?", (draft,)).fetchone()[0] == top
+    # the code of a thing is no place; a free code becomes the draft's own
+    client.get(f"/i/{draft}/scanned", params={"code": "LS33"})
+    assert con.execute("SELECT parent_id FROM item WHERE id=?", (draft,)).fetchone()[0] == top
+    client.get(f"/i/{draft}/scanned", params={"code": "FR44"})
+    assert db.codes_of(con, draft) == ["FR44"] and screw

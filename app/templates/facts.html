@@ -2,7 +2,7 @@
 {% block content %}
 <p class="crumbs"><a href="/i/{{ item.id }}">← {{ item.name }}</a></p>
 <h1>{{ _("Look up facts") }}</h1>
-<form method="get" action="/i/{{ item.id }}/facts" class="searchbar">
+<form method="get" action="/i/{{ item.id }}/facts" class="searchbar" data-wait="{{ _('Looking up facts…') }}">
   <input name="q" value="{{ q }}" aria-label="{{ _('Barcode or name') }}" placeholder="{{ _('Barcode or name') }}">
   <button class="primary">{{ _("Search") }}</button>
 </form>
@@ -14,7 +14,7 @@
 {% for p in problems %}<p class="notice">{{ p }}</p>{% endfor %}
 {% if used and not cards and not problems %}<p class="muted">{{ _("Nothing found. Try another name or the part number.") }}</p>{% endif %}
 {% for card in cards %}{% set f = card.c %}
-<form method="post" action="/i/{{ item.id }}/facts" class="fact-card stack">
+<form method="post" action="/i/{{ item.id }}/facts" class="fact-card stack" data-wait="{{ _('Taking over facts, photo and files…') }}">
   <input type="hidden" name="source" value="{{ f.source }}"><input type="hidden" name="ref" value="{{ f.ref }}"><input type="hidden" name="q" value="{{ q }}">
   <div class="fact-head">
     {% if f.image_url %}<img src="{{ f.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}

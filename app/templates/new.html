@@ -12,7 +12,7 @@
 {% endif %}
 
 {% if pending_photo %}
-<div class="thumbs">{% for p in pending_photo.split(",") if p %}<img src="/media/{{ p }}" alt="">{% endfor %}</div>
+<div class="thumbs">{% for p in pending_photo.split(",") if p %}<figure data-pending-photo="{{ p }}"><img src="/media/{{ p }}" alt=""><button type="button" class="edit" data-edit title="{{ _('Turn or cut out') }}" aria-label="{{ _('Turn or cut out') }}">✎</button></figure>{% endfor %}</div>
 {% if form.visible_text %}<p class="muted">{{ _("Text in the photo") }}: <span class="pre">{{ form.visible_text }}</span></p>{% endif %}
 {% endif %}
 
@@ -30,7 +30,7 @@
 </section>
 {% endif %}
 
-<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form" data-collection="{{ parent.collection_id if parent and parent.collection_id else '' }}" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
+<form method="post" action="/new" enctype="multipart/form-data" class="stack" id="new-form" data-wait="{{ _('Saving…') }}" data-collection="{{ parent.collection_id if parent and parent.collection_id else '' }}" data-qr-code data-qr-found="{{ _('Code {code} recognised, it goes to the new item.') }}">
   <input type="hidden" name="pending_photo" value="{{ pending_photo }}">
   <label>{{ _("Name") }}<input name="name" value="{{ form.name }}" placeholder="{{ _('Optional: taken from the description') }}" {{ "autofocus" if not pending_photo }}></label>
   <label data-for-things {{ "hidden" if kind != "thing" }}>{{ _("Quantity") }}

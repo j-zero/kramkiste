@@ -45,6 +45,18 @@
 <footer>{{ app_name }} {{ release }} · <span class="code">{{ version }}</span> · {% if ai %}{{ _("AI: {model}", model=ai_model) }}{% else %}{{ _("AI: off") }}{% endif %}</footer>
 {% endif %}
 <datalist id="thing-names"></datalist>
+<template id="photo-editor"><div class="photo-editor" role="dialog" aria-label="{{ _('Edit photo') }}">
+  <div class="pe-stage"><div class="cropwrap"><img alt=""><div class="cropbox"></div></div></div>
+  <p class="pe-hint">{{ _("Drag a frame over the part to keep.") }}</p>
+  <div class="pe-bar">
+    <button type="button" data-left title="{{ _('Turn left') }}" aria-label="{{ _('Turn left') }}">⟲</button>
+    <button type="button" data-right title="{{ _('Turn right') }}" aria-label="{{ _('Turn right') }}">⟳</button>
+    <button type="button" data-whole>{{ _("Whole photo") }}</button>
+    <span class="grow"></span>
+    <button type="button" data-cancel>{{ _("Cancel") }}</button>
+    <button type="button" class="primary" data-apply>{{ _("Apply") }}</button>
+  </div>
+</div></template>
 <script src="/static/app.js?v={{ version }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
