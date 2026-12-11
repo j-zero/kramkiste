@@ -855,7 +855,7 @@ header .headsearch > .sb-btn { width: 2.2rem; height: 2rem; }
 header .headsearch + .colbar { margin-left: 0; }
 header .headsearch .suggest { min-width: 100%; }
 @media (max-width: 640px) {
-  header .headsearch { display: none; }
+  header .headsearch.searchbar.searchbox { display: none; }   /* beats .searchbar.searchbox { display: flex } */
   header .headsearch + .colbar { margin-left: auto; }
 }
 
@@ -921,3 +921,17 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .desc-links { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin: .2rem 0 0; font-size: .9rem; }
 .desc-links:empty { display: none; }
 .desc-links a { overflow-wrap: anywhere; }
+/* A free label scanned in the place chooser: the dialog that makes the container */
+dialog.newbox-dialog form { padding: 0 1rem 1rem; }
+dialog.newbox-dialog .where { width: 100%; text-align: left; }
+/* The important note of a thing or box: on top of its page, hard to miss */
+.banner.warning { border: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--bg)); align-items: flex-start; }
+.banner.warning .grow { white-space: pre-line; }
+.banner.warning .warn-sign { font-size: 1.6rem; line-height: 1; color: var(--danger); }
+.banner.warning .button { padding: .2rem .5rem; }
+.warn-mark { color: var(--danger); font-weight: 700; }
+.warning-field textarea { border-color: var(--danger); }
+/* Question when a box of another collection is chosen as the place */
+dialog.colask .lead { padding: 0 1rem; }
+dialog.colask .actions { padding: 0 1rem 1rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+dialog.chooser .result .pill.other-col, .picker-list .pill.other-col { font-size: .75rem; }

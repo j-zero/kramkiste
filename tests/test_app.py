@@ -1282,6 +1282,80 @@ def test_scanned_free_label_becomes_a_new_container_as_place(client):
     assert "Scan the label of the place" in client.get("/new?kind=thing").text
 
 
+def test_free_label_in_the_place_chooser_makes_a_container(client):
+    con = db.connect(); shelf = db.create(con, "place", "Nbshelf"); thing = db.create(con, "thing", "Nbthing"); con.commit(); con.close()
+    page = client.get(f"/i/{thing}").text                 # "Scan the box" at "Add a place" of a thing
+    assert "data-l-newbox-title" in page and "data-scan=" in page
+    r = client.post("/api/newbox", data={"code": "nb55", "name": "Nbbox", "parent_id": str(shelf), "compartments": "3"}).json()
+    con = db.connect()
+    assert r["path"] == "Nbshelf › Nbbox" and r["compartments"] == 3 and db.codes_of(con, r["id"]) == ["NB55"]
+    assert db.item(con, r["id"])["kind"] == "container" and db.item(con, r["id"])["parent_id"] == shelf
+    assert con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0] == 3
+    # it shows up in the chooser with its code
+    assert any(i["id"] == r["id"] and i["codes"] == ["NB55"] for i in client.get("/api/storage").json())
+    # a code in use, a bad code and a thing as the place are refused
+    assert client.post("/api/newbox", data={"code": "NB55"}).status_code == 409
+    assert client.post("/api/newbox", data={"code": "x"}).status_code == 409
+    assert client.post("/api/newbox", data={"code": "NB66", "parent_id": str(thing)}).status_code == 400
+    plain = client.post("/api/newbox", data={"code": "NB77"}).json()
+    assert db.item(db.connect(), plain["id"])["name"] == "Container NB77" and db.item(db.connect(), plain["id"])["parent_id"] is None
+
+
+def test_important_note_shows_on_top_and_in_lists(client):
+    con = db.connect(); box = db.create(con, "container", "Wbox"); place = db.create(con, "place", "Wroom"); con.commit(); con.close()
+    assert "Important" not in client.get(f"/i/{box}").text.split("<main")[1].split('class="title"')[0]
+    assert 'name="warning"' in client.get(f"/i/{box}/edit").text and 'name="warning"' not in client.get(f"/i/{place}/edit").text
+    client.post(f"/i/{box}/edit", data={"kind": "container", "name": "Wbox", "has_warning": "1",
+                                         "warning": "Label says M4 <b>but</b> these are M3 – Lithium-Akkus enthält"})
+    page = client.get(f"/i/{box}").text
+    assert 'class="banner warning"' in page and "Label says M4 &lt;b&gt;but&lt;/b&gt; these are M3 – Lithium-Akkus enthält" in page
+    assert "warn-mark" in client.get("/search?q=Wbox").text
+    assert client.get(f"/i/{box}").status_code == 200
+    con = db.connect()
+    assert con.execute("SELECT COUNT(*) FROM log WHERE item_id=? AND detail LIKE '⚠%'", (box,)).fetchone()[0] == 1
+    # a form without the field (rename only) keeps the note; emptying it removes it
+    client.post(f"/i/{box}/edit", data={"kind": "container", "name": "Wbox 2"})
+    assert db.item(db.connect(), box)["warning"].startswith("Label says")
+    client.post(f"/i/{box}/edit", data={"kind": "container", "name": "Wbox 2", "has_warning": "1", "warning": " "})
+    assert db.item(db.connect(), box)["warning"] == "" and 'class="banner warning"' not in client.get(f"/i/{box}").text
+
+
+def test_places_of_every_collection_and_the_question_where_the_thing_belongs(client):
+    con = db.connect()
+    general = db.default_collection(con)
+    tools = con.execute("INSERT INTO collection(name) VALUES('Zztools')").lastrowid
+    room = db.create(con, "place", "Xcroom")
+    box = db.create(con, "container", "Xcbox", room, collection_id=tools)
+    a = db.create(con, "thing", "Xcthing a", room, collection_id=general)
+    b = db.create(con, "thing", "Xcthing b", room, collection_id=general)
+    c = db.create(con, "thing", "Xcthing c", room, collection_id=general)
+    con.commit(); con.close()
+    client.post("/collections/switch", data={"cid": str(general), "back": "/"})
+    # the chooser shows the box of the other collection, named with it
+    entry = next(i for i in client.get("/api/storage").json() if i["id"] == box)
+    assert entry["collection"] == "Zztools" and entry["collection_id"] == tools
+    assert any(h["id"] == box and h["collection"] == "Zztools" for h in client.get("/api/search?storage=1&q=Xcbox").json())
+    col = lambda i: db.item(db.connect(), i)["collection_id"]
+    # kept: the thing lies in the box and stays in its collection; the box shows it with its collection
+    client.post(f"/i/{a}/move", data={"target_id": str(box), "collection_choice": "keep"})
+    assert db.item(db.connect(), a)["parent_id"] == box and col(a) == general
+    client.post("/collections/switch", data={"cid": str(tools), "back": "/"})
+    page = client.get(f"/i/{box}").text
+    assert "Xcthing a" in page and 'class="pill other-col"' in page
+    client.post("/collections/switch", data={"cid": str(general), "back": "/"})
+    # moved along: an additional place in the box takes the thing into the box's collection
+    client.post(f"/i/{b}/stock/add", data={"target_id": str(box), "quantity": "2", "collection_choice": "move"})
+    assert col(b) == tools
+    client.post(f"/i/{c}/stock/add", data={"target_id": str(box), "quantity": "2", "collection_choice": "keep"})
+    assert col(c) == general
+    # without an answer (old forms, the API) the thing follows the box as before
+    client.post(f"/i/{c}/move", data={"target_id": str(box)})
+    assert col(c) == tools
+    # a new thing in the box, kept in the collection worked in
+    client.post("/new", data={"kind": "thing", "name": "Xcthing d", "parent_id": str(box), "collection_choice": "keep"})
+    assert db.connect().execute("SELECT collection_id FROM item WHERE name='Xcthing d'").fetchone()[0] == general
+
+
 def test_instance_id_is_fixed_from_the_start():
     a = db.connect(); first = db.setting(a, "instance_id"); a.close()
     assert first and db.instance_id(db.connect()) == first

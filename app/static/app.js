@@ -488,6 +488,51 @@ const withoutSelf = (flat, exclude) => {
     return cut < 0;
   });
 };
+// A box of another collection chosen as the place: should the item go to that collection too, or stay in its
+// own? The answer goes with the form (collection_choice: move / keep); places belong to no collection, no question.
+// Resolves to false when the question was closed without an answer (nothing is taken then).
+let colAsk = null;
+function askCollection(picker, item) {
+  const form = picker.closest("form");
+  const setChoice = (value) => {
+    if (!form) return;
+    let input = form.elements.collection_choice;
+    if (!input) {
+      input = Object.assign(document.createElement("input"), { type: "hidden", name: "collection_choice" });
+      form.append(input);
+    }
+    input.value = value;
+  };
+  const own = form?.elements.collection_id?.value || picker.closest("[data-own-collection]")?.dataset.ownCollection
+    || document.body.dataset.currentCollection || "";
+  if (!item || !item.collection_id || !own || String(item.collection_id) === String(own)) { setChoice(""); return Promise.resolve(true); }
+  const L = document.body.dataset;
+  let names = {};
+  try { names = JSON.parse(L.collections || "{}"); } catch { /* names stay empty */ }
+  const other = names[item.collection_id] || item.collection || "?";
+  const mine = names[own] || "?";
+  if (!colAsk) {
+    colAsk = Object.assign(document.createElement("dialog"), { className: "chooser colask" });
+    colAsk.innerHTML = '<header><strong class="title"></strong><button type="button" class="close" aria-label="×">×</button></header>'
+      + '<p class="lead"></p><div class="actions"><button type="button" class="primary" data-v="move"></button><button type="button" data-v="keep"></button></div>';
+    document.body.append(colAsk);
+  }
+  const dialog = colAsk;
+  dialog.querySelector(".title").textContent = L.lColaskTitle;
+  dialog.querySelector(".lead").textContent = L.lColaskLead.replace("{place}", item.path || item.name).replace("{other}", other).replace("{own}", mine);
+  dialog.querySelector("[data-v=move]").textContent = L.lColaskMove.replace("{name}", other);
+  dialog.querySelector("[data-v=keep]").textContent = L.lColaskKeep.replace("{name}", mine);
+  return new Promise((resolve) => {
+    let answered = false;
+    const answer = (value) => { answered = true; setChoice(value); dialog.close(); resolve(true); };
+    dialog.querySelector("[data-v=move]").onclick = () => answer("move");
+    dialog.querySelector("[data-v=keep]").onclick = () => answer("keep");
+    dialog.querySelector(".close").onclick = () => dialog.close();
+    dialog.onclose = () => { if (!answered) resolve(false); };
+    dialog.showModal();
+  });
+}
+
 // Location picker: type a name or code, or choose from the list.
 document.querySelectorAll(".picker").forEach((picker) => {
   const [idInput, textInput] = picker.querySelectorAll("input");
@@ -509,15 +554,17 @@ document.querySelectorAll(".picker").forEach((picker) => {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = hit.name;
+        if (hit.collection) button.append(" ", Object.assign(document.createElement("span"), { className: "pill other-col", textContent: hit.collection }));
         if (hit.path) {
           const small = document.createElement("small");
           small.textContent = hit.path;
           button.append(small);
         }
-        button.addEventListener("click", () => {
+        button.addEventListener("click", async () => {
+          list.classList.remove("open");
+          if (!(await askCollection(picker, hit))) return;
           idInput.value = hit.id;
           textInput.value = hit.path ? `${hit.path} › ${hit.name}` : hit.name;
-          list.classList.remove("open");
         });
         return button;
       }));
@@ -534,10 +581,12 @@ document.querySelectorAll(".picker").forEach((picker) => {
   open.className = "picker-open";
   open.textContent = picker.dataset.choose;
   const remember = (id, path) => { if (picker.dataset.remember !== undefined && id) localStorage.setItem("kk-last-place", JSON.stringify({ id, path })); };
-  const take = (item) => {
+  const take = async (item) => {
+    if (!(await askCollection(picker, item))) return false;
     idInput.value = item ? item.id : "";
     textInput.value = item ? item.path : "";
     remember(idInput.value, textInput.value);
+    return true;
   };
   open.addEventListener("click", () => chooseStorage(picker, take));
   picker.append(open);
@@ -545,9 +594,8 @@ document.querySelectorAll(".picker").forEach((picker) => {
   if (picker.dataset.scan) {
     const scan = Object.assign(document.createElement("button"), { type: "button", className: "picker-scan", textContent: picker.dataset.scan });
     scan.dataset.notfound = picker.dataset.notfound;
-    onLabel(scan, (code) => chooseStorage(picker, (item) => {
-      take(item);
-      if (item && picker.dataset.scanSubmit !== undefined) picker.closest("form").requestSubmit();
+    onLabel(scan, (code) => chooseStorage(picker, async (item) => {
+      if ((await take(item)) && item && picker.dataset.scanSubmit !== undefined) picker.closest("form").requestSubmit();
     }, code));
     picker.append(scan);
   }
@@ -567,6 +615,62 @@ document.querySelectorAll(".picker").forEach((picker) => {
     picker.closest("form").addEventListener("submit", () => remember(idInput.value, textInput.value));
   }
 });
+
+// A label that is on no box yet, scanned in the place chooser: if the code is free, a small dialog makes the
+// container (name, where it stands, compartments) and takes it as the place; with compartments the chooser
+// opens inside it to pick one. A code in use elsewhere (a thing, another collection) is still refused.
+let newBoxDialog = null;
+async function offerNewBox(picker, code, done) {
+  let free = false;
+  try { free = (await (await fetch(`/api/code-free?code=${encodeURIComponent(code)}`)).json()).ok; } catch { /* refused below */ }
+  if (!free) { alert(picker.dataset.nobox); return; }
+  const L = document.body.dataset;
+  if (!newBoxDialog) {
+    newBoxDialog = Object.assign(document.createElement("dialog"), { className: "chooser newbox-dialog" });
+    newBoxDialog.innerHTML = '<header><strong class="title"></strong><button type="button" class="close" aria-label="×">×</button></header>'
+      + '<form class="stack"><p class="muted lead"></p><label><span class="l-name"></span><input name="name" autocomplete="off"></label>'
+      + '<label><span class="l-where"></span><button type="button" class="where"></button></label>'
+      + '<label><span class="l-slots"></span><input name="compartments" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="0"></label>'
+      + '<small class="error" hidden></small><div class="actions"><button class="primary"></button><button type="button" class="cancel"></button></div></form>';
+    document.body.append(newBoxDialog);
+    newBoxDialog.querySelectorAll(".close, .cancel").forEach((b) => b.addEventListener("click", () => newBoxDialog.close()));
+  }
+  const dialog = newBoxDialog;
+  const form = dialog.querySelector("form");
+  const where = dialog.querySelector(".where");
+  const error = dialog.querySelector(".error");
+  dialog.querySelector(".title").textContent = L.lNewboxTitle.replace("{code}", code);
+  dialog.querySelector(".lead").textContent = L.lNewboxLead;
+  dialog.querySelector(".l-name").textContent = L.lNewboxName;
+  dialog.querySelector(".l-where").textContent = L.lNewboxWhere;
+  dialog.querySelector(".l-slots").textContent = L.lNewboxSlots;
+  dialog.querySelector(".primary").textContent = L.lNewboxCreate;
+  dialog.querySelector(".cancel").textContent = L.lCancel;
+  form.reset();
+  form.elements.name.placeholder = `${L.lContainer} ${code}`;
+  error.hidden = true;
+  let whereId = "";
+  where.textContent = L.lTop;
+  where.onclick = () => chooseStorage(picker, (item) => {
+    whereId = item ? item.id : "";
+    where.textContent = item ? item.path : L.lTop;
+  });
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = new FormData(form);
+    body.append("code", code);
+    body.append("parent_id", whereId);
+    let answer = {};
+    try { answer = await (await fetch("/api/newbox", { method: "POST", body })).json(); } catch { answer = { error: "?" }; }
+    if (!answer.id) { error.textContent = answer.error || "?"; error.hidden = false; return; }
+    dialog.close();
+    storageCache = null;                     // the new box is in the list from now on
+    if (answer.compartments) chooseStorage(picker, done, code);
+    else done({ id: answer.id, path: answer.path });
+  };
+  dialog.showModal();
+  form.elements.name.focus();
+}
 
 // Overlay to pick a place, level by level: building, room, shelf ... A level with only one choice is
 // skipped. Typing a filter searches all places at once. Every row has a tick to take it right away.
@@ -607,7 +711,7 @@ async function chooseStorage(picker, done, code = "") {
       for (const k of n.children) { const f = find(k); if (f) return f; }
       return null;
     })(root);
-    if (!node) { alert(picker.dataset.nobox); return; }
+    if (!node) { offerNewBox(picker, code, done); return; }
     if (!node.children.length) { done(node); return; }
     const chain = (function up(n, way) {
       if (n === node) return way;
@@ -644,6 +748,7 @@ async function chooseStorage(picker, done, code = "") {
       code.textContent = it.codes[0];
       name.append(" ", code);
     }
+    if (it.collection) name.append(" ", Object.assign(document.createElement("span"), { className: "pill other-col", textContent: it.collection }));
     main.append(name);
     if (label) {
       const small = document.createElement("small");

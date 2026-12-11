@@ -41,8 +41,13 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     col_groups = db.collection_rows(c.con, item_id) if it["kind"] == "thing" else []
     in_groups = {f["name"].casefold() for g in col_groups for f in g["fields"]}
     col_fields = [f for f in col_fields if f["name"].casefold() not in in_groups]     # a value of a source wins
-    kids = db.children(c.con, item_id)
-    grandkids = {k["id"]: db.children(c.con, k["id"]) for k in kids if k["kind"] != "thing"}
+    boxlike = it["kind"] in ("container", "compartment")       # in a box lies what lies in it, of any collection
+    kids = db.children(c.con, item_id, all_things=boxlike)
+    grandkids = {k["id"]: db.children(c.con, k["id"], all_things=boxlike) for k in kids if k["kind"] != "thing"}
+    col_names = {r["id"]: r["name"] for r in c.con.execute("SELECT id, name FROM collection")}
+    for k in [*kids, *(g for gs in grandkids.values() for g in gs)]:
+        if k["kind"] == "thing" and k["collection_id"] and k["collection_id"] != c.collection["id"]:
+            k["other_collection"] = col_names.get(k["collection_id"], "")
     return c.render(
         "item.html", item=it, path=db.path(c.con, item_id)[:-1], on_list=db.shop_open(c.con) if it["kind"] == "thing" else {}, children=kids, grandkids=grandkids, col_name=col_name, col_fields=col_fields, files=[dict(f, thumb=file_thumb(f["stored"], f["type"]) is not None) for f in db.attachments_of(c.con, item_id)], col_groups=col_groups, tables_filled=any(f["value"] for g in col_groups for r in g["rows"] for f in r),
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
@@ -126,7 +131,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              description: str = Form(""), quantity: str = Form(""), contents: str = Form(""),
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
-             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[])):
+             again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[]),
+             collection_choice: str = Form("")):
     kind = kind if kind in db.KINDS else "thing"
     parent = _resolve_target(c, parent_id, parent_text)
     # A scanned label as the place: a code in use is that item; a free one becomes a new container with this
@@ -188,7 +194,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         parent = db.create(c.con, "container", f"{c.t('Container')} {new_place_code}", None)
         db.assign_code(c.con, new_place_code, parent)
     new_id = db.create(c.con, kind, name, parent, description, quantity,
-                       int(collection_id) if collection_id.isdigit() else None)
+                       int(collection_id) if collection_id.isdigit() else None, follow_box=collection_choice != "keep")
     if compartments.isdigit():
         db.create_tree(c.con, outline.empty_compartments(int(compartments), c.t("Compartment")), new_id)
     if kind != "thing":
@@ -255,17 +261,20 @@ def edit_page(item_id: int, c: Ctx = Depends(ctx)):
 @router.post("/i/{item_id}/edit")
 def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(""),
               description: str = Form(""), quantity: str = Form(""), finish: str = Form(""),
-              parent_id: str = Form(""), parent_text: str = Form(""), has_place: str = Form("")):
+              parent_id: str = Form(""), parent_text: str = Form(""), has_place: str = Form(""),
+              warning: str = Form(""), has_warning: str = Form(""), collection_choice: str = Form("")):
     old = _get_item(c, item_id)
     if has_place:                                   # the place is part of the form: saving also moves
         target = _resolve_target(c, parent_id, parent_text) if parent_text.strip() else None
         if parent_text.strip() and not target:
             return c.redirect(f"/i/{item_id}/edit", "The storage location was not found or is ambiguous.")
         if target != old["parent_id"]:
-            error = db.move(c.con, item_id, target)
+            error = db.move(c.con, item_id, target, follow_box=collection_choice != "keep")
             if error:
                 return c.redirect(f"/i/{item_id}/edit", error)
     db.update(c.con, item_id, kind, name, description, quantity)
+    if has_warning:
+        db.set_warning(c.con, item_id, warning)
     if name.strip() != old["name"]:
         c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
     if finish:
@@ -414,7 +423,7 @@ def set_count(item_id: int, c: Ctx = Depends(ctx), value: str = Form(""), place:
 
 @router.post("/i/{item_id}/stock/move")
 def stock_move(item_id: int, c: Ctx = Depends(ctx), parent_id: int = Form(0), target_id: str = Form(""),
-               target_text: str = Form(""), to_top: str = Form("")):
+               target_text: str = Form(""), to_top: str = Form(""), collection_choice: str = Form("")):
     """Change one of the places a thing lies in (the quantity there goes with it)."""
     it = _get_item(c, item_id)
     target = None if to_top else _resolve_target(c, target_id, target_text)
@@ -424,35 +433,41 @@ def stock_move(item_id: int, c: Ctx = Depends(ctx), parent_id: int = Form(0), ta
             "SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (item_id, target)).fetchone()):
         return c.redirect(f"/i/{item_id}", "The thing is already in this place.")
     if parent_id == (it["parent_id"] or 0):
-        error = db.move(c.con, item_id, target)
+        error = db.move(c.con, item_id, target, follow_box=collection_choice != "keep")
         return c.redirect(f"/i/{item_id}", error or "Moved.")
     if not target:
         return c.redirect(f"/i/{item_id}", "A thing needs at least one place. Use Move to change it.")
     c.con.execute("UPDATE stock SET parent_id=? WHERE item_id=? AND parent_id=?", (target, item_id, parent_id))
+    if collection_choice == "move":
+        db.follow_collection(c.con, item_id, target)
     return c.redirect(f"/i/{item_id}", "Moved.")
 
 
 @router.post("/i/{item_id}/stock/add")
 def stock_add(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""), target_text: str = Form(""),
-              quantity: str = Form("")):
+              quantity: str = Form(""), collection_choice: str = Form("")):
     """The same thing also lies in another place (with its own quantity)."""
     _get_item(c, item_id)
     target = _resolve_target(c, target_id, target_text)
     if not target:
         return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
     error = db.add_stock(c.con, item_id, target, quantity)
+    if not error and collection_choice == "move":
+        db.follow_collection(c.con, item_id, target)
     return c.redirect(f"/i/{item_id}", error or "Place added.")
 
 
 @router.post("/i/{item_id}/stock/transfer")
 def stock_transfer(item_id: int, c: Ctx = Depends(ctx), from_id: int = Form(0), target_id: str = Form(""),
-                   target_text: str = Form(""), quantity: str = Form("")):
+                   target_text: str = Form(""), quantity: str = Form(""), collection_choice: str = Form("")):
     """Move an amount (or all) from one place of the thing to another one."""
     it = _get_item(c, item_id)
     target = _resolve_target(c, target_id, target_text)
     if not target:
         return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
     error = db.transfer_stock(c.con, item_id, from_id or it["parent_id"], target, quantity)
+    if not error and collection_choice == "move":
+        db.follow_collection(c.con, item_id, target)
     return c.redirect(f"/i/{item_id}", error or "Moved.")
 
 
@@ -755,14 +770,14 @@ def arrange_shelf(item_id: int, c: Ctx = Depends(ctx), a: str = Form(""), x: str
 
 @router.post("/i/{item_id}/move")
 def move_item(item_id: int, c: Ctx = Depends(ctx), target_id: str = Form(""),
-              target_text: str = Form(""), to_top: str = Form("")):
+              target_text: str = Form(""), to_top: str = Form(""), collection_choice: str = Form("")):
     _get_item(c, item_id)
     target = None if to_top else _resolve_target(c, target_id, target_text)
     if not to_top and not target:
         if c.request.headers.get("x-fetch") == "1":
             return JSONResponse({"ok": False, "error": c.t("The storage location was not found or is ambiguous.")})
         return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
-    error = db.move(c.con, item_id, target)
+    error = db.move(c.con, item_id, target, follow_box=collection_choice != "keep")
     if c.request.headers.get("x-fetch") == "1":          # moved in the tree of places: the page reloads itself
         c.con.commit()
         return JSONResponse({"ok": not error, "error": c.t(error) if error else ""})

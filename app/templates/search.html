@@ -14,7 +14,7 @@
   {% for key, label, kinds in groups %}{% set n = hits|selectattr("kind", "in", kinds)|list|length %}{% if n %}<button type="button" class="tag check{{ ' on' if kind == key }}" data-kind="{{ key }}" aria-pressed="{{ 'true' if kind == key else 'false' }}">{{ label }} <small>{{ n }}</small></button>{% endif %}{% endfor %}
 </div>
 {{ tagfilter(_, "") }}
-<div class="list" id="thing-list" data-bulk>{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}{% if i.other_collection %}<span class="pill other-col" title="{{ _('Opening it switches to this collection') }}">{{ i.other_collection }}</span>{% endif %}</div>{% endfor %}</div>
+<div class="list" id="thing-list" data-bulk>{% for i in hits %}<div class="thing-item" data-kind="{{ 'container' if i.kind == 'compartment' else i.kind }}"{% if i.props %} data-props="{{ i.props|tojson|forceescape }}"{% endif %} data-text="{{ (i.name ~ ' ' ~ i.description ~ ' ' ~ i.path)|lower }}" data-tags="{{ i.tags|join('|') }}">{{ row(i, true) }}</div>{% endfor %}</div>
 {% elif q or tpl %}
 <p>{{ _("Nothing found.") }}</p>
 {% endif %}

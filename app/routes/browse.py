@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Form
+from fastapi.responses import JSONResponse
 
 from .. import db, outline
 from ..web import KIND_ICON, Ctx, _resolve_target, ctx
@@ -257,9 +258,10 @@ def bulk_edit(c: Ctx = Depends(ctx), ids: str = Form(""), collection: str = Form
 
 @router.get("/api/storage")
 def api_storage(c: Ctx = Depends(ctx)):
-    """All places and the boxes and compartments of the collection in tree order, for the location chooser."""
-    where, args = db.scope(c.con)
-    rows = c.con.execute(f"SELECT id,parent_id,kind,name,collection_id FROM item i WHERE kind != 'thing'{where} ORDER BY pos,id", args).fetchall()
+    """All places, boxes and compartments in tree order, for the location chooser: those of other collections
+    too (a thing may lie in a box of another collection), named with their collection."""
+    rows = c.con.execute("SELECT id,parent_id,kind,name,collection_id FROM item i WHERE kind != 'thing' ORDER BY pos,id").fetchall()
+    col_names = {r["id"]: r["name"] for r in c.con.execute("SELECT id, name FROM collection")}
     known = {r["id"] for r in rows}
     codes: dict = {}
     for r in c.con.execute("SELECT item_id, code FROM code WHERE item_id IS NOT NULL ORDER BY code"):
@@ -272,8 +274,11 @@ def api_storage(c: Ctx = Depends(ctx)):
 
     def walk(parent, depth, trail):
         for r in by_parent.get(parent, []):
+            other = r["kind"] != "place" and r["collection_id"] and r["collection_id"] != c.collection["id"]
             out.append({"id": r["id"], "name": r["name"], "depth": depth, "icon": KIND_ICON[r["kind"]],
-                        "path": " › ".join(trail + [r["name"]]), "codes": codes.get(r["id"], [])})
+                        "path": " › ".join(trail + [r["name"]]), "codes": codes.get(r["id"], []),
+                        "collection_id": r["collection_id"] if r["kind"] != "place" else None,
+                        "collection": col_names.get(r["collection_id"], "") if other else ""})
             if depth < 30:
                 walk(r["id"], depth + 1, trail + [r["name"]])
 
@@ -281,20 +286,45 @@ def api_storage(c: Ctx = Depends(ctx)):
     return out
 
 
+@router.post("/api/newbox")
+def api_newbox(c: Ctx = Depends(ctx), code: str = Form(""), name: str = Form(""), parent_id: str = Form(""),
+               compartments: str = Form("")):
+    """A free label scanned in the place chooser: a new container with this code, standing in parent_id (a
+    place, box or compartment; empty: top level), with as many empty compartments as asked."""
+    code = db.norm_code(code)
+    row = c.con.execute("SELECT item_id FROM code WHERE code=?", (code,)).fetchone()
+    if not db.code_valid(code) or (row and row["item_id"]):
+        return JSONResponse({"error": c.t("This code is invalid or already in use.")}, status_code=409)
+    where = db.item(c.con, int(parent_id)) if parent_id.strip().isdigit() else None
+    if parent_id.strip() and (not where or where["kind"] == "thing"):
+        return JSONResponse({"error": c.t("The storage location was not found or is ambiguous.")}, status_code=400)
+    box = db.create(c.con, "container", name.strip() or f"{c.t('Container')} {code}", where["id"] if where else None)
+    db.assign_code(c.con, code, box)
+    slots = min(int(compartments), 200) if compartments.strip().isdigit() else 0
+    if slots:
+        db.create_tree(c.con, outline.empty_compartments(slots, c.t("Compartment")), box)
+    c.con.commit()
+    return {"id": box, "path": db.path_text(c.con, box, True), "compartments": slots}
+
+
 @router.get("/api/search")
 def api_search(c: Ctx = Depends(ctx), q: str = "", storage: int = 0):
-    hits = db.search(c.con, q, None, False, bool(storage), limit=12)
+    hits = db.search(c.con, q, None, bool(storage), bool(storage), limit=12)   # places: of every collection
     code = db.norm_code(q)
     if 2 <= len(code) <= 12 and code.isascii() and code.isalnum() and " " not in q.strip():
         # the beginning of a code is enough here: "AB" finds the box AB7K
         seen = {h["id"] for h in hits}
-        where, args = db.scope(c.con)
+        where, args = ("", ()) if storage else db.scope(c.con)
         kinds = " AND i.kind != 'thing'" if storage else ""
         for r in c.con.execute(f"SELECT DISTINCT i.* FROM code k JOIN item i ON i.id=k.item_id WHERE k.code LIKE ?{kinds}{where} "
                                "ORDER BY k.code LIMIT 12", (code + "%", *args)):
             if r["id"] not in seen:
                 hits.append(db._hit(c.con, r))
-    return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"], "code": h.get("ident") or ""} for h in hits[:12]]
+    names = {r["id"]: r["name"] for r in c.con.execute("SELECT id, name FROM collection")}
+    return [{"id": h["id"], "name": h["name"], "path": h["path"], "kind": h["kind"], "code": h.get("ident") or "",
+             "collection_id": h["collection_id"] if h["kind"] != "place" else None,
+             "collection": names.get(h["collection_id"], "") if h["kind"] != "place" and h["collection_id"] != c.collection["id"] else ""}
+            for h in hits[:12]]
 
 
 @router.get("/api/suggest")

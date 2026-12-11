@@ -16,6 +16,9 @@
     {{ picker(_, "parent_id", "parent_text", _("Code or name of the location (empty: top level)"), 1, item.parent_id or "", parent_path, allow_top=true, exclude=item.id, scan=true) }}
   </label>
   <label>{{ _("Description") }}<textarea name="description" rows="5">{{ item.description }}</textarea></label>
+  {% if item.kind != "place" %}<input type="hidden" name="has_warning" value="1">
+  <label class="warning-field">⚠ {{ _("Important") }}<textarea name="warning" rows="2" placeholder="{{ _('e.g. contains lithium batteries, keep dry · the label says M4 but these are M3') }}">{{ item.warning }}</textarea>
+    <small class="muted">{{ _("Shown on top whenever it is opened: dangers, a wrong label, anything to know first.") }}</small></label>{% endif %}
   <div class="actions">
     {% if item.draft %}<button class="primary" name="finish" value="1">{{ _("Save and finish draft") }}</button><button>{{ _("Save, keep as draft") }}</button>
     {% else %}<button class="primary">{{ _("Save") }}</button>{% endif %}

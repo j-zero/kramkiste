@@ -65,7 +65,7 @@ def item(item_id: int, c: Ctx = Depends(api_ctx)):
     it = _item_or_404(c, item_id)
     out = _brief(c, it)
     out.update({
-        "description": it["description"] or "", "min_quantity": it["min_quantity"] or "",
+        "description": it["description"] or "", "min_quantity": it["min_quantity"] or "", "warning": it["warning"] or "",
         "parent_id": it["parent_id"], "codes": db.codes_of(c.con, item_id),
         "values": [{"name": p["name"], "value": p["value"]} for p in db.props_of(c.con, item_id)],
         "contents": [{"id": k["id"], "name": k["name"], "kind": k["kind"], "quantity": k["quantity"] or ""}

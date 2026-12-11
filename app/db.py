@@ -226,6 +226,7 @@ def init() -> None:
                                ("item", "proposal", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
+                               ("item", "warning", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "original", "TEXT NOT NULL DEFAULT ''"),
@@ -1160,7 +1161,9 @@ def item(con, item_id: int):
 
 
 def create(con, kind: str, name: str, parent_id: int | None = None, description: str = "",
-           quantity: str = "", collection_id: int | None = None) -> int:
+           quantity: str = "", collection_id: int | None = None, follow_box: bool = True) -> int:
+    """follow_box: in a box of another collection the new item belongs to the box's collection; False keeps
+    the given (or current) collection, for a thing that lies in a box of another collection."""
     if kind not in KINDS:
         kind = "thing"
     if kind != "thing":
@@ -1169,7 +1172,7 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
     parent = item(con, parent_id) if parent_id else None
     if kind == "place":
         collection_id = None                        # places are shared by every collection
-    elif parent and parent["kind"] != "place" and parent["collection_id"]:
+    elif follow_box and parent and parent["kind"] != "place" and parent["collection_id"]:
         collection_id = parent["collection_id"]     # in a box: the box's collection
     else:
         collection_id = collection_id or current_collection(con)
@@ -1335,6 +1338,23 @@ def update(con, item_id: int, kind: str, name: str, description: str, quantity: 
     )
 
 
+def set_warning(con, item_id: int, text: str) -> None:
+    """The important note of a thing or box (a danger, a wrong label ...), shown on top when it is opened."""
+    text = text.strip()
+    before = item(con, item_id)
+    if before and before["warning"] != text:
+        log(con, item_id, "edited", f"⚠ {text}" if text else f"⚠ {before['warning']} → –")
+        con.execute("UPDATE item SET warning=?, updated=CURRENT_TIMESTAMP WHERE id=?", (text, item_id))
+
+
+def follow_collection(con, item_id: int, target_id: int | None) -> None:
+    """The item goes to the collection of the box it was put into (asked in the place chooser)."""
+    target = item(con, target_id) if target_id else None
+    it = item(con, item_id)
+    if target and it and target["kind"] != "place" and target["collection_id"] and target["collection_id"] != it["collection_id"]:
+        set_collection(con, item_id, target["collection_id"])
+
+
 def descendant_ids(con, item_id: int) -> list[int]:
     return [r[0] for r in con.execute(
         "WITH RECURSIVE n(id) AS (SELECT id FROM item WHERE parent_id=? "
@@ -1350,15 +1370,16 @@ def set_collection(con, item_id: int, collection_id: int | None) -> None:
     con.executemany("UPDATE item SET collection_id=? WHERE id=? AND kind!='place'", [(collection_id, i) for i in ids])
 
 
-def move(con, item_id: int, target_id: int | None) -> str | None:
-    """Re-parent an item. Returns an error message (English source text) if impossible."""
+def move(con, item_id: int, target_id: int | None, follow_box: bool = True) -> str | None:
+    """Re-parent an item. Returns an error message (English source text) if impossible. Into a box of another
+    collection the item goes to that collection too, unless follow_box is False (it stays where it belongs)."""
     if target_id:
         if target_id == item_id or target_id in descendant_ids(con, item_id):
             return "An item cannot be moved into itself."
         target = item(con, target_id)
         if not target:
             return "Target not found."
-        if target["kind"] != "place":               # into a box: it belongs to the box's collection
+        if target["kind"] != "place" and follow_box:  # into a box: it belongs to the box's collection
             set_collection(con, item_id, target["collection_id"])
     con.execute("UPDATE item SET parent_id=?, updated=CURRENT_TIMESTAMP WHERE id=?",
                 (target_id or None, item_id))
@@ -1736,9 +1757,12 @@ def path_text(con, item_id: int | None, include_self: bool = False) -> str:
     return " › ".join(i["name"] for i in chain)
 
 
-def children(con, item_id: int | None, extra_sql: str = "", args: tuple = ()):
-    """What lies in an item (also as one of several places), of the collection worked in."""
+def children(con, item_id: int | None, extra_sql: str = "", args: tuple = (), all_things: bool = False):
+    """What lies in an item (also as one of several places), of the collection worked in. all_things: also the
+    things of other collections (in a box they lie there all the same)."""
     where, more = scope(con)
+    if all_things and more:
+        where = " AND (i.kind IN ('place', 'thing') OR i.collection_id=?)"
     extra_sql, args = extra_sql + where, (*args, *more)
     rows = con.execute(
         "SELECT i.*, (SELECT file FROM photo p WHERE p.item_id=i.id ORDER BY p.main DESC, p.id LIMIT 1) AS image, "

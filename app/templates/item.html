@@ -6,7 +6,10 @@
   <a href="/">{{ _("Home") }}</a>
   {% for p in path %} › <a href="/i/{{ p.id }}">{{ p.name }}</a>{% endfor %}
 </p>
-<div data-collection="{{ item.collection_id or '' }}">
+<div data-collection="{{ item.collection_id or '' }}" data-own-collection="{{ item.collection_id or '' }}">
+{% if item.warning %}<div class="banner warning" role="alert"><span class="warn-sign" aria-hidden="true">⚠</span>
+  <span class="grow"><strong>{{ _("Important") }}:</strong> {{ item.warning|linkify }}</span>
+  <a class="button" href="/i/{{ item.id }}/edit" title="{{ _('Edit') }}" aria-label="{{ _('Edit') }}">✎</a></div>{% endif %}
 <div class="title">
   <h1>{{ kind_icon[item.kind] }} {{ item.name }}{% if codes %} <span class="code title-code">{{ codes|join(", ") }}</span>{% endif %}{% if ident and ident.startswith("SN ") %} <span class="code title-code">{{ ident }}</span>{% endif %}{% if total %} <span class="pill">{{ total }}</span>{% endif %}</h1>
   <button type="button" class="icon-btn edit title-edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
