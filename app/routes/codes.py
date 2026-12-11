@@ -91,7 +91,31 @@ def scan_analyze(c: Ctx = Depends(ctx), photo: UploadFile = File(None)):
             hits.sort(key=lambda h: h["id"] != m.item_id)
     except ai.AIError as e:
         return c.redirect("/scan", c.t(str(e)))
-    return c.render("scan_result.html", value=text, hits=hits[:20], mode="ai", photo=name, found=found, verdict=verdict, chr10="\n")
+    return c.render("scan_result.html", value=text, hits=hits[:20], mode="ai", photo=name, found=found, verdict=verdict, chr10="\n",
+                    same=_same_thing(c, verdict))
+
+
+def _same_thing(c: Ctx, verdict: dict | None) -> dict | None:
+    """The AI says the photo shows a thing that is stored already: that thing, its photo and every place it lies
+    in, so the page can ask whether the recognised one goes there too."""
+    if not verdict or verdict["verdict"] != "same" or not verdict["item_id"]:
+        return None
+    it = db.item(c.con, verdict["item_id"])
+    if not it or it["kind"] != "thing" or not db.in_scope(c.con, it):
+        return None
+    photo = c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY main DESC, id LIMIT 1", (it["id"],)).fetchone()
+    return {"item": it, "photo": photo["file"] if photo else "", "stocks": [s for s in db.stocks(c.con, it["id"]) if s["parent_id"]]}
+
+
+@router.post("/scan/same")
+def scan_same(c: Ctx = Depends(ctx), item_id: int = Form(0), place: int = Form(0)):
+    """The recognised thing is one more of a stored one: it goes to that place, the quantity there grows by one."""
+    it = _get_item(c, item_id)
+    stock = place if place and place != (it["parent_id"] or 0) else None
+    result = db.adjust_quantity(c.con, item_id, 1, stock)
+    if result is None:
+        return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
+    return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=result[0] or "0", new=result[1]))
 
 
 @router.get("/c/{code}")

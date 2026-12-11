@@ -509,7 +509,7 @@
 
 {% if collections|length > 1 and item.kind != "place" %}
 <details>
-  <summary>{{ _("Move to another collection") }}</summary>
+  <summary>{{ _("Collection") }}</summary>
   <form method="post" action="/i/{{ item.id }}/collection" class="stack">
     {% if item.kind != "thing" %}<p class="muted">{{ _("Everything in here goes along.") }}</p>{% endif %}
     <select name="collection_id">

@@ -935,3 +935,12 @@ dialog.newbox-dialog .where { width: 100%; text-align: left; }
 dialog.colask .lead { padding: 0 1rem; }
 dialog.colask .actions { padding: 0 1rem 1rem; display: flex; flex-wrap: wrap; gap: .5rem; }
 dialog.chooser .result .pill.other-col, .picker-list .pill.other-col { font-size: .75rem; }
+/* "Recognise a thing" found one that is stored: where it lies, and whether this one goes there too */
+.same-thing { border: 2px solid var(--accent); border-radius: 12px; padding: .8rem; margin: .8rem 0; background: var(--card); }
+.same-thing .same-head { display: flex; gap: .7rem; align-items: center; color: var(--text); }
+.same-thing .same-head img { width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.same-thing .same-head small { display: block; margin-top: .2rem; }
+.same-thing .same-place { border-top: 1px solid var(--line); margin-top: .7rem; padding-top: .6rem; }
+.same-thing .same-place p { margin: .2rem 0 .5rem; font-size: 1.1rem; }
+.same-thing .same-place small { display: block; font-size: .85rem; }
+.same-thing .actions { margin: .6rem 0 0; }

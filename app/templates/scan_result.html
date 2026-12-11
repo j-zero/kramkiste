@@ -6,7 +6,29 @@
 {% if photo %}<div class="thumbs"><img src="/media/{{ photo }}" alt=""></div>{% endif %}
 {% if found.description %}<p>{{ found.description|linkify }}</p>{% endif %}
 {% if value %}<p class="muted">{{ _("Text on it") }}</p><p class="pre scanned">{{ value }}</p>{% endif %}
-<p class="notice"><strong>
+{% if same %}
+{# the same thing is stored already: where it lies, and whether this one goes there too #}
+<section class="same-thing">
+  <a class="same-head" href="/i/{{ same.item.id }}">
+    {% if same.photo %}<img src="/media/{{ same.photo }}" alt="" loading="lazy">{% endif %}
+    <span><strong>{{ same.item.name }}</strong>{% if same.item.quantity %} <span class="pill">{{ same.item.quantity }}</span>{% endif %}
+      {% if verdict.reason %}<small class="muted">{{ verdict.reason }}</small>{% endif %}</span></a>
+  {% for s in same.stocks %}
+  <form method="post" action="/scan/same" class="same-place">
+    <input type="hidden" name="item_id" value="{{ same.item.id }}"><input type="hidden" name="place" value="{{ s.parent_id }}">
+    {% set box %}{% for p in s.inside_parts %}{% if not loop.first %} › {% endif %}<strong>{{ p.name }}</strong>{% if p.code %} <span class="code">{{ p.code }}</span>{% endif %}{% endfor %}{% endset %}
+    <p>{{ _("“{name}” already lies in {place}.", name=same.item.name|e, place=box if s.inside_parts else ("<strong>"|safe ~ s.path ~ "</strong>"|safe))|safe }}
+      {% if s.inside_parts and s.where %}<small class="muted">{{ _("stands in") }} {{ s.where }}</small>{% endif %}</p>
+    <p>{{ _("Put the recognised thing there too?") }}</p>
+    <button class="primary">{{ _("Yes, put it there") }} (+1)</button>
+  </form>
+  {% else %}
+  <p>{{ _("“{name}” has no place yet.", name=same.item.name) }}</p>
+  {% endfor %}
+  <p class="actions"><a class="button" href="/i/{{ same.item.id }}">{{ _("Open") }}</a></p>
+</section>
+{% endif %}
+<p class="notice"{% if same %} hidden{% endif %}><strong>
   {% if verdict and verdict.verdict == "same" %}{{ _("This looks like something that is already stored.") }}
   {% elif verdict and verdict.verdict == "similar" %}{{ _("Nothing identical, but similar things are stored here.") }}
   {% else %}{{ _("This is not in the inventory yet.") }}{% endif %}
@@ -42,7 +64,7 @@
     <input type="hidden" name="tags" value="{{ found.tags|join(', ') }}"><input type="hidden" name="values" value="{{ found['values']|join(chr10) }}">
     <input type="hidden" name="contents" value="{{ found.contents }}"><input type="hidden" name="compartments" value="{{ found.compartments or '' }}">
     <input type="hidden" name="photo" value="{{ photo }}">
-    <button class="primary">{{ _("Create as new item") }}</button>
+    <button class="{{ '' if same else 'primary' }}">{{ _("No, create it as a new item") if same else _("Create as new item") }}</button>
   </form>
   {% elif value %}<a class="button primary" href="/new?nocode=1&barcode={{ value|urlencode }}">{{ _("New item with this") }}</a>{% endif %}
   <a class="button" href="/scan">{{ _("Scan again") }}</a>

@@ -871,6 +871,29 @@ def test_scan_result_codes_barcodes_and_text(client, monkeypatch):
     assert "/scan/analyze" in scan
 
 
+def test_scan_same_thing_asks_to_put_it_where_it_lies(client, monkeypatch):
+    from app import ai, db
+    con = db.connect()
+    box = db.create(con, "container", "Zzgluebox", None, "", ""); code = db.ensure_code(con, box)
+    thing = db.create(con, "thing", "Zzsamething", box, "", "3"); con.commit(); con.close()
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="Zzsamething", description="", quantity="", visible_text="",
+        search_terms=["Zzsamething"], tags=[], values=[]))
+    monkeypatch.setattr(ai, "match", lambda found, candidates, language: ai.Match(verdict="same", item_id=thing, reason="Same."))
+    page = client.post("/scan/analyze", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    # where it lies, with the box's code, and a question whether the recognised one goes there too
+    assert "same-thing" in page and "Zzgluebox" in page and code in page and "/scan/same" in page
+    assert "“Zzsamething” already lies in" in page and "&lt;strong&gt;" not in page
+    assert "No, create it as a new item" in page                       # a new item stays possible
+    r = client.post("/scan/same", data={"item_id": str(thing), "place": str(box)}, follow_redirects=False)
+    assert r.headers["location"].startswith(f"/i/{thing}")
+    con = db.connect(); assert db.item(con, thing)["quantity"] == "4"; con.close()
+    # a verdict that is only "similar" asks nothing
+    monkeypatch.setattr(ai, "match", lambda found, candidates, language: ai.Match(verdict="similar", item_id=thing, reason=""))
+    assert "/scan/same" not in client.post("/scan/analyze", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+
+
 def test_series_mode_drafts_table_and_place_by_exact_name(client):
     from app import db
     con = db.connect()
