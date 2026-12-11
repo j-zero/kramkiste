@@ -17,7 +17,7 @@
   <span class="pin pin-new" hidden><span class="pin-dot"></span></span>
 </div>
 </div>
-<form method="post" action="/photo/{{ photo.id }}/marks" class="stack mark-form" hidden>
+<form method="post" action="/photo/{{ photo.id }}/marks" class="stack mark-form" hidden data-autosave>
   <input type="hidden" name="x"><input type="hidden" name="y">
   {% if contents %}<label>{{ _("What is here?") }}
     <select name="pick" data-autosend><option value="">–</option>
@@ -26,7 +26,7 @@
   <label>{{ _("Or search for it") }}
     {{ picker(_, "item_id", "item_text", _("Name or code"), 0) }}
   </label>
-  <div class="actions"><button class="primary">{{ _("Save") }}</button><button type="button" data-mark-cancel>{{ _("Cancel") }}</button></div>
+  <div class="actions"><button class="primary" data-save>{{ _("Save") }}</button><button type="button" data-mark-cancel>{{ _("Cancel") }}</button></div>
 </form>
 {% if marks %}
 <h2>{{ _("Marked") }}</h2>

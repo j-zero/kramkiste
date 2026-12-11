@@ -25,7 +25,7 @@
 <form method="post" action="/i/{{ item.id }}/rename" class="rename title-rename" hidden>
   <input type="hidden" name="stay" value="1">
   <input name="name" value="{{ item.name }}" aria-label="{{ _('Name') }}" required>
-  <button class="primary">{{ _("Save") }}</button>
+  <button class="primary" data-save>{{ _("Save") }}</button>
   <button type="button" class="cancel">{{ _("Cancel") }}</button>
 </form>
 {% if item.kind == "thing" %}
@@ -128,13 +128,13 @@
       {% if s.inside %}<small class="muted">{% if s.where %}{{ _("stands in") }} {{ s.where }}{% else %}<a href="/i/{{ s.container_id }}">{{ _("The container has no place yet") }}</a>{% endif %}</small>{% endif %}
       {% else %}<strong class="muted">{{ _("No place yet") }}</strong>{% endif %}
     </div>
-    <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline"><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}" placeholder="{{ _('Quantity') }}"><button title="{{ _('Save') }}">✓</button></form>
+    <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline" data-autosave><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}" placeholder="{{ _('Quantity') }}"><button title="{{ _('Save') }}" data-save>✓</button></form>
     {% if s.parent_id %}<button type="button" class="icon-btn stock-change" title="{{ _('Change this place') }}" aria-label="{{ _('Change this place') }}" data-toggle-next>⇄</button>{% endif %}
     {% if stocks|length > 1 %}<form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/remove" class="inline"><button class="icon-btn del" title="{{ _('Remove this place') }}">×</button></form>{% endif %}
-    {% if s.parent_id %}<form method="post" action="/i/{{ item.id }}/stock/move" class="stack stock-move" hidden>
+    {% if s.parent_id %}<form method="post" action="/i/{{ item.id }}/stock/move" class="stack stock-move" hidden data-autosave>
       <input type="hidden" name="parent_id" value="{{ s.parent_id }}">
       {{ picker(_, "target_id", "target_text", _("New place"), 1, exclude=item.id, scan=true, scan_submit=true) }}
-      <button class="primary">{{ _("Move here") }}</button>
+      <button class="primary" data-save>{{ _("Move here") }}</button>
     </form>{% endif %}
   </div>
   {% endfor %}
@@ -147,15 +147,15 @@
   </figure>{% endfor %}
 </div>{% endif %}
 {% if not (ident and placed) %}
-<form method="post" action="/i/{{ item.id }}/stock/add" class="stack stock-add">
+<form method="post" action="/i/{{ item.id }}/stock/add" class="stack stock-add" data-autosave data-ask="{{ _('What should happen with the new place?') }}">
   <strong>{{ _("Add place") if placed else _("Set the place") }}</strong>
-  {{ picker(_, "target_id", "target_text", _("Place"), 1, exclude=item.id, scan=true) }}
   {% if not ident %}<label>{{ _("Quantity") }}<input name="quantity" autocomplete="off" value="{{ '' if placed else (stocks[0].quantity if stocks else '') }}"></label>{% endif %}
   {% if placed and not ident %}{% if placed|length > 1 %}<label>{{ _("Move from") }}<select name="from_id">{% for s in placed %}<option value="{{ s.parent_id }}">{{ s.path }} ({{ s.quantity or "–" }})</option>{% endfor %}</select></label>
   {% else %}<input type="hidden" name="from_id" value="{{ placed[0].parent_id }}">{% endif %}{% endif %}
+  {{ picker(_, "target_id", "target_text", _("Place"), 1, exclude=item.id, scan=true) }}
   <div class="actions">
-    <button>{{ _("Add place") if placed else _("Set the place") }}</button>
-    {% if placed and not ident %}<button formaction="/i/{{ item.id }}/stock/transfer" title="{{ _('Takes the quantity from the place above (empty: all of it) to this place') }}">{{ _("Move to this place") }}</button>{% endif %}
+    <button data-choice>{{ _("Add as another place") if placed else _("Set the place") }}</button>
+    {% if placed and not ident %}<button data-choice formaction="/i/{{ item.id }}/stock/transfer" title="{{ _('Takes the quantity from the place above (empty: all of it) to this place') }}">{{ _("Move to this place") }}</button>{% endif %}
   </div>
 </form>
 {% elif ident %}<p class="muted">{{ _("One piece with its own code or serial number: it lies in one place only.") }}</p>{% endif %}
@@ -167,7 +167,7 @@
   {% for p in props %}<form method="post" action="/i/{{ item.id }}/props/remove" class="prop"><input type="hidden" name="name" value="{{ p.name }}"><span class="muted">{{ p.name }}</span> {% if p.value is url %}<a href="{{ p.value }}" target="_blank" rel="noopener noreferrer" title="{{ p.value }}">{{ p.value|urlshort }} ↗</a>{% else %}<strong>{{ p.value|linkify }}</strong>{% set ap = p.value|approx %}{% if ap %} <small class="muted approx">{{ ap }}</small>{% endif %}{% endif %}<button class="icon-btn del" title="{{ _('Remove') }}">×</button></form>{% endfor %}
 </div>{% endif %}
 <div class="props-edit">
-  {% if vtemplates %}<form method="post" action="/i/{{ item.id }}/props" class="stack prop-tpl">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button class="primary">{{ _("Save") }}</button></form>{% endif %}
+  {% if vtemplates %}<form method="post" action="/i/{{ item.id }}/props" class="stack prop-tpl" data-autosave="quiet">{{ tplbox(_, propdict, item.vtemplate_id or 0) }}<button class="primary" data-save>{{ _("Save") }}</button></form>{% endif %}
   <p class="muted">{{ _("Another value that is not part of the template:") }}</p>
   <form method="post" action="/i/{{ item.id }}/props" class="prop-add">
     <input name="name" list="known-props" placeholder="{{ _('Name') }}" size="9" autocomplete="off">
@@ -304,9 +304,9 @@
       <button name="action" value="swap" disabled>{{ _("Swap places") }}</button>
       <button name="action" value="split" disabled>{{ _("Split") }}</button>
     </form>
-    <form method="post" action="/i/{{ item.id }}/grid" class="layout-size" hidden>
+    <form method="post" action="/i/{{ item.id }}/grid" class="layout-size" hidden data-autosave>
       <label>{{ _("Grid (columns x rows)") }} <input name="grid" value="{{ grid[0] }}x{{ grid[1] }}" size="6" autocomplete="off"></label>
-      <button>{{ _("Save") }}</button>
+      <button data-save>{{ _("Save") }}</button>
       <button name="rotate" value="1">{{ _("Rotate") }}</button>
       <small class="muted">{{ _("A new size places all compartments in order again.") }}</small>
     </form>
@@ -332,9 +332,9 @@
 {% if item.kind == "place" %}
 <details class="gridset">
   <summary>{{ _("Set up the shelf view") }}</summary>
-  <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">
+  <form method="post" action="/i/{{ item.id }}/grid" class="inline-form" data-autosave>
     <label>{{ _("Slots (columns x rows)") }} <input name="grid" value="{% if shelf %}{{ shelf.cols }}x{{ shelf.rows }}{% endif %}" placeholder="4x5" size="6" autocomplete="off"></label>
-    <button>{{ _("Save") }}</button>
+    <button data-save>{{ _("Save") }}</button>
   </form>
   <p class="muted">{{ _("Shows the boxes and places in here as a shelf with slots that can be rearranged. A new size places everything in order again; empty removes the view.") }}</p>
 </details>
@@ -342,9 +342,9 @@
 {% if item.kind not in ("thing", "place") and compartment_count > 1 and not layout %}
 <details class="gridset">
   <summary>{{ _("Grid view") }}</summary>
-  <form method="post" action="/i/{{ item.id }}/grid" class="inline-form">
+  <form method="post" action="/i/{{ item.id }}/grid" class="inline-form" data-autosave>
     <label>{{ _("Grid (columns x rows)") }} <input name="grid" value="{% if grid %}{{ grid[0] }}x{{ grid[1] }}{% endif %}" placeholder="8x4" size="6" autocomplete="off"></label>
-    <button>{{ _("Save") }}</button>
+    <button data-save>{{ _("Save") }}</button>
     {% if grid %}<button name="rotate" value="1">{{ _("Rotate") }}</button>{% endif %}
   </form>
   <p class="muted">{{ _("A new size places all compartments in order again. Merged compartments are changed with Change the grid.") }}</p>
@@ -368,7 +368,7 @@
     </div>
     <form method="post" action="/i/{{ k.id }}/rename" class="rename" hidden>
       <input name="name" value="{{ k.name }}" aria-label="{{ _('Name') }}" required>
-      <button class="primary">{{ _("Save") }}</button>
+      <button class="primary" data-save>{{ _("Save") }}</button>
       <button type="button" class="cancel">{{ _("Cancel") }}</button>
     </form>
     {% if k.kind != "thing" %}
@@ -448,10 +448,10 @@
       {% else %}<strong class="muted">{{ _("Top level") }}</strong>{% endif %}
     </div>
     <button type="button" class="icon-btn stock-change" title="{{ _('Change this place') }}" aria-label="{{ _('Change this place') }}" data-toggle-next>⇄</button>
-    <form method="post" action="/i/{{ item.id }}/move" class="stack stock-move" hidden>
+    <form method="post" action="/i/{{ item.id }}/move" class="stack stock-move" hidden data-autosave>
       {{ picker(_, "target_id", "target_text", _("Code or name of the new location"), exclude=item.id, scan=true, scan_submit=true) }}
       <div class="actions">
-        <button class="primary">{{ _("Move here") }}</button>
+        <button class="primary" data-save>{{ _("Move here") }}</button>
         {% if item.parent_id %}<button name="to_top" value="1">{{ _("Move to top level") }}</button>{% endif %}
       </div>
     </form>
@@ -510,12 +510,12 @@
 {% if collections|length > 1 and item.kind != "place" %}
 <details>
   <summary>{{ _("Collection") }}</summary>
-  <form method="post" action="/i/{{ item.id }}/collection" class="stack">
+  <form method="post" action="/i/{{ item.id }}/collection" class="stack" data-autosave>
     {% if item.kind != "thing" %}<p class="muted">{{ _("Everything in here goes along.") }}</p>{% endif %}
     <select name="collection_id">
       {% for col in collections %}<option value="{{ col.id }}" {{ "selected" if col.id == item.collection_id }}>{{ col.name }}</option>{% endfor %}
     </select>
-    <button class="primary">{{ _("Save") }}</button>
+    <button class="primary" data-save>{{ _("Save") }}</button>
   </form>
 </details>
 {% endif %}

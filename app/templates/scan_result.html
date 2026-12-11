@@ -71,10 +71,10 @@
 </div>
 {% if value and mode == "barcode" %}
 <h2>{{ _("Or it belongs to something that already exists") }}</h2>
-<form method="post" action="/scan/assign" class="stack">
+<form method="post" action="/scan/assign" class="stack" data-autosave>
   <input type="hidden" name="value" value="{{ value }}">
   {{ picker(_, "target_id", "target_text", _("Name of the item"), 0) }}
-  <button>{{ _("Remember the barcode there") }}</button>
+  <button data-save>{{ _("Remember the barcode there") }}</button>
 </form>
 {% endif %}
 {% endblock %}

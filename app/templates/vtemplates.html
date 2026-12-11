@@ -36,7 +36,7 @@
   <form method="post" action="/templates/{{ edit.id }}/delete" data-confirm="{{ _('Delete this template? Items made from it stay, but no longer follow it.') }}" class="inline"><button class="link">{{ _("Delete") }}</button></form>
 </div>
 {% endif %}
-<form method="post" action="/templates" class="stack">
+<form method="post" action="/templates" class="stack"{% if edit %} data-autosave="quiet"{% endif %}>
   <input type="hidden" name="tid" value="{{ edit.id if edit }}">
   <label>{{ _("Name") }}<input name="name" value="{{ edit.name if edit }}" required placeholder="{{ _('e.g. Resistor') }}" {{ "autofocus" if new or edit }}></label>
   <label>{{ _("Kind") }}{{ kind_select(_, edit.data.kind if edit else "thing") }}</label>
@@ -85,8 +85,8 @@
     </details>
   </details>{% endif %}
   <div class="actions savebar">
-    <button class="primary">{{ _("Save") }}</button>
-    <a class="button" href="/templates">{{ _("Cancel") }}</a>
+    {% if edit %}<button data-save>{{ _("Save") }}</button><a class="button primary" href="/templates">{{ _("Done") }}</a>
+    {% else %}<button class="primary">{{ _("Create") }}</button><a class="button" href="/templates">{{ _("Cancel") }}</a>{% endif %}
   </div>
 </form>
 {% endif %}

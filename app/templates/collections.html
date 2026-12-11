@@ -14,39 +14,39 @@
   <small class="muted">{% if col.id in hidden %}{{ _("hidden for you") }} · {% endif %}{{ _("{n} items", n=col["items"]) }} · {{ _("{n} templates", n=col.tpls) }}{% if col.owner %} · {{ col.owner }}{% endif %}</small>
   <details class="col-fields">
     <summary>{{ _("Rename") }}{% if not col["items"] and collections|length > 1 %} · {{ _("Delete") }}{% endif %}</summary>
-    <form method="post" action="/collections/{{ col.id }}/rename" class="searchbar">
+    <form method="post" action="/collections/{{ col.id }}/rename" class="searchbar" data-autosave>
       <input name="name" value="{{ col.name }}" required aria-label="{{ _('Name') }}">
-      <button class="primary">{{ _("Save") }}</button>
+      <button class="primary" data-save>{{ _("Save") }}</button>
     </form>
     {% if not col["items"] and collections|length > 1 %}<form method="post" action="/collections/{{ col.id }}/delete" data-confirm="{{ _('Delete this collection with its templates?') }}"><button class="link">{{ _("Delete") }}</button></form>
     {% elif col["items"] %}<p class="muted">{{ _("This collection still holds boxes or things. Move them to another collection first.") }}</p>{% endif %}
   </details>
   <details class="col-fields" {{ "open" if open_fields == col.id }}>
     <summary>{{ _("Fields of every thing") }}{% set names = col.fields.splitlines()|select|list %}{% if names %} <span class="muted">({{ names|length }})</span>{% endif %}</summary>
-    <form method="post" action="/collections/{{ col.id }}/fields" class="stack">
+    <form method="post" action="/collections/{{ col.id }}/fields" class="stack" data-autosave="quiet">
       <p class="muted">{{ _("Every thing in this collection shows these fields to fill in, e.g. plug or battery.") }}</p>
       <div class="valrows" data-valrows="fields" data-l-name="{{ _('Name') }}" data-l-value="{{ _('Suggestion + Enter') }}" data-l-unit="{{ _('Unit') }}" data-l-add="{{ _('Add value') }}" data-l-remove="{{ _('Remove') }}" data-l-move="{{ _('Drag to move') }}" data-l-free="{{ _('allow input') }}" data-l-free-help="{{ _('Unchecked: only the listed values can be chosen. Checked: a value can also be typed by hand.') }}" data-l-code="{{ _('As text (code)') }}" data-l-form="{{ _('As rows') }}">
         <textarea name="fields" hidden>{{ col.fields }}</textarea>
       </div>
-      <button class="primary">{{ _("Save") }}</button>
+      <button class="primary" data-save>{{ _("Save") }}</button>
     </form>
   </details>
   <details class="col-fields col-tables">
     <summary>{{ _("Tables") }}{% set tables = col.repeat_fields.splitlines()|select|list %}{% if tables %} <span class="muted">({{ tables|length }})</span>{% endif %}</summary>
-    <form method="post" action="/collections/{{ col.id }}/fields" class="stack">
+    <form method="post" action="/collections/{{ col.id }}/fields" class="stack" data-autosave="quiet">
       <div class="groups" data-groups data-l-name="{{ _('Name of the table, e.g. Source') }}" data-l-column="{{ _('Column') }}" data-l-add-column="{{ _('Column') }}" data-l-multiple="{{ _('several rows allowed') }}" data-l-remove="{{ _('Remove') }}" data-l-free="{{ _('free text') }}" data-l-type="{{ _('What the column holds: free text or an entry of a list') }}" data-lists="{{ list_names|tojson|forceescape }}">
         <p class="muted">{{ _("A table with several columns on every thing, e.g. supplier | order number | URL. With “several rows allowed” one row per supplier can be added.") }}</p>
         <p class="muted">{{ _("A column can hold an entry of a list instead of free text, e.g. the supplier from the list “Suppliers”. With an address in the list entry, the thing gets a link to search the order number there.") }} <a href="/lists">{{ _("Lists") }}</a></p>
         <textarea name="repeat_fields" hidden>{{ col.repeat_fields }}</textarea>
         <button type="button" class="group-add">+ {{ _("New table") }}</button>
       </div>
-      <button class="primary">{{ _("Save") }}</button>
+      <button class="primary" data-save>{{ _("Save") }}</button>
     </form>
   </details>
   {% set mine = col_sources[col.id] %}{% set on = mine|map(attribute="source")|list %}
   <details class="col-fields col-sources">
     <summary>{{ _("Fact sources") }}{% if on %} <span class="muted">({{ on|length }})</span>{% endif %}</summary>
-    <form method="post" action="/collections/{{ col.id }}/sources" class="stack">
+    <form method="post" action="/collections/{{ col.id }}/sources" class="stack" data-autosave="quiet">
       {% for e in plugin_errors %}<p class="notice">{{ _("A source in data/sources could not be loaded:") }} {{ e }}</p>{% endfor %}
       <p class="muted">{{ _("Where things of this collection are looked up by barcode or name, to fill in name, values, description, photo and datasheets. A scanned barcode that is not in the inventory yet is looked up there too, and the new thing is suggested for this collection.") }}</p>
       {% for s in catalog %}{% if loop.first or s.group != loop.previtem.group %}<h3 class="source-group">{{ _(s.group) }}</h3>{% endif %}
@@ -55,7 +55,7 @@
         {% set saved = (mine|selectattr("source", "equalto", s.id)|first or {}).get("settings", {}) %}
         {% for name, hint in s.secrets %}<input type="password" name="key_{{ s.id }}_{{ name }}" autocomplete="off" placeholder="{{ _('saved – leave empty to keep it') if saved.get(name) else _(hint) }}" aria-label="{{ _(hint) }}">{% endfor %}</span></label>
       {% endfor %}
-      <button class="primary">{{ _("Save") }}</button>
+      <button class="primary" data-save>{{ _("Save") }}</button>
     </form>
   </details>
   </section>

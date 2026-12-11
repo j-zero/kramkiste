@@ -3,8 +3,8 @@
 {% block content %}
 <h1>{{ _("Drafts") }} <small class="muted">{{ drafts|length }}</small></h1>
 {% if drafts %}
-<p class="muted">{{ _("Fill in the rows and save them all at once. Leave the place empty to keep it.") }}</p>
-<form method="post" action="/drafts" class="drafts">
+<p class="muted">{{ _("Changes are saved right away. Leave the place empty to keep it.") }}</p>
+<form method="post" action="/drafts" class="drafts" data-autosave="quiet">
   <div class="draft-row head"><span></span><span>{{ _("Name") }}</span><span>{{ _("Kind") }}</span><span>{{ _("Quantity") }}</span><span>{{ _("Template") }}</span><span>{{ _("Place") }}</span><span>{{ _("Finished") }}</span></div>
   {% for d in drafts %}
   <div class="draft-row">
@@ -14,14 +14,14 @@
     <select name="kind_{{ d.id }}" aria-label="{{ _('Kind') }}">{% for k in kinds %}<option value="{{ k }}" {{ "selected" if k == d.kind }}>{{ _(kind_label[k]) }}</option>{% endfor %}</select>
     <input name="qty_{{ d.id }}" value="{{ d.quantity }}" autocomplete="off" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}">
     <select name="tpl_{{ d.id }}" aria-label="{{ _('Template') }}"><option value="">{{ _("(none)") }}</option>{% for t in vtemplates %}<option value="{{ t.id }}" {{ "selected" if t.id == d.vtemplate_id }}>{{ t.name }}</option>{% endfor %}</select>
-    <input name="place_{{ d.id }}" list="place-paths" placeholder="{{ d.path or _('Place') }}" aria-label="{{ _('Place') }}" autocomplete="off">
-    <label class="check"><input type="checkbox" name="done_{{ d.id }}" value="1"> <span class="narrow-only">{{ _("Finished") }}</span></label>
+    <input name="place_{{ d.id }}" data-reload list="place-paths" placeholder="{{ d.path or _('Place') }}" aria-label="{{ _('Place') }}" autocomplete="off">
+    <label class="check"><input type="checkbox" name="done_{{ d.id }}" value="1" data-reload> <span class="narrow-only">{{ _("Finished") }}</span></label>
   </div>
   {% endfor %}
   <datalist id="place-paths">{% for p in places %}<option value="{{ p }}">{% endfor %}</datalist>
   <div class="actions savebar">
-    <button class="primary">{{ _("Save") }}</button>
-    <button name="finish_all" value="1">{{ _("Save and finish all") }}</button>
+    <button class="primary" data-save>{{ _("Save") }}</button>
+    <button name="finish_all" value="1">{{ _("Finish all") }}</button>
   </div>
 </form>
 {% else %}

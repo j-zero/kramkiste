@@ -402,6 +402,15 @@ dialog.lightbox img { touch-action: none; user-select: none; -webkit-user-drag: 
 dialog.lightbox.zoomed { cursor: grab; }
 dialog.lightbox .lightbox-close { position: fixed; top: .6rem; right: .6rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; font-size: 1.4rem;
   background: var(--card); color: var(--text); border: 1px solid var(--line); padding: 0; }
+/* slide show: ‹ › at the sides, "2 / 5" below */
+dialog.lightbox .lightbox-nav { position: fixed; top: 50%; transform: translateY(-50%); width: 3rem; height: 4.5rem; border-radius: 10px;
+  font-size: 2.4rem; line-height: 1; padding: 0 0 .3rem; background: rgba(0, 0, 0, .45); color: #fff; border: 1px solid rgba(255, 255, 255, .25); cursor: pointer; }
+dialog.lightbox .lightbox-nav:hover { background: rgba(0, 0, 0, .7); }
+dialog.lightbox .lightbox-nav.prev { left: .5rem; }
+dialog.lightbox .lightbox-nav.next { right: .5rem; }
+dialog.lightbox.zoomed .lightbox-nav { display: none; }
+dialog.lightbox .lightbox-count { position: fixed; bottom: .8rem; left: 50%; transform: translateX(-50%); color: #fff;
+  background: rgba(0, 0, 0, .55); padding: .2rem .7rem; border-radius: 999px; font-size: .95rem; pointer-events: none; }
 /* Grid cells: the box is the cell, with a small pencil to rename in place */
 .compgrid .cell { position: relative; display: flex; min-height: 3.4rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .compgrid .cell:hover { border-color: var(--accent); }
@@ -713,6 +722,13 @@ dialog.thing-dialog .pick-title { flex-basis: 100%; }
 /* Cropping */
 .cropwrap { position: relative; display: inline-block; max-width: 100%; touch-action: none; user-select: none; cursor: crosshair; line-height: 0; }
 .cropwrap img { max-width: 100%; max-height: 75vh; display: block; }
+/* sized by the script to the picture as shown: the picture fills it exactly */
+.cropwrap[style*="width"] img { width: 100%; height: 100%; max-width: none; max-height: none; }
+.crop-handle { position: absolute; width: 14px; height: 14px; background: var(--accent); border: 2px solid #000; border-radius: 3px; transform: translate(-50%, -50%); }
+.crop-handle.nw { left: 0; top: 0; } .crop-handle.n { left: 50%; top: 0; } .crop-handle.ne { left: 100%; top: 0; }
+.crop-handle.e { left: 100%; top: 50%; } .crop-handle.se { left: 100%; top: 100%; } .crop-handle.s { left: 50%; top: 100%; }
+.crop-handle.sw { left: 0; top: 100%; } .crop-handle.w { left: 0; top: 50%; }
+.crop-handle.n, .crop-handle.s, .crop-handle.e, .crop-handle.w { width: 10px; height: 10px; }
 .cropbox { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55); cursor: move; pointer-events: none; }
 .cropwrap { overflow: hidden; }
 /* Drawings */
@@ -891,6 +907,7 @@ section.fact-card > div { flex: 1 1 12rem; min-width: 0; }
 .photo-editor { position: fixed; inset: 0; z-index: 1000; background: #111; display: flex; flex-direction: column; padding: .8rem; gap: .5rem; }
 .photo-editor .pe-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .photo-editor .cropwrap img { max-height: calc(100vh - 11rem); max-width: calc(100vw - 1.6rem); }
+.photo-editor .cropwrap[style*="width"] img { max-width: none; max-height: none; }
 .photo-editor .pe-hint { margin: 0; text-align: center; color: #ccc; font-size: .85rem; }
 .photo-editor .pe-bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .photo-editor .pe-bar [data-left], .photo-editor .pe-bar [data-right] { font-size: 1.4rem; width: 3rem; padding: .3rem 0; }
@@ -944,3 +961,9 @@ dialog.chooser .result .pill.other-col, .picker-list .pill.other-col { font-size
 .same-thing .same-place p { margin: .2rem 0 .5rem; font-size: 1.1rem; }
 .same-thing .same-place small { display: block; font-size: .85rem; }
 .same-thing .actions { margin: .6rem 0 0; }
+/* forms that save themselves: a short note at the bottom */
+.autosave-note { position: fixed; left: 50%; bottom: 1.2rem; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: .35rem .9rem;
+  box-shadow: 0 4px 14px rgba(0,0,0,.3); transition: opacity .2s, transform .2s; z-index: 50; font-size: .95rem; }
+.autosave-note.show { opacity: 1; transform: translate(-50%, 0); }
+.autosave-note.bad { border-color: #d9534f; color: #f2b8b5; }

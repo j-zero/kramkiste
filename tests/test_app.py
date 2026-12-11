@@ -511,7 +511,7 @@ def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
     assert seen["n"] == 2 and seen["text"] == "20 pieces"
     row = db.item(db.connect(), item_id)
     assert (row["name"], row["quantity"], row["draft"]) == ("Gadget", "20", 1)
-    assert "Finish draft" in client.get(f"/i/{item_id}").text and "Delete draft" in client.get(f"/i/{item_id}").text and "Save and finish draft" in client.get(f"/i/{item_id}/edit").text
+    assert "Finish draft" in client.get(f"/i/{item_id}").text and "Delete draft" in client.get(f"/i/{item_id}").text and 'name="finish"' in client.get(f"/i/{item_id}/edit").text
     client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20"})
     assert db.item(db.connect(), item_id)["draft"] == 1                         # plain saving keeps the draft
     client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20", "finish": "1"})
@@ -871,6 +871,27 @@ def test_scan_result_codes_barcodes_and_text(client, monkeypatch):
     assert "/scan/analyze" in scan
 
 
+def test_forms_save_themselves(client):
+    """Changes are saved without a Save button: the forms carry data-autosave, Save is only for browsers without scripts."""
+    from app import db
+    con = db.connect()
+    place = db.create(con, "place", "Zzshelf", None, "", "")
+    thing = db.create(con, "thing", "Zzauto", place, "", "2")
+    draft = db.create(con, "thing", "Zzdraft", None, "", ""); con.execute("UPDATE item SET draft=1 WHERE id=?", (draft,)); con.commit(); con.close()
+    page = client.get(f"/i/{thing}").text
+    assert 'class="stack stock-add" data-autosave' in page and "data-choice" in page and 'stock/move" class="stack stock-move" hidden data-autosave' in page
+    edit = client.get(f"/i/{thing}/edit").text
+    assert 'data-autosave="quiet"' in edit and "data-done" in edit and "Save, keep as draft" not in edit
+    assert 'name="finish"' in client.get(f"/i/{draft}/edit").text
+    drafts = client.get("/drafts").text
+    assert 'data-autosave="quiet"' in drafts and "data-reload" in drafts and "Finish all" in drafts
+    # the quiet save is an ordinary post: it saves and leaves the draft a draft
+    client.post(f"/i/{thing}/edit", data={"name": "Zzauto2", "kind": "thing", "quantity": "3", "has_place": "1", "parent_id": str(place),
+                                          "parent_text": "Zzshelf", "description": "d", "has_warning": "1", "warning": ""}, headers={"X-Fetch": "1"})
+    con = db.connect(); it = db.item(con, thing); con.close()
+    assert (it["name"], it["quantity"], it["parent_id"]) == ("Zzauto2", "3", place)
+
+
 def test_scan_same_thing_asks_to_put_it_where_it_lies(client, monkeypatch):
     from app import ai, db
     con = db.connect()
@@ -910,7 +931,7 @@ def test_series_mode_drafts_table_and_place_by_exact_name(client):
     assert draft is not None
     client.post("/series/stop"); client.cookies.delete("series")
     page = client.get("/drafts").text
-    assert f'name="name_{draft["id"]}"' in page and "Save and finish all" in page and "Qbox B" in page
+    assert f'name="name_{draft["id"]}"' in page and "Finish all" in page and "data-autosave" in page and "Qbox B" in page
     # "Qbox B" is found although "Qbox A" shares a word with it
     r = client.post("/drafts", data={"ids": str(draft["id"]), f"name_{draft['id']}": "Qthing one", f"kind_{draft['id']}": "thing",
                                      f"qty_{draft['id']}": "7", f"place_{draft['id']}": "Qbox B", f"done_{draft['id']}": "1"})

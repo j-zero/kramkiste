@@ -19,8 +19,8 @@
   <button class="primary">{{ _("Create a new item with this code") }}</button></form>
 </div>
 <h2>{{ _("Or stick it on something that already exists") }}</h2>
-<form method="post" action="/c/{{ code }}/assign" class="stack">
+<form method="post" action="/c/{{ code }}/assign" class="stack" data-autosave>
   {{ picker(_, "target_id", "target_text", _("Name of the item"), 0) }}
-  <button>{{ _("Assign code") }}</button>
+  <button data-save>{{ _("Assign code") }}</button>
 </form>
 {% endblock %}

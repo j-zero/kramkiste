@@ -445,6 +445,15 @@ document.querySelectorAll(".row-wrap").forEach((wrap) => {
     input.select();
   });
   form.querySelector(".cancel").addEventListener("click", close);
+  // leaving the field saves (Cancel and Escape do not)
+  let cancelling = false;
+  form.querySelector(".cancel").addEventListener("pointerdown", () => { cancelling = true; });
+  form.querySelector("input").addEventListener("blur", (e) => {
+    const input = e.target;
+    if (form.hidden || cancelling || (e.relatedTarget && form.contains(e.relatedTarget))) { cancelling = false; return; }
+    if (!input.value.trim() || input.value.trim() === input.defaultValue.trim()) { close(); return; }
+    form.requestSubmit();
+  });
   let viaEnter = false;
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); viaEnter = e.key === "Enter"; });
   // Save without reloading, so the page stays where it is. Enter goes on to the next row's name.
@@ -565,6 +574,7 @@ document.querySelectorAll(".picker").forEach((picker) => {
           if (!(await askCollection(picker, hit))) return;
           idInput.value = hit.id;
           textInput.value = hit.path ? `${hit.path} › ${hit.name}` : hit.name;
+          picker.dispatchEvent(new CustomEvent("picked", { bubbles: true, detail: hit }));
         });
         return button;
       }));
@@ -586,6 +596,7 @@ document.querySelectorAll(".picker").forEach((picker) => {
     idInput.value = item ? item.id : "";
     textInput.value = item ? item.path : "";
     remember(idInput.value, textInput.value);
+    if (item) picker.dispatchEvent(new CustomEvent("picked", { bubbles: true, detail: item }));
     return true;
   };
   open.addEventListener("click", () => chooseStorage(picker, take));
@@ -595,7 +606,8 @@ document.querySelectorAll(".picker").forEach((picker) => {
     const scan = Object.assign(document.createElement("button"), { type: "button", className: "picker-scan", textContent: picker.dataset.scan });
     scan.dataset.notfound = picker.dataset.notfound;
     onLabel(scan, (code) => chooseStorage(picker, async (item) => {
-      if ((await take(item)) && item && picker.dataset.scanSubmit !== undefined) picker.closest("form").requestSubmit();
+      const form = picker.closest("form");
+      if ((await take(item)) && item && picker.dataset.scanSubmit !== undefined && !form.hasAttribute("data-autosave")) form.requestSubmit();
     }, code));
     picker.append(scan);
   }
@@ -1018,6 +1030,7 @@ document.querySelectorAll("[data-qty-stepper]").forEach((box) => {
   box.querySelectorAll("[data-qty-step]").forEach((b) => b.addEventListener("click", () => {
     input.value = shiftQuantity(input.value, Number(b.dataset.qtyStep));
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));     // a form that saves itself saves it
   }));
 });
 
@@ -1326,7 +1339,7 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
 // Photos open in an overlay on the same page; a tap, the × or Escape closes it, arrows go through the photos.
 (() => {
   const isPhoto = (a) => a && /^\/media\//.test(a.getAttribute("href") || "") && a.querySelector("img");
-  let dialog, image, links = [], index = 0;
+  let dialog, image, prev, next, count, links = [], index = 0;
   // zoom: two fingers (or the wheel, or a double tap) make it larger, one finger then moves it
   let scale = 1, tx = 0, ty = 0, moved = false;
   const pointers = new Map();
@@ -1350,12 +1363,20 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
     apply();
   };
   const reset = () => { scale = 1; tx = 0; ty = 0; if (image) apply(); };
-  const show = (i) => { index = (i + links.length) % links.length; reset(); image.src = links[index].getAttribute("href"); };
+  const show = (i) => {
+    index = (i + links.length) % links.length;
+    reset();
+    image.src = links[index].getAttribute("href");
+    const many = links.length > 1;
+    prev.hidden = next.hidden = count.hidden = !many;
+    count.textContent = `${index + 1} / ${links.length}`;
+    if (many) [index + 1, index - 1].forEach((n) => { new Image().src = links[(n + links.length) % links.length].getAttribute("href"); });
+  };
   const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const middle = () => { const [a, b] = [...pointers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   const wire = () => {
     dialog.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".lightbox-close")) return;
+      if (e.target.closest(".lightbox-close, .lightbox-nav")) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) { moved = false; gesture = { x: e.clientX, y: e.clientY, tx, ty }; }
       if (pointers.size === 2) { const m = middle(); gesture = { pinch: true, d: spread(), scale, x: m.x, y: m.y, tx, ty }; moved = true; }
@@ -1400,12 +1421,21 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
       image = document.createElement("img");
       const close = Object.assign(document.createElement("button"), { type: "button", className: "lightbox-close", textContent: "×" });
       close.setAttribute("aria-label", "Close");
-      dialog.append(image, close);
+      // a slide show: ‹ › (also the arrow keys and a swipe) go through the photos of the page
+      prev = Object.assign(document.createElement("button"), { type: "button", className: "lightbox-nav prev", textContent: "‹" });
+      next = Object.assign(document.createElement("button"), { type: "button", className: "lightbox-nav next", textContent: "›" });
+      prev.setAttribute("aria-label", "←");
+      next.setAttribute("aria-label", "→");
+      prev.addEventListener("click", () => show(index - 1));
+      next.addEventListener("click", () => show(index + 1));
+      count = Object.assign(document.createElement("span"), { className: "lightbox-count" });
+      dialog.append(image, close, prev, next, count);
       wire();
       // a tap closes; not after zooming or moving, and a double tap only zooms
       let pending = null;
       dialog.addEventListener("click", (e) => {
         if (e.target.closest(".lightbox-close")) { dialog.close(); return; }
+        if (e.target.closest(".lightbox-nav")) return;
         if (moved) { moved = false; return; }
         clearTimeout(pending);
         if (e.detail > 1) return;
@@ -1418,8 +1448,10 @@ document.querySelectorAll("[data-fill-things]").forEach((button) => {
       });
       document.body.append(dialog);
     }
-    links = [...document.querySelectorAll("a")].filter(isPhoto);
-    show(Math.max(0, links.indexOf(link)));
+    // every photo once (the main photo is also in the list of photos), in the order of the page
+    const seen = new Set();
+    links = [...document.querySelectorAll("a")].filter(isPhoto).filter((a) => !seen.has(a.getAttribute("href")) && seen.add(a.getAttribute("href")));
+    show(Math.max(0, links.findIndex((a) => a.getAttribute("href") === link.getAttribute("href"))));
     dialog.showModal();
   });
 })();
@@ -2011,31 +2043,78 @@ document.querySelectorAll("[data-autosubmit-files] input[type=file]").forEach((i
 // Cropping: drag a frame over the photo (finger or mouse); a drag inside the frame moves it.
 // rect holds parts of the picture (0…1); show() puts the frame where rect says.
 function frameDrag(wrap, rect, show) {
+  // The frame sits exactly on the picture: the wrapper gets the size the picture is shown in (fitting the room
+  // around it), again whenever the window changes. The frame is kept in parts of the picture, so it stays on it.
+  const img = wrap.querySelector("img");
+  const fit = () => {
+    if (!img.naturalWidth) return;
+    const room = wrap.parentElement;
+    const maxW = room.clientWidth || innerWidth;
+    const editor = wrap.closest(".photo-editor .pe-stage");
+    const maxH = editor ? editor.clientHeight : innerHeight * 0.75;
+    const aspect = img.naturalWidth / img.naturalHeight;
+    const w = Math.max(40, Math.min(maxW, maxH * aspect));
+    Object.assign(wrap.style, { width: `${Math.round(w)}px`, height: `${Math.round(w / aspect)}px` });
+    show();
+  };
+  img.addEventListener("load", fit);
+  if (img.complete) fit();
+  new ResizeObserver(fit).observe(wrap.parentElement);
+  addEventListener("resize", fit);
+
+  // Corners and edges of a frame are handles: dragging one changes the size, the other side stays.
+  const box = wrap.querySelector(".cropbox");
+  if (box && !box.querySelector(".crop-handle")) ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach((h) => box.append(Object.assign(document.createElement("span"), { className: `crop-handle ${h}` })));
   const at = (e) => {
     const r = wrap.getBoundingClientRect();
     return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
   };
-  let start = null, moving = null;
+  const handleAt = (e) => {
+    const r = wrap.getBoundingClientRect();
+    const reach = e.pointerType === "touch" ? 28 : 14;
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const L = rect.x * r.width, R = (rect.x + rect.w) * r.width, T = rect.y * r.height, B = (rect.y + rect.h) * r.height;
+    const inY = py > T - reach && py < B + reach, inX = px > L - reach && px < R + reach;
+    const v = Math.abs(py - T) < reach && inX ? "n" : Math.abs(py - B) < reach && inX ? "s" : "";
+    const h = Math.abs(px - L) < reach && inY ? "w" : Math.abs(px - R) < reach && inY ? "e" : "";
+    return v + h;
+  };
+  const cursors = { n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize" };
+  let start = null, moving = null, sizing = null;
   wrap.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     wrap.setPointerCapture(e.pointerId);
     const p = at(e);
+    const handle = handleAt(e);
     const inside = p.x > rect.x && p.x < rect.x + rect.w && p.y > rect.y && p.y < rect.y + rect.h && rect.w < 0.999;
-    if (inside) moving = { dx: p.x - rect.x, dy: p.y - rect.y };
+    if (handle) sizing = { handle, left: rect.x, top: rect.y, right: rect.x + rect.w, bottom: rect.y + rect.h };
+    else if (inside) moving = { dx: p.x - rect.x, dy: p.y - rect.y };
     else start = p;
   });
   wrap.addEventListener("pointermove", (e) => {
     const p = at(e);
-    if (moving) {
+    if (sizing) {
+      const s = { ...sizing }, MIN = 0.02;
+      if (s.handle.includes("w")) s.left = Math.min(p.x, s.right - MIN);
+      if (s.handle.includes("e")) s.right = Math.max(p.x, s.left + MIN);
+      if (s.handle.includes("n")) s.top = Math.min(p.y, s.bottom - MIN);
+      if (s.handle.includes("s")) s.bottom = Math.max(p.y, s.top + MIN);
+      Object.assign(rect, { x: s.left, y: s.top, w: s.right - s.left, h: s.bottom - s.top });
+      show();
+    } else if (moving) {
       rect.x = Math.min(1 - rect.w, Math.max(0, p.x - moving.dx));
       rect.y = Math.min(1 - rect.h, Math.max(0, p.y - moving.dy));
       show();
     } else if (start) {
       Object.assign(rect, { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) });
       show();
+    } else {
+      const handle = handleAt(e);
+      const inside = p.x > rect.x && p.x < rect.x + rect.w && p.y > rect.y && p.y < rect.y + rect.h && rect.w < 0.999;
+      wrap.style.cursor = handle ? cursors[handle] : inside ? "move" : "";
     }
   });
-  const end = () => { start = null; moving = null; };
+  const end = () => { start = null; moving = null; sizing = null; };
   wrap.addEventListener("pointerup", end);
   wrap.addEventListener("pointercancel", end);
 }
@@ -2297,3 +2376,95 @@ document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("clic
   try { await navigator.clipboard.writeText(b.dataset.copy); } catch (e) { input?.select(); document.execCommand?.("copy"); }
   b.textContent = "✓";
 }));
+
+// Forms that save themselves: no Save button, a change is saved at once.
+//   data-autosave          the form is sent as usual, the page comes back where it was (place, quantity, grid …)
+//   data-autosave="quiet"  sent in the background, the page stays as it is; a short "Saved" shows
+// A chosen place (picker) counts as a change; typing in the place field does not until one is chosen.
+// Buttons with data-save are only for browsers without scripts. Buttons with a name (finish, rotate …) stay
+// actions of their own. data-choice buttons: two ways to save, asked about when a place is chosen.
+// A field with data-reload sends a quiet form the usual way (it changes what the page shows).
+const autosaveNote = (() => {
+  let note, timer;
+  return (text, bad) => {
+    note ??= Object.assign(document.createElement("div"), { className: "autosave-note", role: "status" });
+    if (!note.isConnected) document.body.append(note);
+    note.textContent = text;
+    note.classList.toggle("bad", !!bad);
+    note.classList.add("show");
+    clearTimeout(timer);
+    timer = setTimeout(() => note.classList.remove("show"), bad ? 4000 : 1200);
+  };
+})();
+document.querySelectorAll("button[data-save]").forEach((b) => (b.hidden = true));
+document.querySelectorAll("form[data-autosave]").forEach((form) => {
+  const quiet = form.dataset.autosave === "quiet";
+  const L = document.body.dataset;
+  form.querySelectorAll("[data-choice]").forEach((b) => (b.hidden = true));
+  let timer, chain = Promise.resolve(), sent = false;
+  const choose = async () => {
+    const choices = [...form.querySelectorAll("button[data-choice]")];
+    if (choices.length < 2) return choices[0] || null;
+    const dialog = document.createElement("dialog");
+    dialog.className = "colask";
+    const lead = Object.assign(document.createElement("p"), { className: "lead", textContent: form.dataset.ask || "" });
+    const row = Object.assign(document.createElement("div"), { className: "actions" });
+    const cancel = Object.assign(document.createElement("button"), { type: "button", textContent: L.lCancel || "Cancel" });
+    dialog.append(lead, row);
+    document.body.append(dialog);
+    return new Promise((resolve) => {
+      let picked = null;
+      choices.forEach((c, i) => row.append(Object.assign(document.createElement("button"), {
+        type: "button", className: i ? "" : "primary", textContent: c.textContent.trim(),
+        onclick: () => { picked = c; dialog.close(); } })));
+      cancel.onclick = () => dialog.close();
+      row.append(cancel);
+      dialog.onclose = () => { dialog.remove(); resolve(picked); };
+      dialog.showModal();
+    });
+  };
+  const submit = async (picking) => {
+    clearTimeout(timer);
+    if (!quiet && sent) return;
+    let by = null;
+    if (picking && form.querySelector("button[data-choice]")) {
+      by = await choose();
+      if (!by) return;
+    }
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+    if (!quiet) sent = true;
+    form.requestSubmit(by || undefined);
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(submit, 700); };
+  form.addEventListener("change", (e) => {
+    const picker = e.target.closest(".picker");
+    if (picker && e.target.value.trim()) return;                 // half typed: wait until a place is chosen
+    if (quiet && e.target.matches("[data-reload]")) { form.dataset.reloadOnce = "1"; }
+    submit();
+  });
+  form.addEventListener("picked", () => submit(true));
+  if (quiet) {
+    // editors built of buttons (suggestion chips, rows added or removed, dragged): saved after a moment
+    form.addEventListener("click", (e) => { if (e.target.closest("button[type=button]")) later(); });
+    form.addEventListener("dragend", later);
+    form.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input")) later(); });
+    form.addEventListener("submit", (e) => {
+      if (e.defaultPrevented) return;
+      const by = e.submitter;
+      if (form.dataset.reloadOnce || (by && (by.name || by.hasAttribute("formaction") || by.hasAttribute("data-done")))) return;
+      e.preventDefault();
+      const body = new FormData(form);
+      chain = chain.then(async () => {
+        try {
+          const r = await fetch(form.action, { method: "POST", body, headers: { "X-Fetch": "1" }, keepalive: true });
+          if (!r.ok) throw new Error(r.status);
+          // the message of the page it went to, translated (e.g. a place that was not found); else "Saved"
+          const msg = new URL(r.url, location.href).searchParams.get("msg")
+            ? new DOMParser().parseFromString(await r.text(), "text/html").querySelector("p.msg")?.textContent.trim() : "";
+          autosaveNote(msg || L.lSaved || "✓", false);
+        } catch { autosaveNote(L.lNotSaved || "!", true); }
+      });
+    });
+    addEventListener("pagehide", () => { if (timer) { clearTimeout(timer); timer = null; navigator.sendBeacon(form.action, new FormData(form)); } });
+  }
+});

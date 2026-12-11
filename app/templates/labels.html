@@ -65,7 +65,7 @@
 
 <details id="format" {{ "open" if edit }}>
   <summary>{{ _("Edit format") if edit else _("Define a new format") }}</summary>
-  <form method="post" action="/labels/format" class="stack grid2">
+  <form method="post" action="/labels/format" class="stack grid2"{% if edit %} data-autosave="quiet"{% endif %}>
     <input type="hidden" name="format_id" value="{{ edit.id if edit else '' }}">
     <label class="wide">{{ _("Name") }}<input name="name" value="{{ edit.name if edit else '' }}" required></label>
     {% set fields = [("page_w", _("Page width (mm)"), 210), ("page_h", _("Page height (mm)"), 297),
@@ -77,7 +77,7 @@
     <label>{{ label }}<input name="{{ key }}" type="number" step="{{ '1' if key in ('cols', 'rows') else '0.01' }}" min="0" value="{{ edit[key] if edit else default }}" required></label>
     {% endfor %}
     <label class="check wide"><input type="checkbox" name="cut_lines" value="1" {{ "checked" if edit and edit.cut_lines }}> {{ _("Draw cut lines (plain paper)") }}</label>
-    <button class="primary wide">{{ _("Save") }}</button>
+    <button class="primary wide"{% if edit %} data-save{% endif %}>{{ _("Save") if edit else _("Create") }}</button>
   </form>
 </details>
 {% endblock %}
