@@ -57,6 +57,10 @@
 <div class="banner draftbar"><span class="grow"><strong>{{ _("Draft") }}</strong> · {{ _("check name, place and quantity, then finish it") }}</span>
   <form method="post" action="/i/{{ item.id }}/done"><button class="primary">{{ _("Finish draft") }}</button></form>
   <a class="button" href="/i/{{ item.id }}/edit">{{ _("Edit") }}</a>
+  <form method="post" action="/i/{{ item.id }}/delete"
+        data-confirm="{{ _('Delete this draft and the {n} items inside it?', n=descendants) if descendants else _('Delete this draft?') }}">
+    <button class="danger">{{ _("Delete draft") }}</button>
+  </form>
 </div>
 {% if ai %}
 <form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="draft-ai stack">

@@ -504,7 +504,7 @@ def test_assistant_makes_a_draft_and_finish_fills_it(client, monkeypatch):
     assert seen["n"] == 2 and seen["text"] == "20 pieces"
     row = db.item(db.connect(), item_id)
     assert (row["name"], row["quantity"], row["draft"]) == ("Gadget", "20", 1)
-    assert "Finish draft" in client.get(f"/i/{item_id}").text and "Save and finish draft" in client.get(f"/i/{item_id}/edit").text
+    assert "Finish draft" in client.get(f"/i/{item_id}").text and "Delete draft" in client.get(f"/i/{item_id}").text and "Save and finish draft" in client.get(f"/i/{item_id}/edit").text
     client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20"})
     assert db.item(db.connect(), item_id)["draft"] == 1                         # plain saving keeps the draft
     client.post(f"/i/{item_id}/edit", data={"kind": "thing", "name": "Gadget", "description": "blue", "quantity": "20", "finish": "1"})

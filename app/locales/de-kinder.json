@@ -68,6 +68,8 @@
  "Print labels for contents": "Aufkleber für alles darin drucken",
  "Delete this item and the {n} items inside it?": "Dieses Ding löschen? Die {n} Dinge darin gehen dann auch weg.",
  "Delete this item?": "Dieses Ding löschen?",
+ "Delete this draft?": "Diesen Entwurf löschen?",
+ "Delete this draft and the {n} items inside it?": "Diesen Entwurf löschen? Die {n} Dinge darin gehen dann auch weg.",
  "Labels for": "Aufkleber für",
  "Print the name next to the code": "Namen neben den Code drucken",
  "New blank labels": "Neue leere Aufkleber",
