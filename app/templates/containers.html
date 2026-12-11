@@ -10,13 +10,13 @@
     <a class="row" href="/i/{{ i.id }}">
       <span class="icon">{{ kind_icon[i.kind] }}</span>
       <span class="grow">
-        <strong>{{ i.name }}</strong>{% if i.draft %} <span class="pill draft">{{ _("Draft") }}</span>{% endif %}{% if i.codes %} <span class="pill code">{{ i.codes[0] }}</span>{% endif %}{% if i.compartments %} <span class="pill">{{ i.compartments }} {{ _("Compartments") }}</span>{% endif %}
+        <strong>{{ i.name }}</strong>{% if i.draft %} <span class="pill draft">{{ _("Draft") }}</span>{% endif %}{% if i.type %} <span class="pill">{{ i.type }}</span>{% endif %}{% if i.codes %} <span class="pill code">{{ i.codes[0] }}</span>{% endif %}{% if i.compartments %} <span class="pill">{{ i.compartments }} {{ _("Compartments") }}</span>{% endif %}
         {% if i.path %}<small>{{ i.path }}</small>{% endif %}
         <small class="muted">{% if i.inside %}{{ i.inside[:8]|join(", ") }}{% if i.inside|length > 8 %} … (+{{ i.inside|length - 8 }}){% endif %}{% else %}{{ _("empty") }}{% endif %}</small>
       </span>
       {% if i.image %}<img class="thumb" src="/media/{{ i.image }}" alt="" loading="lazy">{% endif %}
     </a></div>
-  {% else %}<p class="muted">{{ _("No containers yet.") }}</p>{% endfor %}
+  {% else %}<p class="muted">{{ _("No {name} yet.", name=box_words) if container_types else _("No containers yet.") }}</p>{% endfor %}
 </div>
 {% include "_bulk.html" %}
 {% endblock %}

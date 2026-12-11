@@ -5,7 +5,7 @@
 <p>{{ _("This code is not in use yet.") }}{% if not known %} {{ _("It was not printed by this system, but it can still be used.") }}{% endif %}</p>
 <div data-kindscope>
 <p class="kindpick-q">{{ _("What do you want to create?") }}</p>
-{{ kindpick(_, [("container", _("Container")), ("thing", _("Thing"))], "container", true) }}
+{{ kindpick(_, pick_kinds[1:], "container", true) }}
 {% if ai %}
 <form method="post" action="/assistant" enctype="multipart/form-data" class="assist" data-auto-submit data-busy="{{ _('Working…') }}">
   <label class="button big assist-btn">{{ icon_ai(30) }} {{ _("Photograph the contents") }}

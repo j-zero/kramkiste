@@ -2448,6 +2448,19 @@ def test_sources_with_keys_read_their_answers(monkeypatch):
             "release_date": "1999-03-30", "overview": "Thomas Anderson …", "poster_path": "/p.jpg"}, {"media_type": "person", "name": "Keanu"}]},
         "rebrickable.com/api/v3/lego/sets/": {"results": [{"set_num": "10497-1", "name": "Galaxy Explorer", "year": 2022, "num_parts": 1254,
             "set_img_url": "https://cdn.rebrickable.com/10497-1.jpg", "set_url": "https://rebrickable.com/sets/10497-1/"}]},
+        "rebrickable.com/api/v3/lego/parts/": {"results": [{"part_num": "3001", "name": "Brick 2 x 4", "part_img_url": "https://cdn.rebrickable.com/3001.jpg",
+            "part_url": "https://rebrickable.com/parts/3001/", "external_ids": {"BrickLink": ["3001"]}}]},
+        "rebrickable.com/api/v3/lego/minifigs/": {"results": [{"set_num": "fig-000001", "name": "Luke Skywalker", "num_parts": 4,
+            "set_img_url": "https://cdn.rebrickable.com/fig1.jpg", "set_url": "https://rebrickable.com/minifigs/fig-000001/"}]},
+        "brickset.com/api/v3.asmx/getSets": {"status": "success", "matches": 1, "sets": [{"number": "75192", "numberVariant": 1,
+            "name": "Millennium Falcon", "year": 2017, "theme": "Star Wars", "subtheme": "Ultimate Collector Series", "pieces": 7541, "minifigs": 8,
+            "image": {"imageURL": "https://images.brickset.com/sets/images/75192-1.jpg"}, "bricksetURL": "https://brickset.com/sets/75192-1",
+            "LEGOCom": {"DE": {"retailPrice": 849.99}}, "barcode": {"EAN": "5702015869935"}, "ageRange": {"min": 16},
+            "extendedData": {"description": "<p>The <b>biggest</b> Falcon</p>"}}]},
+        "api.bricklink.com/api/store/v1/items/SET/75192-1/price": {"meta": {"code": 200}, "data": {"avg_price": "712.5000", "currency_code": "EUR"}},
+        "api.bricklink.com/api/store/v1/items/SET/75192-1": {"meta": {"code": 200}, "data": {"no": "75192-1", "name": "Millennium Falcon - UCS (2nd edition)",
+            "type": "SET", "year_released": 2017, "weight": "13140.00", "image_url": "//img.bricklink.com/SL/75192-1.jpg", "description": ""}},
+        "api.bricklink.com/api/store/v1/items/MINIFIG/sw0001a": {"meta": {"code": 401, "message": "BAD_OAUTH_REQUEST"}},
         "perenual.com/api/v2/species-list": {"data": [{"id": 1, "common_name": "european silver fir", "scientific_name": ["Abies alba"],
             "family": "Pinaceae", "default_image": {"medium_url": "https://perenual.com/fir.jpg"}}]},
     }
@@ -2481,6 +2494,23 @@ def test_sources_with_keys_read_their_answers(monkeypatch):
     assert len(films) == 1 and films[0].title == "Matrix (1999)" and films[0].image_url.endswith("/w500/p.jpg")
     assert next(kw for url, kw in seen if "themoviedb" in url)["params"]["api_key"] == "v3key"
     assert first("rebrickable", "Galaxy Explorer", {"api_key": "k"}).title == "LEGO 10497-1 Galaxy Explorer"
+    parts = sources.lookup("rebrickable_parts", "fig-000001", {"api_key": "k"}, t, "de")
+    assert [p.title for p in parts] == ["LEGO Luke Skywalker", "LEGO Brick 2 x 4"] and ("Part number", "3001") in parts[1].facts
+    falcon = first("brickset", "Millennium Falcon", {"api_key": "bs"})
+    assert falcon.title == "LEGO 75192-1 Millennium Falcon" and falcon.barcode == "5702015869935" and falcon.description == "The biggest Falcon"
+    assert ("LEGO theme", "Star Wars › Ultimate Collector Series") in falcon.facts and ("Retail price", "849,99 €") in falcon.facts
+    assert json.loads(next(kw for url, kw in seen if "brickset" in url)["params"]["params"])["query"] == "Millennium Falcon"
+    keys = {"consumer_key": "ck", "consumer_secret": "cs", "token_value": "tv", "token_secret": "ts"}
+    bl = sources.lookup("bricklink", "75192", keys, t, "de")
+    assert len(bl) == 1 and bl[0].title == "LEGO 75192-1 Millennium Falcon - UCS (2nd edition)" and bl[0].image_url == "https://img.bricklink.com/SL/75192-1.jpg"
+    assert ("Weight", "13140 g") in bl[0].facts and ("Average price (new, sold)", "712,50 EUR") in bl[0].facts
+    assert bl[0].url == "https://www.bricklink.com/v2/catalog/catalogitem.page?S=75192-1"
+    auth = next(kw for url, kw in seen if "bricklink" in url)["headers"]["Authorization"]
+    assert auth.startswith('OAuth realm=""') and 'oauth_consumer_key="ck"' in auth and 'oauth_token="tv"' in auth and "oauth_signature=" in auth
+    assert sources._oauth1("GET", "https://x.example/a", {"b": "c d"}, "k", "s", "t", "u") != sources._oauth1("GET", "https://x.example/a", {"b": "c"}, "k", "s", "t", "u")
+    with pytest.raises(sources.SourceError, match="address of this server"):
+        sources.lookup("bricklink", "sw0001a", keys, t, "de")
+    assert sources.lookup("bricklink", "Millennium Falcon", keys, t, "de") == []                 # numbers only
     fir = first("perenual", "fir", {"api_key": "k"})
     assert fir.title == "European silver fir" and ("Botanical name", "Abies alba") in fir.facts
     mate = first("opengtindb", "4029764001807", {"user_id": "400000000"})
@@ -2791,3 +2821,71 @@ def test_a_place_belongs_to_no_collection_even_when_its_kind_changes(client):
     db.update(con, it, "container", "Zzrollcontainer", "", "")      # and back: a box needs a collection
     assert db.item(con, it)["collection_id"]
     con.commit(); con.close()
+
+
+def test_container_types_of_a_collection(client):
+    con = db.connect()
+    lego = con.execute("INSERT INTO collection(name) VALUES('Zzlego')").lastrowid
+    con.commit()
+    client.post("/collections/switch", data={"cid": str(lego), "back": "/"})
+    new_id = lambda r: int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    old = new_id(client.post("/new", data={"kind": "container", "name": "Xt falcon"}))
+    assert "By container" in client.get("/inventory?by=container").text
+    # one type: it replaces the word container, for the containers that are there already too
+    client.post(f"/collections/{lego}/types", data={"types": "Set | Sets"})
+    assert "By Set (1)" in client.get("/inventory?by=container").text
+    assert '<p class="muted">Set' in client.get(f"/i/{old}").text
+    assert "New: Set" in client.get("/new?kind=container").text
+    assert re.search(r'value="container"[^>]*> Set</label>', client.get("/new").text)
+    # several types: one is chosen when creating and can be changed
+    client.post(f"/collections/{lego}/types", data={"types": "Set | Sets\nBag | Bags"})
+    page = client.get("/new?kind=container:Bag").text
+    assert "New: Bag" in page and '<option value="container:Bag" selected>' in page
+    bag = new_id(client.post("/new", data={"kind": "container:Bag", "name": "Xt spares"}))
+    assert db.item(db.connect(), bag)["ctype"] == "Bag" and db.item(db.connect(), old)["ctype"] == "Set"
+    assert '<p class="muted">Bag' in client.get(f"/i/{bag}").text
+    listing = client.get("/inventory?by=container").text
+    assert "By container (2)" in listing and '<span class="pill">Bag</span>' in listing
+    client.post(f"/i/{bag}/edit", data={"kind": "container", "name": "Xt spares"})
+    assert db.item(db.connect(), bag)["ctype"] == ""
+    assert '<option value="container" selected>Set</option>' in client.get(f"/i/{bag}/edit").text
+    # a renamed type takes its containers along; a thing has no type
+    client.post(f"/i/{bag}/edit", data={"kind": "container:Bag", "name": "Xt spares"})
+    client.post(f"/collections/{lego}/types", data={"types": "Set | Sets\nPouch"})
+    assert db.item(db.connect(), bag)["ctype"] == "Pouch"
+    client.post(f"/i/{bag}/edit", data={"kind": "thing", "name": "Xt spares"})
+    assert db.item(db.connect(), bag)["ctype"] == ""
+    # another collection keeps the plain word
+    other = db.connect().execute("SELECT id FROM collection WHERE id!=?", (lego,)).fetchone()
+    if other:
+        client.post("/collections/switch", data={"cid": str(other[0]), "back": "/"})
+        assert "By container" in client.get("/inventory?by=container").text
+
+
+def test_parts_list_says_where_the_parts_lie(client, monkeypatch):
+    from app import ai, bom
+    assert bom.parse("10x resistor 10k\n100 nF capacitor\nLED red x3\n- 2 NE5532") == [
+        {"qty": 10.0, "name": "resistor 10k", "refs": "", "mpn": ""}, {"qty": 1.0, "name": "100 nF capacitor", "refs": "", "mpn": ""},
+        {"qty": 3.0, "name": "LED red", "refs": "", "mpn": ""}, {"qty": 2.0, "name": "NE5532", "refs": "", "mpn": ""}]
+    rows = bom.parse('Reference,Value,Footprint,MPN\n"R1,R2,R3",10k,0805,\nU1,NE5532,DIP-8,NE5532P\n')
+    assert [(r["qty"], r["name"], r["refs"], r["mpn"]) for r in rows] == [(3.0, "10k 0805", "R1,R2,R3", ""), (1.0, "NE5532 DIP-8", "U1", "NE5532P")]
+    new_id = lambda r: int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    shelf = new_id(client.post("/new", data={"kind": "place", "name": "Xb shelf"}))
+    box = new_id(client.post("/new", data={"kind": "container", "name": "Xb box", "parent_id": str(shelf), "code": "XB42"}))
+    client.post("/new", data={"kind": "thing", "name": "Xbresistor 10k", "quantity": "4", "parent_id": str(box)})
+    client.post("/new", data={"kind": "thing", "name": "Xbopamp NE5532", "quantity": "8", "parent_id": str(shelf)})
+    page = client.post("/bom", data={"text": "10x Xbresistor 10k\n2x Xbopamp NE5532\n1x Xbopamp NE5532 SMD\n5x Xbnothing"}).text
+    assert "4 parts: 1 in stock, 1 too few, 1 only similar, 1 missing." in page
+    rows = re.findall(r'<div class="bom-row (\w+)">(.*?)</div>\s*(?=<div class="bom-row|</div>\s*<p|</div>\s*</main)', page, re.S)
+    assert [r[0] for r in rows] == ["short", "ok", "similar", "missing"]
+    assert "Xb shelf › Xb box" in rows[0][1] and "XB42" in rows[0][1] and "Xbresistor 10k</a>" in rows[0][1]
+    # a CSV export as a file, and a photo read by the AI (it comes back as text to correct)
+    csv_file = ("file", ("bom.csv", b"Qty;Value;Description\n2;NE5532;Xbopamp\n", "text/csv"))
+    assert "1 parts: 1 in stock" in client.post("/bom", files=[csv_file]).text
+    jpg = ("photo", ("a.jpg", b"\xff\xd8\xff" + b"0" * 64, "image/jpeg"))
+    assert "needs the AI" in client.post("/bom", files=[jpg]).text
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "read_bom", lambda images, language: [{"quantity": "3", "name": "Xbresistor 10k", "reference": "R1 R2 R3"}])
+    page = client.post("/bom", files=[jpg]).text
+    assert "Qty;Name;Reference\n3;Xbresistor 10k;R1 R2 R3" in page and "1 parts: 1 in stock" in page and "R1 R2 R3</small>" in page
+    assert "Parts list" in client.get("/bom").text and 'href="/bom"' in client.get("/").text

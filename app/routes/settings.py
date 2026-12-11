@@ -157,7 +157,7 @@ def lists_delete(lid: int, c: Ctx = Depends(ctx)):
     return c.redirect("/lists", "Deleted.")
 
 
-GROUP_ORDER = {"Food and household": 0, "Electronics": 1, "Media and hobby": 2, "General": 3}
+GROUP_ORDER = {"Food and household": 0, "Electronics": 1, "Media and hobby": 2, "LEGO": 3, "General": 4}
 
 
 @router.get("/collections")
@@ -201,7 +201,7 @@ def create_collection(c: Ctx = Depends(ctx), name: str = Form()):
     return c.redirect("/collections", c.t("Now working in {name}.", name=name.strip()))
 
 
-SWITCH_BACK_STAYS = re.compile(r"^/(inventory|search|shopping|new|scan|ask|labels|collections|settings|units|history|trash|templates/?$|$)")
+SWITCH_BACK_STAYS = re.compile(r"^/(inventory|search|bom|shopping|new|scan|ask|labels|collections|settings|units|history|trash|templates/?$|$)")
 
 
 @router.post("/collections/switch")
@@ -232,6 +232,13 @@ def collection_fields_save(cid: int, c: Ctx = Depends(ctx), fields: str | None =
         c.con.execute("UPDATE collection SET fields=? WHERE id=?", (fields.strip(), cid))
     if repeat_fields is not None:
         c.con.execute("UPDATE collection SET repeat_fields=? WHERE id=?", (repeat_fields.strip(), cid))
+    return c.redirect("/collections", "Saved.")
+
+
+@router.post("/collections/{cid}/types")
+def collection_types_save(cid: int, c: Ctx = Depends(ctx), types: str = Form("")):
+    """What the containers of this collection are called (sets, binders …), one type per line."""
+    db.set_container_types(c.con, cid, types)
     return c.redirect("/collections", "Saved.")
 
 

@@ -73,6 +73,10 @@ if you like, each with its own quantity), it *is a* kind of object described by 
 can *belong to* any other object (accessory, spare part, project). Where something is added you
 pick an existing object or create a new one; nothing is free text.
 
+- **Container types.** A collection can name its containers: `Set | Sets` in a LEGO collection, or
+  several types to choose from (*Collections › Container types*).
+- **Parts list.** Paste a bill of materials, upload its CSV or photograph it, and get a list of which
+  parts lie where, with what is short or missing (*Parts list* on the start page).
 - **Templates.** A template lists the values of a kind of object with suggestions
   (`Resistance: 1 kΩ | 10 kΩ`), a name pattern (`Potentiometer {Resistance} {Curve}`) and what a new
   object starts with (kind, tags, compartments, contents). Change the template and everything made
@@ -188,6 +192,9 @@ pick an existing object or create a new one; nothing is free text.
   | Discogs | barcode, title | records and CDs: label, year, format, genre, cover | free token |
   | TMDB | title | films and series: year, plot, poster | free API key |
   | Rebrickable | set number, name | LEGO sets: year, parts, picture | free API key |
+  | Rebrickable (parts and minifigures) | part number, name | single LEGO parts and minifigures: BrickLink number, picture | free API key |
+  | Brickset | set number, name | LEGO sets: theme, year, parts, minifigures, age, retail price, barcode, picture | free API key |
+  | BrickLink | set, part or minifigure number (75192, 3001, sw0001a) | name, year, weight, average price (new, sold), picture | seller account: 4 OAuth keys, token bound to the server's address |
   | Perenual | name | plants: botanical name, watering, light, picture | free API key |
   | iFixit | name | repair guides and teardowns (as links) | – |
   | Wikidata | name, barcode | kind, manufacturer, since when, website, Wikipedia, picture | – |

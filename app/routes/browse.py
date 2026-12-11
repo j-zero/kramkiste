@@ -96,6 +96,7 @@ def containers(c: Ctx):
             f"(SELECT item_id FROM stock WHERE parent_id IN ({marks}))) ORDER BY name COLLATE NUMERIC", inside + inside)]
         d["inside"] = names
         d["codes"] = db.codes_of(c.con, r["id"])
+        d["type"] = c.kind_text(r) if len(c.container_types()) > 1 else ""
         d["compartments"] = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=? AND kind='compartment'", (r["id"],)).fetchone()[0]
         items.append(d)
     return c.render("containers.html", items=items, counts=_inv_counts(c))

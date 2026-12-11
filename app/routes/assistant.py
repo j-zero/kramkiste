@@ -50,6 +50,7 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
                    kind: str = Form(""), code: str = Form(""), parent_id: str = Form(""), parent_text: str = Form("")):
     """The first photo creates a draft item at once (so it can be finished on another device). The page
     then asks for more photos and a hint; "Finish" lets the AI fill the draft (/i/{id}/recognize)."""
+    kind, ctype = db.split_kind(kind)
     stored = _store_photos(photo)
     if not stored and not text.strip():
         return c.redirect("/assistant", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
@@ -58,7 +59,7 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
     if taken and taken["item_id"]:                  # a photo of a label already in use is a scan: open its item
         return c.redirect(f"/c/{used}")
     series = c.series()
-    new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text) or (series["id"] if series else None))
+    new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text) or (series["id"] if series else None), ctype)
     if kind in db.KINDS:                            # chosen on the start page: the AI keeps it
         c.con.execute("UPDATE item SET kindset=1 WHERE id=?", (new_id,))
     if text.strip():
@@ -73,10 +74,10 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
                     code=(db.codes_of(c.con, new_id) or [""])[0])
 
 
-def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = None) -> int:
+def _create_draft(c: Ctx, kind: str = "", code: str = "", parent: int | None = None, ctype: str = "") -> int:
     kind = kind if kind in db.KINDS else "thing"
     name = f"{c.t('Draft')} {time.strftime('%d.%m. %H:%M')}"
-    new_id = db.create(c.con, kind, name, parent, "", "")
+    new_id = db.create(c.con, kind, name, parent, "", "", ctype=ctype)
     c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
     code = db.norm_code(code) if code.strip() else ""
     if code and db.code_valid(code):
@@ -108,8 +109,8 @@ async def drafts_save(c: Ctx = Depends(ctx)):
             continue
         get = lambda key: str(form.get(f"{key}_{it['id']}", "")).strip()
         name, kind, qty = get("name") or it["name"], get("kind") or it["kind"], get("qty")
-        if (name, kind, qty) != (it["name"], it["kind"], it["quantity"]):
-            db.update(c.con, it["id"], kind, name, it["description"], qty)
+        if (name, kind, qty) != (it["name"], c.kind_value(it), it["quantity"]):
+            db.update(c.con, it["id"], db.split_kind(kind)[0], name, it["description"], qty, db.split_kind(kind)[1])
             if name != it["name"]:
                 c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (it["id"],))
             saved += 1
@@ -283,6 +284,7 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
     form = {"name": name, "description": description, "quantity": quantity, "contents": contents, "tags": tags, "values": values,
             "compartments": compartments, "visible_text": "", "collection_id": collection_id, "grid": grid,
             "tplid": int(tplid) if tplid.isdigit() else 0, "tplcurrent": dict(db.parse_props(tplvalues))}
+    kind, ctype = db.split_kind(kind)
     new_kind = kind if kind in db.KINDS else "thing"
     candidates, verdict, error = [], None, ""
 
@@ -358,6 +360,8 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
         "new.html", parent=suggested,
         parent_path=db.path_text(c.con, suggested["id"], True) if suggested else "",
         code=db.norm_code(code) if code.strip() else "", kind=new_kind, form=form,
+        kind_sel=c.kind_value({"kind": new_kind, "ctype": ctype, "collection_id": c.collection["id"]}),
+        kind_name=c.kind_text({"kind": new_kind, "ctype": ctype, "collection_id": c.collection["id"]}),
         pending_photo=",".join(names), candidates=candidates, verdict=verdict, error=error,
         collections=c.con.execute("SELECT * FROM collection ORDER BY name COLLATE NUMERIC").fetchall(), suggestion=suggestion,
     )

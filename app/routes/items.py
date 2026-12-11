@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse, Response
@@ -74,9 +75,13 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
 
 def _new_form(c: Ctx, kind: str, parent, code: str, form: dict, pending_photo: str = "", error: str = "",
               parent_text: str = "", status: int = 200, suggestion: dict | None = None) -> Response:
+    """kind: as the forms send it, "container:Set" for a container of a type of the collection."""
+    kind, ctype = db.split_kind(kind)
+    kind = kind if kind in db.KINDS else "thing"
+    new = {"kind": kind, "ctype": ctype, "collection_id": c.collection["id"]}
     response = c.render(
         "new.html", parent=parent, parent_path=db.path_text(c.con, parent["id"], True) if parent else parent_text,
-        code=code, kind=kind, collections=c.con.execute("SELECT * FROM collection ORDER BY name COLLATE NUMERIC").fetchall(),
+        code=code, kind=kind, kind_sel=c.kind_value(new), kind_name=c.kind_text(new), collections=c.con.execute("SELECT * FROM collection ORDER BY name COLLATE NUMERIC").fetchall(),
         form=form, pending_photo=pending_photo, candidates=[], verdict=None, error=error, suggestion=suggestion)
     response.status_code = status
     return response
@@ -133,6 +138,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
              again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[]),
              collection_choice: str = Form("")):
+    kind_sent = kind
+    kind, ctype = db.split_kind(kind)
     kind = kind if kind in db.KINDS else "thing"
     parent = _resolve_target(c, parent_id, parent_text)
     # A scanned label as the place: a code in use is that item; a free one becomes a new container with this
@@ -158,7 +165,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
     def fail(message: str) -> Response:
         """Show the form again with everything that was typed; photos already uploaded are kept."""
         names = [n for n in pending_photo.split(",") if n.strip()] + [n for n, _d, _t in _store_photos(photo)]
-        return _new_form(c, kind, db.item(c.con, parent) if parent else None, code, typed, ",".join(names),
+        return _new_form(c, kind_sent, db.item(c.con, parent) if parent else None, code, typed, ",".join(names),
                          c.t(message), parent_text, 422)
 
     if parent_text.strip() and not parent and not new_place_code:
@@ -180,7 +187,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
             name, description = first, rest
     if not name.strip() and (kind != "thing" or code.strip()):
         # Boxes, places and compartments can be nameless: the label code (or the kind) names them.
-        name = (db.norm_code(code) if code.strip() else c.t(KIND_LABEL[kind]))
+        name = (db.norm_code(code) if code.strip() else c.kind_text({"kind": kind, "ctype": ctype, "collection_id": c.collection["id"]}))
     if not name.strip() and draft:
         name = f"{c.t('Draft')} {time.strftime('%d.%m. %H:%M')}"
     if not name.strip():
@@ -191,10 +198,10 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         if not db.code_valid(code) or (taken and taken["item_id"]):
             return fail("This code is invalid or already in use.")
     if new_place_code:
-        parent = db.create(c.con, "container", f"{c.t('Container')} {new_place_code}", None)
+        parent = db.create(c.con, "container", f"{c.box_word()} {new_place_code}", None)
         db.assign_code(c.con, new_place_code, parent)
     new_id = db.create(c.con, kind, name, parent, description, quantity,
-                       int(collection_id) if collection_id.isdigit() else None, follow_box=collection_choice != "keep")
+                       int(collection_id) if collection_id.isdigit() else None, follow_box=collection_choice != "keep", ctype=ctype)
     if compartments.isdigit():
         db.create_tree(c.con, outline.empty_compartments(int(compartments), c.t("Compartment")), new_id)
     if kind != "thing":
@@ -218,7 +225,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         _attach_pending(c.con, new_id, pending_photo)
     if again:
         # Save and go on: same place, same kind, ready for the next one.
-        target = f"/new?kind={kind}" + (f"&parent={parent}" if parent else "")
+        target = f"/new?kind={quote(kind_sent if kind == 'container' else kind)}" + (f"&parent={parent}" if parent else "")
         response = c.redirect(target, c.t("Saved: {name}", name=name))
     else:
         response = c.redirect(f"/i/{new_id}")
@@ -264,6 +271,7 @@ def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), na
               parent_id: str = Form(""), parent_text: str = Form(""), has_place: str = Form(""),
               warning: str = Form(""), has_warning: str = Form(""), collection_choice: str = Form("")):
     old = _get_item(c, item_id)
+    kind, ctype = db.split_kind(kind)
     if has_place:                                   # the place is part of the form: saving also moves
         target = _resolve_target(c, parent_id, parent_text) if parent_text.strip() else None
         if parent_text.strip() and not target:
@@ -272,7 +280,7 @@ def edit_item(item_id: int, c: Ctx = Depends(ctx), kind: str = Form("thing"), na
             error = db.move(c.con, item_id, target, follow_box=collection_choice != "keep")
             if error:
                 return c.redirect(f"/i/{item_id}/edit", error)
-    db.update(c.con, item_id, kind, name, description, quantity)
+    db.update(c.con, item_id, kind, name, description, quantity, ctype)
     if has_warning:
         db.set_warning(c.con, item_id, warning)
     if name.strip() != old["name"]:

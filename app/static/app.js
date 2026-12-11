@@ -1109,7 +1109,7 @@ document.querySelectorAll("[data-tplbox]").forEach((box, n) => {
     if (!template || !form || form.id !== "new-form") return;
     const d = template.data || {};
     const kind = form.elements.kind;
-    if (kind && d.kind && kind.value !== d.kind) { kind.value = d.kind; kind.dispatchEvent(new Event("change", { bubbles: true })); }
+    if (kind && d.kind && kind.value.split(":")[0] !== d.kind) { kind.value = d.kind; kind.dispatchEvent(new Event("change", { bubbles: true })); }
     if (d.description && !form.elements.description.value.trim()) form.elements.description.value = d.description;
     if (d.tags && form.elements.tags && !form.elements.tags.value.trim()) { form.elements.tags.value = d.tags; form.elements.tags.dispatchEvent(new Event("tags-set")); }
     const editor = form.querySelector("[data-comp-editor]");

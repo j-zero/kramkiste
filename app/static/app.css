@@ -805,6 +805,16 @@ img.thumb.drawing { object-fit: contain; background: var(--card); padding: 2px; 
 .list-form textarea { width: 100%; font-family: var(--mono, monospace); }
 
 /* Collections page: one card per collection, readable on a phone */
+.bom-row { padding: .6rem .8rem; border-top: 1px solid var(--line); display: grid; gap: .25rem; border-left: 4px solid transparent; }
+.bom-row:first-child { border-top: 0; }
+.bom-row.short, .bom-row.similar { border-left-color: var(--accent); }
+.bom-row.missing { border-left-color: var(--danger); }
+.bom-need { display: flex; gap: .4rem; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.bom-need .bom-state { margin-left: auto; white-space: nowrap; }
+.bom-row.missing .bom-state { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+.bom-hit { display: grid; gap: .1rem; padding-left: .6rem; overflow-wrap: anywhere; }
+.bom-hit.more { opacity: .75; font-size: .92rem; }
+.bom-hit small { display: block; }
 .col-cards { display: grid; gap: .8rem; margin: 1rem 0; }
 .col-card { border: 1px solid var(--line, rgba(127,127,127,.3)); border-radius: 12px; padding: .7rem .8rem; display: grid; gap: .3rem; }
 .col-card.current { border-color: var(--accent); }

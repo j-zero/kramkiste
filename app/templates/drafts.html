@@ -11,7 +11,7 @@
     <input type="hidden" name="ids" value="{{ d.id }}">
     <a class="dthumb" href="/i/{{ d.id }}" title="{{ _('Open') }}">{% if d.image %}<img src="/media/{{ d.image }}" alt="" loading="lazy">{% else %}{{ kind_icon[d.kind] }}{% endif %}</a>
     <input name="name_{{ d.id }}" value="{{ d.name }}" aria-label="{{ _('Name') }}"{% if loop.first %} autofocus{% endif %}>
-    <select name="kind_{{ d.id }}" aria-label="{{ _('Kind') }}">{% for k in kinds %}<option value="{{ k }}" {{ "selected" if k == d.kind }}>{{ _(kind_label[k]) }}</option>{% endfor %}</select>
+    <select name="kind_{{ d.id }}" aria-label="{{ _('Kind') }}">{% set sel = kind_value(d) %}{% for value, label in kind_options %}<option value="{{ value }}" {{ "selected" if value == sel }}>{{ label }}</option>{% endfor %}</select>
     <input name="qty_{{ d.id }}" value="{{ d.quantity }}" autocomplete="off" placeholder="{{ _('Quantity') }}" aria-label="{{ _('Quantity') }}">
     <select name="tpl_{{ d.id }}" aria-label="{{ _('Template') }}"><option value="">{{ _("(none)") }}</option>{% for t in vtemplates %}<option value="{{ t.id }}" {{ "selected" if t.id == d.vtemplate_id }}>{{ t.name }}</option>{% endfor %}</select>
     <input name="place_{{ d.id }}" data-reload list="place-paths" placeholder="{{ d.path or _('Place') }}" aria-label="{{ _('Place') }}" autocomplete="off">

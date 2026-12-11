@@ -137,6 +137,48 @@ class Ctx:
         self.con.collection = row["id"]
         return True
 
+    # ---- what the containers of a collection are called (Collections › Container types)
+
+    def container_types(self, collection_id: int | None = None) -> list[dict]:
+        """The container types of a collection (default: the one worked in)."""
+        cid = collection_id or (self.collection["id"] if self.collection else None)
+        cache = self.__dict__.setdefault("_ctypes", {})
+        if cid not in cache:
+            cache[cid] = db.container_types(self.con, cid)
+        return cache[cid]
+
+    def kind_text(self, it) -> str:
+        """The kind of an item in words: a container is named by its type, if its collection has types."""
+        if it["kind"] == "container":
+            found = db.container_type(self.container_types(it["collection_id"]), it["ctype"])
+            if found:
+                return found["name"]
+        return self.t(KIND_LABEL.get(it["kind"], "Thing"))
+
+    def kind_value(self, it) -> str:
+        """The kind of an item as the choices below send it: "container:Set" for all but the first type."""
+        if it["kind"] == "container":
+            types = self.container_types(it["collection_id"])
+            found = db.container_type(types, it["ctype"])
+            if found and found is not types[0]:
+                return "container:" + found["name"]
+        return it["kind"]
+
+    def kind_options(self, kinds=db.KINDS) -> list[tuple[str, str]]:
+        """(value, label) of every kind to choose from; the containers as the types of the collection worked in."""
+        out = []
+        for k in kinds:
+            types = self.container_types() if k == "container" else []
+            out += [("container" if n == 0 else "container:" + t["name"], t["name"]) for n, t in enumerate(types)] or [(k, self.t(KIND_LABEL[k]))]
+        return out
+
+    def box_word(self, plural: bool = False) -> str:
+        """"Container(s)", or the one type of the collection worked in; with several types the general word stays."""
+        types = self.container_types()
+        if len(types) == 1:
+            return types[0]["plural" if plural else "name"]
+        return self.t("Containers" if plural else "Container")
+
     def seed_templates(self) -> None:
         """Two example value templates, once, in the user's language."""
         if not self.user or db.setting(self.con, "templates_seeded"):
@@ -206,6 +248,10 @@ class Ctx:
             "current_col": self.collection,
             "theme": (self.user["theme"] if self.user and self.user["theme"] in THEMES else "gruvbox"),
             "kind_label": KIND_LABEL, "log_label": LOG_LABEL, "kind_icon": KIND_ICON, "kinds": db.KINDS,
+            "kind_options": self.kind_options() if self.user else [], "kind_text": self.kind_text, "kind_value": self.kind_value,
+            "pick_kinds": self.kind_options(("place", "container", "thing")) if self.user else [],
+            "container_types": self.container_types() if self.user else [],
+            "box_word": self.box_word() if self.user else "", "box_words": self.box_word(True) if self.user else "",
             "msg": self.request.query_params.get("msg", ""),
             "vtemplates": db.templates(self.con),
             "series": self.series() if self.user else None, **data,
@@ -470,4 +516,4 @@ def _ai_grid(found) -> str:
 def _new_start(c: Ctx, kind: str = "", code: str = "", parent_id: str = "") -> Response:
     """The start page of New: photo, gallery or a few words (a draft the AI fills), or the form by hand."""
     carry = {k: v for k, v in (("code", code), ("parent_id", parent_id)) if v.strip()}
-    return c.render("new_what.html", carry=carry, kind=kind if kind in ("place", "container", "thing") else "")
+    return c.render("new_what.html", carry=carry, kind=kind if db.split_kind(kind)[0] in ("place", "container", "thing") else "")

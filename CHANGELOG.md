@@ -14,6 +14,22 @@
 - Data of older versions: places lose their collection, items without one go into a new collection
   *General* (*Allgemein*), and a template used in several collections is copied into each.
 
+### Container types
+- *Collections › Container types*: each collection names its containers, one type per line as
+  `singular | plural`, e.g. `Set | Sets` for LEGO. One type replaces the word container; with several the
+  type is chosen when a container is created and can be changed when editing.
+
+### LEGO fact sources
+- New group *LEGO* under *Collections › Fact sources*: Rebrickable (sets, and a second source for single
+  parts and minifigures), Brickset (theme, retail price, barcode) and BrickLink (by number, with the
+  average price of the last six months). Brick Owl is missing: its API has no search and gives details
+  only to partners.
+
+### Parts list
+- *Parts list* on the start page: paste a bill of materials, upload it as CSV (KiCad, spreadsheet) or
+  photograph it (read by the AI). The result lists every part with the things that fit, their quantities
+  and where they lie, and marks what is short, only similar or missing.
+
 ### API and access keys
 - *Settings › Access keys*: keys for other programs (Home Assistant, scripts). Shown once, stored as a
   hash, optionally bound to a collection, can be revoked.

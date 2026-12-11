@@ -31,6 +31,14 @@
       <button class="primary" data-save>{{ _("Save") }}</button>
     </form>
   </details>
+  <details class="col-fields">
+    <summary>{{ _("Container types") }}{% set types = col.container_types.splitlines()|select|list %}{% if types %} <span class="muted">({{ types|length }})</span>{% endif %}</summary>
+    <form method="post" action="/collections/{{ col.id }}/types" class="stack" data-autosave="quiet">
+      <p class="muted">{{ _("What the containers of this collection are called, one type per line as “singular | plural”, e.g. “Set | Sets” for LEGO. With one type it replaces the word container; with several you choose the type when creating one. Without any they are simply containers.") }}</p>
+      <textarea name="types" rows="3" placeholder="Set | Sets" aria-label="{{ _('Container types') }}">{{ col.container_types }}</textarea>
+      <button class="primary" data-save>{{ _("Save") }}</button>
+    </form>
+  </details>
   <details class="col-fields col-tables">
     <summary>{{ _("Tables") }}{% set tables = col.repeat_fields.splitlines()|select|list %}{% if tables %} <span class="muted">({{ tables|length }})</span>{% endif %}</summary>
     <form method="post" action="/collections/{{ col.id }}/fields" class="stack" data-autosave="quiet">

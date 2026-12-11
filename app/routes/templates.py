@@ -231,6 +231,7 @@ def templates_save(c: Ctx = Depends(ctx), tid: str = Form(""), name: str = Form(
     name = name.strip()
     if not name:
         return c.redirect("/templates", "A name is required.")
+    kind = db.split_kind(kind)[0]                # a template knows the kind, not the type of container
     data = json.dumps({"kind": kind if kind in db.KINDS else "thing", "description": description.strip(),
                        "tags": ", ".join(db.parse_tags(tags)),
                        "compartments": int(compartments) if compartments.isdigit() and int(compartments) else "",

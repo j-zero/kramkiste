@@ -227,6 +227,8 @@ def init() -> None:
                                ("item", "cell", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "warning", "TEXT NOT NULL DEFAULT ''"),
+                               ("item", "ctype", "TEXT NOT NULL DEFAULT ''"),
+                               ("collection", "container_types", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "original", "TEXT NOT NULL DEFAULT ''"),
@@ -318,6 +320,53 @@ TOKEN_PREFIX = "kk_"
 
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ------------------------------------------------- container types of a collection (sets instead of boxes)
+
+def parse_container_types(text: str) -> list[dict]:
+    """One type per line, "Set | Sets" (singular | plural; without a plural the singular stands for both)."""
+    clean = lambda part: " ".join(re.sub(r"[:|,]", " ", part).split())[:40]
+    out: list[dict] = []
+    for line in (text or "").splitlines():
+        name, _, plural = line.partition("|")
+        name = clean(name)
+        if name and name.lower() not in {t["name"].lower() for t in out}:
+            out.append({"name": name, "plural": clean(plural) or name})
+    return out[:20]
+
+
+def container_types(con, collection_id: int | None) -> list[dict]:
+    """What the containers of a collection are called: [{name, plural}]; none: they are simply containers."""
+    row = con.execute("SELECT container_types FROM collection WHERE id=?", (collection_id,)).fetchone() if collection_id else None
+    return parse_container_types(row[0]) if row else []
+
+
+def container_type(types: list[dict], ctype: str) -> dict | None:
+    """The type of a container among those of its collection: its own, or the first one when it has none
+    (so with one type every container is of it)."""
+    return next((t for t in types if t["name"] == ctype), types[0]) if types else None
+
+
+def set_container_types(con, collection_id: int, text: str) -> None:
+    """Save the types. Containers follow: those without a type keep the first one they were shown as, and a
+    type renamed in place (same number of lines) takes its containers along."""
+    old, new = container_types(con, collection_id), parse_container_types(text)
+    if old:
+        con.execute("UPDATE item SET ctype=? WHERE collection_id=? AND kind='container' AND ctype=''", (old[0]["name"], collection_id))
+    if len(old) == len(new):
+        names = {t["name"] for t in new}
+        for before, after in zip(old, new):
+            if before["name"] != after["name"] and before["name"] not in names:
+                con.execute("UPDATE item SET ctype=? WHERE collection_id=? AND ctype=?", (after["name"], collection_id, before["name"]))
+    con.execute("UPDATE collection SET container_types=? WHERE id=?",
+                ("\n".join(t["name"] if t["plural"] == t["name"] else f"{t['name']} | {t['plural']}" for t in new), collection_id))
+
+
+def split_kind(value: str) -> tuple[str, str]:
+    """A kind as the forms send it: "container:Set" is a container of the type Set -> (kind, type)."""
+    kind, _, ctype = (value or "").partition(":")
+    return kind, (ctype.strip() if kind == "container" else "")
 
 
 def create_token(con, user_id: int, name: str, collection_id: int | None = None) -> str:
@@ -1162,7 +1211,7 @@ def item(con, item_id: int):
 
 
 def create(con, kind: str, name: str, parent_id: int | None = None, description: str = "",
-           quantity: str = "", collection_id: int | None = None, follow_box: bool = True) -> int:
+           quantity: str = "", collection_id: int | None = None, follow_box: bool = True, ctype: str = "") -> int:
     """follow_box: in a box of another collection the new item belongs to the box's collection; False keeps
     the given (or current) collection, for a thing that lies in a box of another collection."""
     if kind not in KINDS:
@@ -1181,10 +1230,10 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
         "SELECT COALESCE(MAX(pos),0)+1 FROM item WHERE parent_id IS ?", (parent_id,)
     ).fetchone()[0]
     cur = con.execute(
-        "INSERT INTO item(kind,name,description,quantity,search,parent_id,collection_id,pos) "
-        "VALUES(?,?,?,?,?,?,?,?)",
+        "INSERT INTO item(kind,name,description,quantity,search,parent_id,collection_id,pos,ctype) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
         (kind, name, description.strip(), quantity.strip(),
-         _search_text(name, description, quantity), parent_id or None, collection_id, pos),
+         _search_text(name, description, quantity), parent_id or None, collection_id, pos, ctype if kind == "container" else ""),
     )
     log(con, cur.lastrowid, "created", path_text(con, parent_id, True) if parent_id else "", name)
     return cur.lastrowid
@@ -1323,7 +1372,8 @@ def write_quantity(con, item_id: int, old: str, new: str, stock_parent: int | No
     return old, new
 
 
-def update(con, item_id: int, kind: str, name: str, description: str, quantity: str) -> None:
+def update(con, item_id: int, kind: str, name: str, description: str, quantity: str, ctype: str | None = None) -> None:
+    """ctype: the type of a container (see container_types); None keeps the one it has."""
     name = name.strip() or "?"
     if kind != "thing":
         quantity = ""
@@ -1337,6 +1387,10 @@ def update(con, item_id: int, kind: str, name: str, description: str, quantity: 
         (kind if kind in KINDS else "thing", name, description.strip(), quantity.strip(),
          _search_text(name, description, quantity, _extra_text(con, item_id)), item_id),
     )
+    if kind != "container":
+        con.execute("UPDATE item SET ctype='' WHERE id=? AND ctype!=''", (item_id,))
+    elif ctype is not None:
+        con.execute("UPDATE item SET ctype=? WHERE id=?", (ctype, item_id))
     # places belong to no collection (all share them); a place turned into a box or thing gets the one worked in
     if kind == "place":
         con.execute("UPDATE item SET collection_id=NULL WHERE id=?", (item_id,))
@@ -1402,7 +1456,7 @@ def copy_item(con, item_id: int, name: str, with_contents: bool = False) -> int 
         return None
 
     def clone(s, parent, new_name):
-        new = create(con, s["kind"], new_name, parent, s["description"])
+        new = create(con, s["kind"], new_name, parent, s["description"], ctype=s["ctype"])
         con.execute("UPDATE item SET grid=?, cell=?, pos=? WHERE id=?", (s["grid"], s["cell"] if parent != src["parent_id"] else "", s["pos"], new))
         add_tags(con, new, tags_of(con, s["id"]))
         set_props(con, new, [(p["name"], p["value"]) for p in props_of(con, s["id"])])

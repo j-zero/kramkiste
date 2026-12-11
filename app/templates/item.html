@@ -111,7 +111,7 @@
 {% endif %}
 {% endset %}
 {% set meta %}
-{% if item.kind != "thing" %}<p class="muted">{{ _(kind_label[item.kind]) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>{% endif %}
+{% if item.kind != "thing" %}<p class="muted">{{ kind_text(item) }}{% if codes %} · <span class="code">{{ codes|join(", ") }}</span>{% endif %}</p>{% endif %}
 {% if item.kind != "thing" %}
 <form method="post" action="/series/start" class="series-start"><input type="hidden" name="item_id" value="{{ item.id }}">
   <button title="{{ _('Every photo becomes a draft in here, without questions in between') }}">{{ _("Series mode: photograph things into here") }}</button></form>
@@ -263,7 +263,7 @@
 {% if item.kind == "place" %}
 <div class="actions">
   <a class="button" href="/new?parent={{ item.id }}&kind=place">{{ _("New place inside") }}</a>
-  <a class="button" href="/new?parent={{ item.id }}&kind=container">{{ _("New box inside") }}</a>
+  {% for value, label in pick_kinds[1:-1] %}<a class="button" href="/new?parent={{ item.id }}&kind={{ value|urlencode }}">{{ _("New inside: {name}", name=label) if container_types else _("New box inside") }}</a>{% endfor %}
 </div>
 {% endif %}
 

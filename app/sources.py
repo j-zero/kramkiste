@@ -6,13 +6,19 @@ without that, except when a scanned barcode creates a new thing (then everything
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import html
 import ipaddress
 import json
 import re
+import secrets
 import socket
 import time
 from dataclasses import dataclass, field
 from typing import Callable
+from urllib.parse import quote
 
 from . import version
 
@@ -532,6 +538,128 @@ def _rebrickable(query: str, settings: dict, t, lang: str) -> list[Candidate]:
     return out
 
 
+# ------------------------------------------------- Rebrickable: single LEGO parts and minifigures
+
+def _rebrickable_parts(query: str, settings: dict, t, lang: str) -> list[Candidate]:
+    key, = _need(settings, "api_key")
+    head = {"Authorization": f"key {key}"}
+    parts = (_get("https://rebrickable.com/api/v3/lego/parts/", params={"search": query, "page_size": 5}, headers=head) or {}).get("results") or []
+    figs = (_get("https://rebrickable.com/api/v3/lego/minifigs/", params={"search": query, "page_size": 3}, headers=head) or {}).get("results") or []
+    out = []
+    for p in parts:
+        bl = ((p.get("external_ids") or {}).get("BrickLink") or [""])[0]
+        out.append(Candidate(source="rebrickable_parts", ref=p.get("part_num", ""), title=f"LEGO {p.get('name', '')}".strip(), brand="LEGO",
+                             facts=_facts_from([(t("Part number"), p.get("part_num")), (t("BrickLink number"), bl if bl != p.get("part_num") else "")]),
+                             tags=["lego"], image_url=p.get("part_img_url") or "", url=p.get("part_url") or ""))
+    for f in figs:
+        out.append(Candidate(source="rebrickable_parts", ref=f.get("set_num", ""), title=f"LEGO {f.get('name', '')}".strip(), brand="LEGO",
+                             facts=_facts_from([(t("Minifigure number"), f.get("set_num")), (t("Parts"), f.get("num_parts"))]),
+                             tags=["lego", t("minifigure")], image_url=f.get("set_img_url") or "", url=f.get("set_url") or ""))
+    if re.match(r"^fig-\d+$", query.strip(), re.I):
+        out = out[len(parts):] + out[:len(parts)]
+    return out
+
+
+def _price(x) -> str:
+    """A price with two decimals and a decimal comma: 849.99 -> "849,99"; empty for nothing or zero."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return ""
+    return f"{v:.2f}".replace(".", ",") if v else ""
+
+
+# ------------------------------------------------- Brickset: LEGO sets with theme, retail price, barcode
+
+def _brickset(query: str, settings: dict, t, lang: str) -> list[Candidate]:
+    key, = _need(settings, "api_key")
+    params = {"query": query, "pageSize": 6, "extendedData": 1}
+    data = _get("https://brickset.com/api/v3.asmx/getSets", params={"apiKey": key, "userHash": "", "params": json.dumps(params)}) or {}
+    if data.get("status") == "error":
+        message = str(data.get("message") or "").lower()
+        raise SourceError("the API key was rejected" if "key" in message else "too many requests, try again later" if "limit" in message
+                          else "no usable answer")
+    market = {"de": "DE", "en": "UK"}.get(lang, "DE" if lang in ("fr", "it", "es", "nl", "at") else "US")
+    currency = {"DE": "€", "UK": "£", "US": "$", "CA": "CA$"}
+    out = []
+    for s in data.get("sets") or []:
+        number = f"{s.get('number', '')}-{s.get('numberVariant') or 1}"
+        price = ((s.get("LEGOCom") or {}).get(market) or {}).get("retailPrice")
+        age = s.get("ageRange") or {}
+        barcode = (s.get("barcode") or {}).get("EAN") or (s.get("barcode") or {}).get("UPC") or ""
+        facts = _facts_from([(t("Set number"), number), (t("LEGO theme"), " › ".join(x for x in (s.get("theme"), s.get("subtheme")) if x)),
+                             (t("Year"), s.get("year")), (t("Parts"), s.get("pieces")), (t("Minifigures"), s.get("minifigs")),
+                             (t("Age"), f"{age['min']}+" if age.get("min") else ""),
+                             (t("Retail price"), f"{_price(price)} {currency[market]}" if _price(price) else "")])
+        description = re.sub(r"<[^>]+>", " ", ((s.get("extendedData") or {}).get("description") or ""))
+        out.append(Candidate(source="brickset", ref=number, title=f"LEGO {number} {s.get('name', '')}".strip(), brand="LEGO",
+                             description=_cap(description, 800), facts=facts, tags=["lego"] + ([s["theme"].lower()] if s.get("theme") else []),
+                             image_url=(s.get("image") or {}).get("imageURL") or "", url=s.get("bricksetURL") or "", barcode=barcode))
+    return out
+
+
+# ------------------------------------------------- BrickLink: sets, parts and minifigures by their number (OAuth 1.0)
+
+BRICKLINK = "https://api.bricklink.com/api/store/v1"
+BRICKLINK_PAGE = {"SET": "S", "PART": "P", "MINIFIG": "M", "GEAR": "G", "BOOK": "B"}
+
+
+def _oauth1(method: str, url: str, params: dict, consumer_key: str, consumer_secret: str, token: str, token_secret: str) -> str:
+    """The Authorization header of an OAuth 1.0 request signed with HMAC-SHA1 (RFC 5849)."""
+    enc = lambda s: quote(str(s), safe="~-._")
+    oauth = {"oauth_consumer_key": consumer_key, "oauth_token": token, "oauth_signature_method": "HMAC-SHA1",
+             "oauth_timestamp": str(int(time.time())), "oauth_nonce": secrets.token_hex(16), "oauth_version": "1.0"}
+    pairs = sorted((enc(k), enc(v)) for k, v in {**params, **oauth}.items())
+    base = "&".join((method.upper(), enc(url), enc("&".join(f"{k}={v}" for k, v in pairs))))
+    digest = hmac.new(f"{enc(consumer_secret)}&{enc(token_secret)}".encode(), base.encode(), hashlib.sha1).digest()
+    oauth["oauth_signature"] = base64.b64encode(digest).decode()
+    return 'OAuth realm="", ' + ", ".join(f'{enc(k)}="{enc(v)}"' for k, v in oauth.items())
+
+
+def _bricklink_numbers(query: str) -> list[tuple[str, str]]:
+    """What a number can be at BrickLink: 75192 or 75192-1 a set (or a part), sw0001a a minifigure, 3001 a part."""
+    q = query.strip()
+    if re.match(r"^\d{3,7}-\d{1,2}$", q):
+        return [("SET", q)]
+    if re.match(r"^\d{3,7}$", q):
+        return [("SET", f"{q}-1"), ("PART", q)]
+    if re.match(r"^[a-z]{2,5}\d{3,4}[a-z]?$", q, re.I):
+        return [("MINIFIG", q.lower()), ("PART", q.lower())]
+    return [("PART", q.lower())]
+
+
+def _bricklink(query: str, settings: dict, t, lang: str) -> list[Candidate]:
+    keys = _need(settings, "consumer_key", "consumer_secret", "token_value", "token_secret")
+
+    def call(path: str, params: dict | None = None):
+        url = BRICKLINK + path
+        data = _get(url, params=params or None, headers={"Authorization": _oauth1("GET", url, params or {}, *keys)}) or {}
+        code = (data.get("meta") or {}).get("code", 200)
+        if code in (401, 403):
+            raise SourceError("the access was rejected: are the keys right and is the address of this server allowed for the token?")
+        return data.get("data") if code == 200 else None
+    currency = "EUR" if lang in ("de", "fr", "it", "es", "nl") else "USD"
+    out = []
+    for kind, number in _bricklink_numbers(query):
+        it = call(f"/items/{kind}/{quote(number, safe='')}")
+        if not it or not it.get("name"):
+            continue
+        price = call(f"/items/{kind}/{quote(number, safe='')}/price", {"guide_type": "sold", "new_or_used": "N", "currency_code": currency}) or {}
+        image = it.get("image_url") or it.get("thumbnail_url") or ""
+        name = re.sub(r"<[^>]+>", "", html.unescape(it["name"]))
+        facts = _facts_from([({"SET": t("Set number"), "MINIFIG": t("Minifigure number")}.get(kind, t("Part number")), it.get("no")),
+                             (t("Year"), it.get("year_released")), (t("Weight"), f"{_num(it['weight'])} g" if _num(it.get("weight")) not in ("", "0") else ""),
+                             (t("Average price (new, sold)"), f"{_price(price['avg_price'])} {price.get('currency_code') or currency}"
+                              if _price(price.get("avg_price")) else "")])
+        out.append(Candidate(source="bricklink", ref=f"{kind}:{it.get('no', number)}", title=f"LEGO {it.get('no', number)} {name}".strip(), brand="LEGO",
+                             description=_cap(re.sub(r"<[^>]+>", " ", html.unescape(it.get("description") or "")), 600),
+                             facts=facts, tags=["lego"], image_url=("https:" + image) if image.startswith("//") else image,
+                             url=f"https://www.bricklink.com/v2/catalog/catalogitem.page?{BRICKLINK_PAGE.get(kind, 'P')}={quote(it.get('no', number))}"))
+        if kind == "SET":
+            break                      # a set number that exists means the set, not a part of the same number
+    return out
+
+
 # ------------------------------------------------- Discogs: records and CDs (barcode or title)
 
 def _discogs(query: str, settings: dict, t, lang: str) -> list[Candidate]:
@@ -634,8 +762,17 @@ CATALOG: dict[str, Source] = {s.id: s for s in (
            by_barcode=True, by_name=True, lookup=_discogs, secrets=(("token", "Personal access token from discogs.com › Settings › Developers"),), group="Media and hobby"),
     Source("tmdb", "TMDB", "Films and series (DVD, Blu-ray) by title: year, plot, poster.",
            by_barcode=False, by_name=True, lookup=_tmdb, secrets=(("api_key", "API key or read access token from themoviedb.org › Settings › API"),), group="Media and hobby"),
+    # LEGO
     Source("rebrickable", "Rebrickable", "LEGO sets by number or name: year, parts, picture.",
-           by_barcode=False, by_name=True, lookup=_rebrickable, secrets=(("api_key", "API key from rebrickable.com › Account › Settings › API"),), group="Media and hobby"),
+           by_barcode=False, by_name=True, lookup=_rebrickable, secrets=(("api_key", "API key from rebrickable.com › Account › Settings › API"),), group="LEGO"),
+    Source("rebrickable_parts", "Rebrickable (parts and minifigures)", "Single LEGO parts and minifigures by number or name: BrickLink number, picture.",
+           by_barcode=False, by_name=True, lookup=_rebrickable_parts, secrets=(("api_key", "API key from rebrickable.com › Account › Settings › API"),), group="LEGO"),
+    Source("brickset", "Brickset", "LEGO sets by number or name: theme, year, parts, minifigures, age, retail price, barcode, picture.",
+           by_barcode=False, by_name=True, lookup=_brickset, secrets=(("api_key", "API key from brickset.com/tools/webservices/requestkey"),), group="LEGO"),
+    Source("bricklink", "BrickLink", "LEGO sets, parts and minifigures by their number (75192, 3001, sw0001a): name, year, weight, average price, picture.",
+           by_barcode=False, by_name=True, lookup=_bricklink, group="LEGO", accepts=lambda q: bool(re.match(r"^[A-Za-z]{0,5}\d[\w-]{0,19}$", q.strip())),
+           secrets=(("consumer_key", "Consumer key from bricklink.com › My BrickLink › API (needs a seller account)"), ("consumer_secret", "Consumer secret"),
+                    ("token_value", "Token value (the token is bound to the address of this server)"), ("token_secret", "Token secret"))),
     Source("perenual", "Perenual", "Plants by name: botanical name, watering, light, picture.",
            by_barcode=False, by_name=True, lookup=_perenual, secrets=(("api_key", "API key from perenual.com/docs/api"),), group="Media and hobby"),
     # general

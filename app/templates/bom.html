@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon_ai with context %}
+{% block content %}
+<h1>{{ _("Parts list") }}</h1>
+<p>{{ _("Paste a parts list (BOM), upload it as a CSV file or photograph it. You get a list of which parts lie where.") }}</p>
+{% if error %}<p class="msg">{{ error }}</p>{% endif %}
+<form method="post" action="/bom" enctype="multipart/form-data" class="stack" data-busy="{{ _('Working…') }}">
+  <textarea name="text" rows="{{ 6 if entries else 8 }}" aria-label="{{ _('Parts list') }}" placeholder="{{ [_('10x resistor 10k'), '2x NE5532', _('4x M3x12 screw')]|join('\n') }}">{{ text }}</textarea>
+  <button class="primary">{{ _("Find the parts") }}</button>
+</form>
+<div class="actions">
+  <form method="post" action="/bom" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+    <label class="button">{{ _("CSV file") }}<input type="file" name="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden></label>
+  </form>
+  {% if ai %}
+  <form method="post" action="/bom" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+    <label class="button">{{ icon_ai(18) }} {{ _("Photograph the list") }}<input type="file" name="photo" accept="image/*" capture="environment" hidden></label>
+  </form>
+  <form method="post" action="/bom" enctype="multipart/form-data" data-auto-submit data-busy="{{ _('Working…') }}">
+    <label class="button">{{ _("Choose from gallery") }}<input type="file" name="photo" accept="image/*" multiple hidden></label>
+  </form>
+  {% endif %}
+</div>
+<p class="muted">{{ _("One part per line, e.g. “10x resistor 10k”, or a table with a header row (quantity, reference, value, name, package, part number) as KiCad or a spreadsheet exports it. Only the collection you work in is searched.") }}{% if ai %} {{ _("The AI reads the list from the photo; you can correct it afterwards and search again.") }}{% endif %}</p>
+
+{% if entries is not none %}
+<h2>{{ _("Locations") }}</h2>
+{% if entries %}
+{% set state = {"ok": _("in stock"), "short": _("too few"), "similar": _("similar"), "missing": _("missing")} %}
+<p>{{ _("{n} parts: {ok} in stock, {short} too few, {similar} only similar, {missing} missing.", n=entries|length, ok=counts.ok, short=counts.short, similar=counts.similar, missing=counts.missing) }}</p>
+<div class="list bom-list">
+  {% for e in entries %}
+  <div class="bom-row {{ e.status }}">
+    <div class="bom-need"><span class="pill" title="{{ _('needed') }}">{{ e.qty_text }}×</span> <strong>{{ e.name }}</strong>{% if e.mpn and e.mpn != e.name %} <span class="code">{{ e.mpn }}</span>{% endif %}{% if e.refs %} <small class="muted">{{ e.refs }}</small>{% endif %}
+      <span class="pill bom-state">{{ state[e.status] }}</span></div>
+    {% for h in e.hits %}
+    <div class="bom-hit{{ ' more' if not loop.first }}"><a href="/i/{{ h.id }}">{{ h.name }}</a>
+      {% for p in h.places %}<small>{% if p.quantity %}<span class="pill">{{ p.quantity }}</span> {% endif %}{{ p.path or _("no place") }}{% if p.code %} <span class="code">{{ p.code }}</span>{% endif %}</small>{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}<p class="muted">{{ _("No parts found in the text.") }}</p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -4,7 +4,7 @@
 <h1>{{ _("Edit") }}</h1>
 <form method="post" class="stack" data-autosave="quiet">
   <label>{{ _("Name") }}<input name="name" value="{{ item.name }}" required></label>
-  <label>{{ _("Kind") }}{{ kind_select(_, item.kind) }}</label>
+  <label>{{ _("Kind") }}{{ kind_select(_, kind_value(item)) }}</label>
   <label data-for-things {{ "hidden" if item.kind != "thing" }}>{{ _("Quantity") }}
   <div class="stepper qty-stepper" data-qty-stepper>
     <button type="button" class="out" data-qty-step="-1" aria-label="−1">−</button>

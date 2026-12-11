@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import row, picker, kind_select, photo_input, icon_ai, tplbox with context %}
 {% block content %}
-<h1>{{ kind_icon[kind] }} {{ _("New") }}: {{ _(kind_label[kind]) }}</h1>
+<h1>{{ kind_icon[kind] }} {{ _("New") }}: {{ kind_name }}</h1>
 {% if error %}<p class="msg">{{ error }}</p>{% endif %}
 
 {% if not pending_photo %}
 <div class="assist">
-  <a class="button big assist-btn" href="/assistant?kind={{ kind|urlencode }}{% if code %}&code={{ code|urlencode }}{% endif %}{% if parent %}&parent_id={{ parent.id }}{% endif %}">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Photo or text") }}</a>
+  <a class="button big assist-btn" href="/assistant?kind={{ kind_sel|urlencode }}{% if code %}&code={{ code|urlencode }}{% endif %}{% if parent %}&parent_id={{ parent.id }}{% endif %}">{{ icon_ai(30, ai) }} {{ _("AI assistant") if ai else _("Photo or text") }}</a>
   <p class="muted">{{ _("Start with a photo, from the gallery or with a few words. The AI fills in the form, you can change anything afterwards.") if ai else _("Start with a photo or a few words, it is saved as a draft.") }}</p>
 </div>
 {% endif %}
@@ -85,7 +85,7 @@
   </details>
   <details>
     <summary>{{ _("Kind") }}</summary>
-    <label>{{ _("Kind") }}{{ kind_select(_, kind) }}</label>
+    <label>{{ _("Kind") }}{{ kind_select(_, kind_sel) }}</label>
   </details>
   <div class="actions savebar">
     <button class="primary">{{ _("Save") }}</button>

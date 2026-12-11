@@ -23,7 +23,7 @@
 
 {% macro kind_select(_, selected) %}
 <select name="kind">
-  {% for k in kinds %}<option value="{{ k }}" {{ "selected" if k == selected }}>{{ _(kind_label[k]) }}</option>{% endfor %}
+  {% for value, label in kind_options %}<option value="{{ value }}" {{ "selected" if value == selected }}>{{ label }}</option>{% endfor %}
 </select>
 {% endmacro %}
 
@@ -111,7 +111,7 @@
 {% macro invseg(_, active, counts) %}
 <div class="seg">
   <a class="{{ 'on' if active == 'thing' }}" href="/inventory">{{ _("By thing") }} ({{ counts.thing }})</a>
-  <a class="{{ 'on' if active == 'container' }}" href="/inventory?by=container">{{ _("By container") }} ({{ counts.container }})</a>
+  <a class="{{ 'on' if active == 'container' }}" href="/inventory?by=container">{{ _("By {name}", name=box_word) if container_types|length == 1 else _("By container") }} ({{ counts.container }})</a>
   <a class="{{ 'on' if active == 'place' }}" href="/inventory?by=place">{{ _("By place") }}</a>
 </div>
 {% endmacro %}

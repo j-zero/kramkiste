@@ -98,6 +98,16 @@ class Answer(BaseModel):
     bookings: list[Booking] = []
 
 
+class BomLine(BaseModel):
+    quantity: str
+    name: str
+    reference: str
+
+
+class BomList(BaseModel):
+    lines: list[BomLine]
+
+
 class Match(BaseModel):
     verdict: Literal["same", "similar", "new"]
     item_id: int
@@ -339,6 +349,28 @@ def recognize(images: list[tuple[bytes, str]], language: str, text: str = "", va
     note = f"\nNote from the user: {text.strip()[:2000]}" if text.strip() else ""
     content.append({"type": "text", "text": "Catalogue this." + note})
     return _ask(Recognition, system, content)
+
+
+def read_bom(images: list[tuple[bytes, str]], language: str) -> list[dict]:
+    """Read a parts list (bill of materials) from photos or screenshots: [{quantity, name, reference}]."""
+    system = (
+        "You read a bill of materials (parts list) from one or more photos or screenshots: a printed or "
+        "handwritten list, a table in a kit manual, the parts table of a schematic, an order confirmation. "
+        "Return one entry per part line, in the order of the list.\n"
+        "- quantity: the number of pieces as written; '1' if none is given\n"
+        "- name: the part the way one would search for it in an inventory: type, value, size or package and "
+        "part number as written (for example 'resistor 10k 0805', 'NE5532 DIP-8', 'M3x12 screw'). Copy values "
+        f"and part numbers exactly; write the type of part in {language}\n"
+        "- reference: reference designators such as 'R1, R2' if the list has them, otherwise empty\n"
+        "Skip headings, prices, totals and suppliers. Do not invent lines; if the photos show no parts list, "
+        "return no lines."
+    )
+    content: list = []
+    for image, media_type in images[:MAX_PHOTOS]:
+        content.append({"type": "image", "source": {"type": "base64", "media_type": media_type,
+                                                    "data": base64.standard_b64encode(image).decode()}})
+    content.append({"type": "text", "text": "Read this parts list."})
+    return [l.model_dump() for l in _ask(BomList, system, content).lines if l.name.strip()]
 
 
 def match(found: Recognition, candidates: list[dict], language: str) -> Match:
