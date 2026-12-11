@@ -287,6 +287,7 @@ def init() -> None:
     con.execute("DELETE FROM itemtpl")
     categories_to_tags(con)
     collections_as_tenants(con)
+    con.execute("UPDATE item SET collection_id=NULL WHERE kind='place' AND collection_id IS NOT NULL")
     instance_id(con)          # fixed from the first start on: every printed label carries it
     con.commit()
     con.close()
@@ -1336,6 +1337,11 @@ def update(con, item_id: int, kind: str, name: str, description: str, quantity: 
         (kind if kind in KINDS else "thing", name, description.strip(), quantity.strip(),
          _search_text(name, description, quantity, _extra_text(con, item_id)), item_id),
     )
+    # places belong to no collection (all share them); a place turned into a box or thing gets the one worked in
+    if kind == "place":
+        con.execute("UPDATE item SET collection_id=NULL WHERE id=?", (item_id,))
+    elif before and before["kind"] == "place" and not before["collection_id"]:
+        con.execute("UPDATE item SET collection_id=? WHERE id=?", (current_collection(con), item_id))
 
 
 def set_warning(con, item_id: int, text: str) -> None:

@@ -2779,3 +2779,15 @@ def test_web_addresses_in_texts_are_links(client):
     page = client.get(f"/i/{t}").text
     assert 'href="https://www.ti.com/lit/ds/symlink/tpa6120a2.pdf" target="_blank"' in page and "↗ ti.com/…/tpa6120a2.pdf" in page
     assert "bought at shop.example.org/item/7 for 5 €" in page              # no scheme, no www: plain text
+
+
+def test_a_place_belongs_to_no_collection_even_when_its_kind_changes(client):
+    from app import db
+    con = db.connect()
+    it = db.create(con, "thing", "Zzrollcontainer", None, "", "")
+    assert db.item(con, it)["collection_id"]
+    db.update(con, it, "place", "Zzrollcontainer", "", "")          # e.g. the AI recognised a place
+    assert db.item(con, it)["collection_id"] is None
+    db.update(con, it, "container", "Zzrollcontainer", "", "")      # and back: a box needs a collection
+    assert db.item(con, it)["collection_id"]
+    con.commit(); con.close()
