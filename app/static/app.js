@@ -519,7 +519,7 @@ function askCollection(picker, item) {
   }
   const dialog = colAsk;
   dialog.querySelector(".title").textContent = L.lColaskTitle;
-  dialog.querySelector(".lead").textContent = L.lColaskLead.replace("{place}", item.path || item.name).replace("{other}", other).replace("{own}", mine);
+  dialog.querySelector(".lead").textContent = L.lColaskLead.replace("{place}", item.name || item.path).replace("{other}", other).replace("{own}", mine);
   dialog.querySelector("[data-v=move]").textContent = L.lColaskMove.replace("{name}", other);
   dialog.querySelector("[data-v=keep]").textContent = L.lColaskKeep.replace("{name}", mine);
   return new Promise((resolve) => {
@@ -901,15 +901,26 @@ document.querySelectorAll("button[data-busy-text]").forEach((b) =>
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
-// Pencil next to the title: rename the item itself.
+// Pencil next to the title: rename the item itself. Leaving the field saves a changed name (no Save needed);
+// Cancel and Escape throw the change away.
 document.querySelectorAll(".title-edit").forEach((edit) => {
   const form = document.querySelector("form.title-rename");
   const title = edit.closest(".title");
   if (!form) return;
-  const close = () => { form.hidden = true; title.hidden = false; };
-  edit.addEventListener("click", () => { title.hidden = true; form.hidden = false; form.querySelector("input[name=name]").focus(); form.querySelector("input[name=name]").select(); });
+  const input = form.querySelector("input[name=name]");
+  let done = false;
+  const close = () => { done = true; input.value = input.defaultValue; form.hidden = true; title.hidden = false; };
+  edit.addEventListener("click", () => { done = false; title.hidden = true; form.hidden = false; input.focus(); input.select(); });
+  form.querySelector(".cancel").addEventListener("pointerdown", () => { done = true; });   // before the field loses focus
   form.querySelector(".cancel").addEventListener("click", close);
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  form.addEventListener("submit", () => { done = true; });
+  input.addEventListener("blur", (e) => {
+    if (done || form.hidden) return;
+    if (e.relatedTarget && form.contains(e.relatedTarget)) return;         // Save or Cancel takes over
+    if (!input.value.trim() || input.value.trim() === input.defaultValue.trim()) { close(); return; }
+    form.requestSubmit();
+  });
 });
 
 // Filter on a list: the words typed and the tags tapped. Only tags of entries that are still listed are offered,
