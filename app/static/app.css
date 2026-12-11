@@ -183,8 +183,22 @@ form.assist .muted { margin: .4rem 0 0; font-size: .9rem; }
 form.tile-form { display: contents; }
 label.tile { cursor: pointer; }
 .savebar { position: sticky; bottom: 0; background: var(--bg); padding: .6rem 0; border-top: 1px solid var(--line); margin-top: .5rem; }
-.busy-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+.busy-overlay { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: .6rem; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--text); font-size: 1.4rem; }
+/* The packing box: a parcel drops in, the flaps close, then it starts again */
+.packbox { width: 4.5rem; height: 4.5rem; overflow: visible; fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.packbox .pb-body { fill: var(--card); }
+.packbox .pb-item { fill: var(--accent); stroke: none; animation: pb-drop 1.8s ease-in infinite; }
+.packbox .pb-tape { opacity: 0; animation: pb-tape 1.8s linear infinite; }
+.packbox .pb-flap { transform-box: view-box; animation: pb-flap-l 1.8s ease-in-out infinite; transform-origin: 10px 30px; }
+.packbox .pb-flap.r { animation-name: pb-flap-r; transform-origin: 54px 30px; }
+@keyframes pb-drop { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 45%, 100% { transform: translateY(30px); opacity: 1; } }
+@keyframes pb-flap-l { 0%, 45% { transform: rotate(0); } 70%, 90% { transform: rotate(127deg); } 100% { transform: rotate(0); } }
+@keyframes pb-flap-r { 0%, 45% { transform: rotate(0); } 70%, 90% { transform: rotate(-127deg); } 100% { transform: rotate(0); } }
+@keyframes pb-tape { 0%, 72% { opacity: 0; } 76%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.thumbs figure.preparing { width: 5.5rem; height: 5.5rem; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); border-radius: 8px; }
+.thumbs figure.preparing .packbox { width: 3rem; height: 3rem; }
+@media (prefers-reduced-motion: reduce) { .packbox * { animation: none !important; } }
 dialog.chooser .crumbs-bar { padding: 0 1rem .4rem; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem; color: var(--muted); }
 dialog.chooser .crumb { background: transparent; border: 0; padding: .2rem .3rem; color: var(--accent); }
 dialog.chooser .crumb.current { color: var(--text); font-weight: bold; }
@@ -463,7 +477,10 @@ dialog.thing-dialog .thing-names .row { text-align: left; background: none; bord
 dialog.thing-dialog .thing-names .row:hover, dialog.thing-dialog .thing-names .row:focus-visible { background: var(--bg); color: var(--accent); }
 dialog.thing-dialog .thing-names p { padding: .6rem .5rem; }
 .obj-add + .obj-add { margin-left: .4rem; }
-.photos figcaption { flex-wrap: wrap; }
+.photos figcaption { flex-wrap: wrap; gap: .1rem .5rem; margin-top: .3rem; }
+/* the photo decides the width; the tools wrap below it and all look like links */
+.photos figure { flex: 0 0 auto; width: min-content; }
+.photos figcaption .button.link { border: 0; background: none; color: var(--accent); padding: .2rem; white-space: nowrap; }
 /* Container and compartment: the main photo right below the name */
 .main-photo { display: inline-block; margin: .2rem 0 .8rem; }
 .main-photo img { display: block; max-height: 13rem; max-width: 100%; border-radius: 10px; border: 1px solid var(--line); }
@@ -830,6 +847,17 @@ details.add-contents .assist-btn { max-width: 100%; }
 .searchbox > .sb-btn:hover { color: var(--accent); }
 .searchbox > .sb-btn.go { background: var(--accent); color: var(--bg); }
 .searchbox > .sb-btn.go:hover { color: var(--bg); filter: brightness(1.08); }
+/* Search in the top bar on every page: between the tabs and the collection; not on the phone (no room there,
+   the start page has the search) */
+header .headsearch { width: auto; flex: 0 1 18rem; margin: 0; padding: .1rem; }
+header .headsearch > input[name=q] { padding: .3rem .5rem; font-size: .95rem; }
+header .headsearch > .sb-btn { width: 2.2rem; height: 2rem; }
+header .headsearch + .colbar { margin-left: 0; }
+header .headsearch .suggest { min-width: 100%; }
+@media (max-width: 640px) {
+  header .headsearch { display: none; }
+  header .headsearch + .colbar { margin-left: auto; }
+}
 
 /* Access keys */
 .key-new { display: grid; gap: .5rem; margin-bottom: 1rem; }

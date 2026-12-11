@@ -53,6 +53,10 @@ def assistant_step(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default
     stored = _store_photos(photo)
     if not stored and not text.strip():
         return c.redirect("/assistant", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    used = db.norm_code(code) if code.strip() else ""
+    taken = c.con.execute("SELECT item_id FROM code WHERE code=?", (used,)).fetchone() if used else None
+    if taken and taken["item_id"]:                  # a photo of a label already in use is a scan: open its item
+        return c.redirect(f"/c/{used}")
     series = c.series()
     new_id = _create_draft(c, kind, code, _resolve_target(c, parent_id, parent_text) or (series["id"] if series else None))
     if kind in db.KINDS:                            # chosen on the start page: the AI keeps it

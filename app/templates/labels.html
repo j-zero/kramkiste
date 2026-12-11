@@ -21,7 +21,7 @@
   {% endif %}
   <fieldset class="choices">
     <legend>{{ _("Layout") }}</legend>
-    {% for value, text in [("notes", _("With room for handwriting")), ("compact", _("Compact: code below the QR code")), ("qr", _("QR code only"))] %}
+    {% for value, text in [("notes", _("With room for handwriting")), ("compact", _("Compact: code below the QR code")), ("qr", _("QR code only")), ("tiny", _("Small compartments: tiny QR code, text beside it")), ("side", _("QR code with the code below, room for text beside it"))] %}
     <label class="choice"><input type="radio" name="layout" value="{{ value }}"{% if loop.first %} checked{% endif %}>
       <img src="/labels/preview.svg?layout={{ value }}&mark=k" data-layout="{{ value }}" alt="" width="160" height="120">
       <span>{{ text }}</span></label>
@@ -35,7 +35,8 @@
       <span>{{ text }}</span></label>
     {% endfor %}
   </fieldset>
-  <p class="muted">{{ _("On cut sheets, compact and QR-only labels are packed smaller (20 × 27 mm and 20 × 20 mm) to save paper.") }}</p>
+  <p class="muted">{{ _("On cut sheets, compact and QR-only labels are packed smaller (20 × 27 mm and 20 × 20 mm) to save paper.") }}
+    {{ _("Compartment labels are 32 × 10 mm there (135 on A4), labels with text beside the code 66 × 33 mm (3 side by side, 24 on A4).") }}</p>
   <label>{{ _("Label format") }}
     <select name="format_id">{% for f in formats %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>
   </label>

@@ -188,7 +188,7 @@ def test_auth_required():
 
 
 def test_label_layouts_and_mark(client):
-    for layout in ("notes", "compact", "qr"):
+    for layout in ("notes", "compact", "qr", "tiny", "side"):
         for mark in ("k", ""):
             for fmt in ("1", "3", "7"):  # square, wide sheet, single wide label
                 r = client.post("/labels/pdf", data={"format_id": fmt, "count": "5", "pages": "1", "source": "new",
@@ -203,10 +203,17 @@ def test_label_layouts_and_mark(client):
     assert len(db.instance_id(con)) == 6 and db.instance_id(con) == db.instance_id(con)  # stable
     assert b">K</text>" in labels.qr_svg("kramkiste://HOME42/ABCD")
     assert b">K</text>" not in labels.qr_svg("kramkiste://HOME42/ABCD", mark=False)
+    # compartment labels and labels with text beside the code have their own size on cut sheets
+    cut = dict(db.connect().execute("SELECT * FROM label_format WHERE cut_lines=1 ORDER BY id").fetchone())
+    assert labels.per_page(cut, "tiny") == 135 and labels.per_page(cut, "side") == 24
+    assert labels.pack(cut, "side")["cols"] == 3
+    names = [("ABCD", "Widerstände 10 kΩ"), ("EFGH", "")]
+    for layout in ("tiny", "side"):
+        assert labels.sheet_pdf(cut, names, "HOME42", 0, layout, False).startswith(b"%PDF")
 
 
 def test_label_previews(client):
-    for layout in ("notes", "compact", "qr"):
+    for layout in ("notes", "compact", "qr", "tiny", "side"):
         for mark in ("k", "none"):
             r = client.get(f"/labels/preview.svg?layout={layout}&mark={mark}")
             assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg")
@@ -229,7 +236,7 @@ def test_packed_cut_sheets(client):
 def test_footer_shows_version(client):
     from app import version
     page = client.get("/").text
-    assert "<footer>" in page and version.VERSION in page and f"Kramkiste {version.RELEASE} ·" in page and version.RELEASE == "0.1"
+    assert "<footer>" in page and version.VERSION in page and f"Kramkiste {version.RELEASE} ·" in page and version.RELEASE == "0.2"
 
 
 def test_building_tree_outline():
@@ -553,6 +560,15 @@ def test_scanned_box_is_named_after_its_contents(client, monkeypatch):
     page = client.post("/assistant", data={"kind": "container", "code": "QQ77"}, files=[jpg]).text
     draft_id = int(re.findall(r'/i/(\d+)/recognize', page)[0])
     assert db.item(db.connect(), draft_id)["kind"] == "container" and db.codes_of(db.connect(), draft_id) == ["QQ77"]
+    # the photo of the box with its label stays the draft's first photo; a second one (the contents) is added
+    assert db.connect().execute("SELECT COUNT(*) FROM photo WHERE item_id=?", (draft_id,)).fetchone()[0] == 1
+    client.post(f"/i/{draft_id}/recognize", data={"finish": "1"}, files=[jpg])
+    first = db.connect().execute("SELECT id FROM photo WHERE item_id=? ORDER BY id", (draft_id,)).fetchall()
+    assert len(first) == 2 and f"/photo/{first[1][0]}/main" in client.get(f"/i/{draft_id}").text
+    # a photo of a label already in use opens its item, no draft is made
+    before = db.connect().execute("SELECT COUNT(*) FROM item").fetchone()[0]
+    r = client.post("/assistant", data={"code": "QQ77"}, files=[jpg], follow_redirects=False)
+    assert r.headers["location"].endswith("/c/QQ77") and db.connect().execute("SELECT COUNT(*) FROM item").fetchone()[0] == before
     # a nameless box gets named after its contents; a box with its own name keeps it
     con = db.connect()
     generic = db.create(con, "container", "Container", None, "", "")

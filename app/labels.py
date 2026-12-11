@@ -14,7 +14,7 @@ TEXT_FONT = "Helvetica"
 
 EC = "h"            # highest error correction leaves room for the K mark in the middle
 MARK_RATIO = 0.28   # side of the K box relative to the QR code
-LAYOUTS = ("notes", "compact", "qr")
+LAYOUTS = ("notes", "compact", "qr", "tiny", "side")
 SCHEME = "kramkiste"
 
 
@@ -23,8 +23,8 @@ def code_uri(instance: str, code: str) -> str:
     return f"{SCHEME}://{instance}/{code}"
 
 
-def _matrix(content: str) -> list[list[int]]:
-    return [list(row) for row in segno.make(content, error=EC).matrix]
+def _matrix(content: str, error: str = EC) -> list[list[int]]:
+    return [list(row) for row in segno.make(content, error=error, boost_error=False).matrix]
 
 
 def qr_svg(content: str, mark: bool = True) -> bytes:
@@ -63,14 +63,21 @@ def preview_svg(layout: str, mark: bool = True) -> bytes:
                  '<line x1="3" y1="27" x2="37" y2="27"/></g>',
         "compact": img(10, 2, 16) + f'<text x="20" y="26.5" font-size="7" text-anchor="middle" {font}>F83G</text>',
         "qr": img(4, 2, 26),
+        "tiny": img(1, 10, 10) + '<text x="12.5" y="16" font-size="3" font-family="Helvetica,Arial,sans-serif">LED rot 5 mm</text>'
+                '<rect x=".5" y="9.5" width="32" height="11" fill="none" stroke="#bbb" stroke-width=".3" stroke-dasharray="1 1"/>',
+        "side": img(2, 4, 15) + f'<text x="9.5" y="24" font-size="4" text-anchor="middle" {font}>F83G</text>'
+                '<text x="19" y="13" font-size="3.4" font-family="Helvetica,Arial,sans-serif">Kiste</text>'
+                '<text x="19" y="17.5" font-size="3.4" font-family="Helvetica,Arial,sans-serif">Outdoor</text>',
     }[layout]
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30" width="160" height="120">'
             f'<rect width="40" height="30" fill="#fff"/>{body}</svg>').encode()
 
 
-def _draw_qr(c: canvas.Canvas, content: str, x: float, y: float, size: float, mark: bool = True) -> None:
-    """Draw the QR matrix as vector squares; (x, y) is the lower left corner."""
-    matrix = _matrix(content)
+def _draw_qr(c: canvas.Canvas, content: str, x: float, y: float, size: float, mark: bool = True,
+             error: str = EC) -> None:
+    """Draw the QR matrix as vector squares; (x, y) is the lower left corner. Without the K mark a
+    lower error correction may be given: fewer, bigger modules for very small codes."""
+    matrix = _matrix(content, error if not mark else EC)
     n = len(matrix)
     cell = size / n
     c.setFillGray(0)
@@ -153,12 +160,90 @@ def _draw_label_notes(c: canvas.Canvas, x: float, y: float, w: float, h: float,
         _ruled_lines(c, x + pad, x + w - pad, y + pad, top - qr - pad * 0.6, name)
 
 
+def _wrap(text: str, font: str, size: float, width: float, lines: int) -> list[str]:
+    """Words onto at most `lines` lines of `width`; the last line is cut with … if text is left over."""
+    out: list[str] = []
+    words = text.split()
+    while words and len(out) < lines:
+        line = words.pop(0)
+        while words and stringWidth(line + " " + words[0], font, size) <= width:
+            line += " " + words.pop(0)
+        out.append(line)
+    if words:
+        out[-1] = _clip(out[-1] + " " + " ".join(words), font, size, width)
+    return [_clip(line, font, size, width) for line in out]
+
+
+TINY_QR = 13 * mm   # the QR code of the compartment label, with its margin at most 15 mm
+
+
+def _draw_label_tiny(c: canvas.Canvas, x: float, y: float, w: float, h: float,
+                     url: str, code: str, name: str, mark: bool = True) -> None:
+    """Label for small compartments: only a QR code of at most 13 mm (no code in letters), the name beside
+    it, centred to the code, or a line to write on."""
+    pad = min(1 * mm, h * 0.07)
+    qr = min(h - 2 * pad, TINY_QR)
+    # without the K the code needs less error correction: 25 instead of 29 modules, each one bigger
+    _draw_qr(c, url, x + pad, y + (h - qr) / 2, qr, mark, error="m")
+    tx = x + pad + qr + 1.2 * mm
+    tw = x + w - pad - tx
+    if name:
+        nsize = _fit(name, TEXT_FONT, min(7.5, h * 0.55), tw * 2, min_size=5)
+        step = nsize * 1.15
+        lines = _wrap(name, TEXT_FONT, nsize, tw, max(1, int(qr // step)))
+        c.setFont(TEXT_FONT, nsize)
+        first = y + h / 2 + (len(lines) - 1) * step / 2 - nsize * 0.35     # the block centred to the code
+        for i, line in enumerate(lines):
+            c.drawString(tx, first - i * step, line)
+    else:
+        c.saveState()
+        c.setStrokeGray(0.55)
+        c.setLineWidth(0.4)
+        c.line(tx, y + (h - qr) / 2 + 0.5 * mm, tx + tw, y + (h - qr) / 2 + 0.5 * mm)
+        c.restoreState()
+
+
+def _draw_label_side(c: canvas.Canvas, x: float, y: float, w: float, h: float,
+                     url: str, code: str, name: str, mark: bool = True) -> None:
+    """QR code with the code below it on the left; to the right the name, centred to the label, or nothing
+    (room to write on)."""
+    pad = 2 * mm
+    code_h = 4.5 * mm
+    qr = min(h - 2 * pad - code_h, w * 0.42)
+    qx = x + pad
+    _draw_qr(c, url, qx, y + h - pad - qr, qr, mark)
+    size = _fit(code, CODE_FONT, code_h / 0.8, qr)
+    c.setFont(CODE_FONT, size)
+    c.drawCentredString(qx + qr / 2, y + pad + (code_h - size * 0.65) / 2, code)
+    if name:
+        tx = qx + qr + 2.5 * mm
+        tw = x + w - pad - tx
+        # as large as the room allows: all words on their lines, all lines within the label
+        nsize = 14.0
+        while True:
+            step = nsize * 1.2
+            room = max(1, int((h - 2 * pad) // step))
+            lines = _wrap(name, TEXT_FONT, nsize, tw, room)
+            fits = " ".join(lines) == " ".join(name.split()) and all(stringWidth(t, TEXT_FONT, nsize) <= tw for t in name.split())
+            if fits or nsize <= 7:
+                break
+            nsize -= 0.5
+        c.setFont(TEXT_FONT, nsize)
+        first = y + h / 2 + (len(lines) - 1) * step / 2 - nsize * 0.35
+        for i, line in enumerate(lines):
+            c.drawString(tx, first - i * step, line)
+
+
 def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
                 url: str, code: str, name: str, layout: str = "notes", mark: bool = True) -> None:
     """One label; (x, y) is the lower left corner, all values in points.
     layout: "notes" (room for handwriting), "compact" (code below the QR code), "qr" (QR code only)."""
     if layout == "notes":
         return _draw_label_notes(c, x, y, w, h, url, code, name, mark)
+    if layout == "tiny":
+        return _draw_label_tiny(c, x, y, w, h, url, code, name, mark)
+    if layout == "side":
+        return _draw_label_side(c, x, y, w, h, url, code, name, mark)
     if layout == "qr":
         pad = min(w, h) * 0.08  # keeps a quiet zone around the code
         qr = min(w, h) - 2 * pad
@@ -181,18 +266,22 @@ def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
 
 # Compact and QR-only labels need far less room than the format's cells, so on cut sheets
 # (the user cuts them out anyway) they are packed tighter to save paper. Sizes in mm.
-PACKED_SIZE = {"compact": (20, 27), "qr": (20, 20)}
-PACK_MARGIN = 10
+# The compartment label (tiny) and the label with text beside the code (side) have a size of their own on
+# cut sheets: 32 x 10 mm (5 x 27 on A4) and 66 x 33 mm (three side by side, 3 x 8).
+PACKED_SIZE = {"compact": (20, 27), "qr": (20, 20), "tiny": (32, 10), "side": (66, 33)}
+PACK_MARGIN = {"side": 6}       # mm around the grid; 10 unless named here
+OWN_SIZE = ("tiny", "side")     # these always take their size, the others only when more fit
 
 
 def pack(fmt, layout: str) -> dict:
-    """The format as a dict; for compact/QR-only layouts on cut sheets with a smaller grid."""
+    """The format as a dict; on cut sheets the layouts above get their own, smaller grid."""
     f = dict(fmt)
     if layout in PACKED_SIZE and f["cut_lines"] and f["cols"] * f["rows"] > 1:
         w, h = PACKED_SIZE[layout]
-        cols = int((f["page_w"] - 2 * PACK_MARGIN) // w)
-        rows = int((f["page_h"] - 2 * PACK_MARGIN) // h)
-        if cols >= 1 and rows >= 1 and cols * rows > f["cols"] * f["rows"]:
+        margin = PACK_MARGIN.get(layout, 10)
+        cols = int((f["page_w"] - 2 * margin) // w)
+        rows = int((f["page_h"] - 2 * margin) // h)
+        if cols >= 1 and rows >= 1 and (layout in OWN_SIZE or cols * rows > f["cols"] * f["rows"]):
             f.update(width=w, height=h, cols=cols, rows=rows, gap_x=0, gap_y=0,
                      margin_left=(f["page_w"] - cols * w) / 2, margin_top=(f["page_h"] - rows * h) / 2)
     return f

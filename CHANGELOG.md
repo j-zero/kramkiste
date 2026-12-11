@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (since 0.1)
+## 0.2
 
 ### Collections are separate areas
 - You always work in one collection, chosen at the right of the top bar. Its boxes, things, tags,
@@ -67,7 +67,47 @@
 - Start page: the search field spans the width, with *Search* and *Ask* as icons inside it.
 - Collections page: one card per collection.
 
+### Drafts and scanning
+- Photos are turned and cut before saving.
+- *Scan the box* on a draft: a known code puts the thing into that box (compartment choice in the order
+  of the box page); a free code asks whether it becomes a new box (name, place, compartments) with the
+  thing in it, or the thing's own code.
+- *Delete draft* in the red draft bar (asks first, goes to the trash).
+- Scan page: *Scan a code* and *Recognize a thing (photo)* as two big buttons; in the app the scanner no
+  longer starts by itself.
+- Android app 0.2: own CA for https at home, a real code scanner for labels, switch servers.
+
+### Labels
+- Two new layouts: *Small compartments* (only a QR code of 8–13 mm, no code in letters, with text beside it; 32 × 10 mm on cut
+  sheets, 135 on A4) and *QR code with the code below* and the name or free room beside it, no lines (66 × 33 mm, three
+  side by side, 24 on A4).
+- Without the K mark the QR code uses less error correction: fewer, bigger dots for very small codes.
+
+### Places and quantities
+- The places of a thing are one block: change, add or remove, each with its quantity.
+- *Move to this place* moves part of a quantity elsewhere. Boxes, compartments and places show a visible
+  *Place* block instead of *Move*.
+- Box chooser: find a box by its code, or *Scan the box*.
+
+### Existing things
+- *Fill in with AI · Look up facts* takes new information (a hint, a photo): the AI adds what is missing,
+  the words stay in the description, and the fact search looks for them.
+
 ### Smaller
+- Numbers in names sort as numbers (compartment 2 before 10).
+- Start page: boxes and things sorted by last change (changes inside a box count for it).
+- Page of a thing or box: its collection in small type under the name (with several collections).
+- After a form is sent the page keeps its position and opened sections stay open.
+- Web addresses in values, AI answers, scans, facts and history are links; links of the description are
+  listed clickable below it.
+- Waiting hints on slow actions, with a little box being packed; a photo being prepared shows it as
+  its placeholder.
+- Search field in the top bar on every page (not on phones, the start page has one).
+- A photo under *New* that shows a free label code keeps the photo: the draft gets the code and the
+  photo as its first one (before, the page jumped to the code and the photo was lost). A code already in
+  use still opens its item.
+- Photo tools under each photo look alike and wrap below it.
+- App and web app icon fit the round masks of Android.
 - Attached pictures and PDFs show a preview (first page of a PDF).
 - Thing page: the description is edited in place; the shopping cart is a small icon next to the star.
 

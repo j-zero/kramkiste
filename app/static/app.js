@@ -218,6 +218,7 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
   const max = Number(box.dataset.max) || 6;
   let files = [];
   let frozen = [];
+  let preparing = 0;             // photos picked but still being made smaller: a packing box each
   const sync = () => {
     const transfer = new DataTransfer();
     files.forEach((f) => transfer.items.add(f));
@@ -255,21 +256,24 @@ document.querySelectorAll("[data-multi]").forEach((box) => {
     thumbs.replaceChildren(
       ...frozen.map((url) => cell(url)),
       ...files.map((f) => cell(URL.createObjectURL(f), () => files.splice(files.indexOf(f), 1), editFile(f))),
+      ...Array.from({ length: preparing }, () => Object.assign(document.createElement("figure"), { className: "preparing", innerHTML: PACKBOX })),
     );
     label.textContent = files.length + frozen.length ? label.dataset.more : label.dataset.first;
   };
   box.querySelectorAll("input[type=file]").forEach((input) => {
     input.addEventListener("change", async () => {
-      const picked = [...input.files];
+      const picked = [...input.files].slice(0, Math.max(0, max - files.length - frozen.length));
       if (input !== main) input.value = "";
+      preparing = picked.length;
+      sync();
       for (const f of picked) {
-        if (files.length + frozen.length >= max) break;
         let added = f;
         try { added = await shrink(f); } catch { /* keep the original */ }
         files.push(added);
+        preparing--;
+        sync();
         box.dispatchEvent(new CustomEvent("photo-added", { detail: added }));
       }
-      sync();
     });
   });
   box.photos = () => files.slice();
@@ -707,10 +711,17 @@ async function chooseStorage(picker, done, code = "") {
 }
 
 // A photo from the "AI assistant" button goes straight to the server, no extra click.
+// Waiting: a little box being packed (a parcel drops in, the flaps close), in the overlay and as the
+// placeholder of a photo that is still being prepared.
+const PACKBOX = '<svg class="packbox" viewBox="0 0 64 64" aria-hidden="true">'
+  + '<rect class="pb-item" x="25" y="4" width="14" height="12" rx="2"/>'
+  + '<path class="pb-body" d="M10 30h44v28H10z"/><path class="pb-tape" d="M32 30v10"/>'
+  + '<path class="pb-flap l" d="M10 30L-2 14"/><path class="pb-flap r" d="M54 30L66 14"/></svg>';
 const busyOverlay = (text) => {
   const o = document.createElement("div");
   o.className = "busy-overlay";
-  o.textContent = text;
+  o.innerHTML = PACKBOX;
+  o.append(Object.assign(document.createElement("span"), { textContent: text }));
   document.body.append(o);
 };
 // Links and forms that take a while (fact lookup, uploads): the same overlay while the next page loads.
@@ -729,9 +740,19 @@ document.querySelectorAll("form[data-auto-submit]").forEach((form) => {
     if (!input.files.length) return;
     busyOverlay(form.dataset.busy || "…");
     if (form.hasAttribute("data-qr-redirect")) {
-      // A photo of a printed code is a scan: open the item, or the page for a free code.
+      // The photo shows a printed code: it goes along with the photo. The server opens the item if the
+      // code is already used; a free code goes to the new draft and the photo stays its first one.
       const code = codeFromQr(await readQr(input.files[0]));
-      if (code) { location.href = "/c/" + encodeURIComponent(code); return; }
+      if (code) {
+        let field = form.elements.code;
+        if (!field) {
+          field = document.createElement("input");
+          field.type = "hidden";
+          field.name = "code";
+          form.append(field);
+        }
+        if (!field.value) field.value = code;
+      }
     }
     try {
       const transfer = new DataTransfer();
