@@ -253,6 +253,41 @@ Apache (`mod_proxy`, `mod_proxy_http`, `mod_headers`):
     ProxyPassReverse / http://127.0.0.1:8000/
     LimitRequestBody 20971520
 
+## Sign-in by proxy
+
+Behind a proxy that signs people in, Kramkiste takes the user from it, without a second password.
+The password sign-in keeps working (for anyone who comes without the proxy's sign-in). Step by step
+for Cloudflare Tunnel + Access, Authelia, authentik and oauth2-proxy:
+[docs/SIGN-IN-BY-PROXY.md](docs/SIGN-IN-BY-PROXY.md).
+
+**Cloudflare Access** (with a Cloudflare Tunnel or a proxied DNS record):
+
+    CF_ACCESS_TEAM=myteam              # myteam.cloudflareaccess.com
+    CF_ACCESS_AUD=4714c1358e65…        # Access › Applications › your app › Overview › Application Audience (AUD) Tag
+
+Every request carries a token signed by Cloudflare; Kramkiste checks signature, audience, issuer and
+time against the team's public keys, and takes the e-mail as the user. A forged header does not get
+in, even past Cloudflare. *Sign out* goes to `/cdn-cgi/access/logout`.
+
+**Any other proxy** (Authelia, authentik, oauth2-proxy, Caddy `forward_auth`, nginx `auth_request` …):
+
+    AUTH_HEADER=Remote-User            # the header with the user name or e-mail
+    AUTH_PROXY_SECRET=long-random-text # optional: the proxy also sends X-Proxy-Secret with this value
+    AUTH_LOGOUT_URL=https://auth.example.org/logout   # optional: where Sign out leads
+
+This header is believed as it comes. The proxy must overwrite it on every request, and Kramkiste must
+be reachable only through the proxy (`BIND=127.0.0.1`), or use `AUTH_PROXY_SECRET`, e.g. in nginx
+`proxy_set_header X-Proxy-Secret "long-random-text";`.
+
+**Who is who.** A proxy user is the Kramkiste user whose login name or *proxy login* (Settings ›
+Users, e.g. the e-mail) equals the value. With `AUTH_CREATE_USERS=1` unknown users are created
+(not as administrators; on an empty system the first one is). Settings shows the administrator
+which login the current request brought.
+
+**Android app and API.** The app first reads `/instance.json`, and other programs call `/api/v1`
+with their own keys: let those paths past the proxy's sign-in (Cloudflare: an Access policy with the
+action *Bypass* for `/instance.json` and `/api/*`).
+
 ## Labels
 
 *Labels* creates a PDF: blank sheets in advance, labels for existing items, or reprints of unused

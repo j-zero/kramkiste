@@ -66,6 +66,9 @@ All settings go into `.env` next to `compose.yaml`. `.env.example` is the templa
 | `AI_MODEL` | by provider | Claude: `claude-opus-5-5`, Gemini: `gemini-3.6-flash`; required with `AI_BASE_URL`. |
 | `TZ` | `Europe/Berlin` | Time zone, for draft names and the history. |
 | `APP_NAME` | `Kramkiste` | Name in the title bar. |
+| `CF_ACCESS_TEAM`, `CF_ACCESS_AUD` | empty | Sign-in by Cloudflare Access, see [docs/SIGN-IN-BY-PROXY.md](docs/SIGN-IN-BY-PROXY.md). |
+| `AUTH_HEADER`, `AUTH_PROXY_SECRET` | empty | Sign-in by another proxy (Authelia, authentik, oauth2-proxy …), same guide. |
+| `AUTH_CREATE_USERS`, `AUTH_LOGOUT_URL` | empty | Create unknown proxy users; where *Sign out* leads. |
 | `APP_VERSION` | empty | Shown in the footer, e.g. `APP_VERSION=$(git rev-parse --short HEAD) podman compose up -d --build`. |
 
 After changing `.env`: `podman compose up -d` (it recreates the container; the data stays).
@@ -141,6 +144,9 @@ ProxyTimeout 120
 ```
 
 Then set `BASE_URL=https://kramkiste.example.org` and recreate the container.
+
+If the proxy also signs people in (Cloudflare Access, Authelia, authentik, oauth2-proxy), Kramkiste
+can take the user from it: [docs/SIGN-IN-BY-PROXY.md](docs/SIGN-IN-BY-PROXY.md).
 
 ## 6. First steps
 

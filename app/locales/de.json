@@ -1041,5 +1041,16 @@
  "Age": "Alter",
  "Retail price": "UVP",
  "Weight": "Gewicht",
- "Average price (new, sold)": "Durchschnittspreis (neu, verkauft)"
+ "Average price (new, sold)": "Durchschnittspreis (neu, verkauft)",
+ "The proxy in front signed you in as {login}, but no user of Kramkiste belongs to it. An administrator can enter it as proxy login of a user (Settings › Users).": "Der vorgeschaltete Proxy hat dich als {login} angemeldet, aber dazu gehört kein Benutzer von Kramkiste. Ein Administrator kann es als Proxy-Anmeldung eines Benutzers eintragen (Einstellungen › Benutzer).",
+ "Proxy login (e-mail)": "Proxy-Anmeldung (E-Mail)",
+ "This proxy login belongs to another user.": "Diese Proxy-Anmeldung gehört schon einem anderen Benutzer.",
+ "Sign-in by proxy": "Anmeldung per Proxy",
+ "Cloudflare Access signs users in: its signed token is checked on every request.": "Cloudflare Access meldet an: Das signierte Token wird bei jeder Anfrage geprüft.",
+ "A proxy in front signs users in with the header {header}.": "Ein vorgeschalteter Proxy meldet über den Header {header} an.",
+ "Unknown users are created.": "Unbekannte Benutzer werden angelegt.",
+ "Only users entered below get in: by login name or proxy login.": "Hinein kommen nur die unten eingetragenen Benutzer: über Anmeldename oder Proxy-Anmeldung.",
+ "This request: signed in by the proxy as {login}.": "Diese Anfrage: vom Proxy angemeldet als {login}.",
+ "This request came without a proxy login (password sign-in).": "Diese Anfrage kam ohne Proxy-Anmeldung (Anmeldung mit Passwort).",
+ "Off. Behind Cloudflare Access, Authelia, authentik or another proxy that signs people in, Kramkiste can take the user from it: set CF_ACCESS_TEAM and CF_ACCESS_AUD, or AUTH_HEADER (see the README, section Sign-in by proxy).": "Aus. Hinter Cloudflare Access, Authelia, authentik oder einem anderen Proxy, der anmeldet, kann Kramkiste den Benutzer von dort übernehmen: CF_ACCESS_TEAM und CF_ACCESS_AUD setzen oder AUTH_HEADER (siehe README, Abschnitt „Sign-in by proxy“)."
 }

@@ -46,11 +46,24 @@
   <button class="primary" data-save>{{ _("Save") }}</button>
 </form>
 
+<h2>{{ _("Sign-in by proxy") }}</h2>
+{% if proxy.on %}
+<p>{% if proxy.cloudflare %}{{ _("Cloudflare Access signs users in: its signed token is checked on every request.") }}{% else %}{{ _("A proxy in front signs users in with the header {header}.", header=proxy.header) }}{% endif %}
+  {% if proxy.create %}{{ _("Unknown users are created.") }}{% else %}{{ _("Only users entered below get in: by login name or proxy login.") }}{% endif %}</p>
+<p class="muted">{% if proxy.login %}{{ _("This request: signed in by the proxy as {login}.", login=proxy.login) }}{% else %}{{ _("This request came without a proxy login (password sign-in).") }}{% endif %}</p>
+{% else %}
+<p class="muted">{{ _("Off. Behind Cloudflare Access, Authelia, authentik or another proxy that signs people in, Kramkiste can take the user from it: set CF_ACCESS_TEAM and CF_ACCESS_AUD, or AUTH_HEADER (see the README, section Sign-in by proxy).") }}</p>
+{% endif %}
+
 <h2>{{ _("Users") }}</h2>
 <div class="list">
   {% for u in users %}
   <div class="row">
     <span class="grow"><strong>{{ u.display_name or u.name }}</strong> <small class="muted">{{ u.name }} · {{ locales.get(u.locale, u.locale) }}{% if u.admin %} · {{ _("Administrator") }}{% endif %}</small></span>
+    {% if proxy.on %}<form method="post" action="/settings/users/{{ u.id }}/proxy-login" class="inline" data-autosave="quiet">
+      <input name="proxy_login" value="{{ u.proxy_login }}" placeholder="{{ _('Proxy login (e-mail)') }}" aria-label="{{ _('Proxy login (e-mail)') }}" autocomplete="off" autocapitalize="none">
+      <button class="link" data-save>{{ _("Save") }}</button>
+    </form>{% endif %}
     <form method="post" action="/settings/users/{{ u.id }}/password" class="inline">
       <input name="password" type="password" placeholder="{{ _('New password') }}" minlength="6" required autocomplete="new-password">
       <button class="link">{{ _("Set") }}</button>

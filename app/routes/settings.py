@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Form
 from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 
-from .. import ai, db, i18n, sources, units
+from .. import ai, db, i18n, proxyauth, sources, units
 from ..web import THEMES, Ctx, admin_ctx, ctx, hash_pw
 
 router = APIRouter()
@@ -263,7 +263,10 @@ def delete_collection(cid: int, c: Ctx = Depends(ctx)):
 def settings_page(c: Ctx = Depends(ctx)):
     return c.render(
         "settings.html", locales=i18n.locales(),
-        users=c.con.execute("SELECT id,name,display_name,admin,locale FROM users ORDER BY name").fetchall(),
+        users=c.con.execute("SELECT id,name,display_name,admin,locale,proxy_login FROM users ORDER BY name").fetchall(),
+        proxy={"on": proxyauth.enabled(), "cloudflare": bool(proxyauth.cf_team() and os.environ.get("CF_ACCESS_AUD", "").strip()),
+               "header": os.environ.get("AUTH_HEADER", "").strip(), "create": proxyauth.create_users(),
+               "login": getattr(c.request.state, "proxy_login", "")},
         instance_id=db.instance_id(c.con), aliases=", ".join(db.instance_aliases(c.con)),
         code_length=db.setting(c.con, "code_length", "4"), ai_model=ai.label(),
     )
@@ -309,6 +312,17 @@ def create_user(c: Ctx = Depends(admin_ctx), name: str = Form(), password: str =
     shown = " ".join(display_name.split())[:60] or name[:1].upper() + name[1:]
     c.con.execute("INSERT INTO users(name,pw,admin,locale,display_name) VALUES(?,?,?,?,?)",
                   (name, hash_pw(password), 1 if admin else 0, locale, shown))
+    return c.redirect("/settings", "Saved.")
+
+
+@router.post("/settings/users/{uid}/proxy-login")
+def set_proxy_login(uid: int, c: Ctx = Depends(admin_ctx), proxy_login: str = Form("")):
+    """The name or e-mail the proxy in front reports for this user (Cloudflare Access: the e-mail)."""
+    value = " ".join(proxy_login.split())[:200]
+    if value and c.con.execute("SELECT 1 FROM users WHERE id!=? AND (proxy_login=? COLLATE NOCASE OR name=? COLLATE NOCASE)",
+                               (uid, value, value)).fetchone():
+        return c.redirect("/settings", "This proxy login belongs to another user.")
+    c.con.execute("UPDATE users SET proxy_login=? WHERE id=?", (value, uid))
     return c.redirect("/settings", "Saved.")
 
 

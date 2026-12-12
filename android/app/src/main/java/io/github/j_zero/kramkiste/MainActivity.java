@@ -699,6 +699,15 @@ public class MainActivity extends Activity {
             if (sameServer(request.getUrl())) {
                 return false;
             }
+            // Sign-in by a proxy (Cloudflare Access, Authelia …): the server redirects to the sign-in page of another
+            // host, and that page leads back. Both stay in the app, or the sign-in cookie would end up in the browser.
+            // Only links tapped on a page of the server itself (datasheets, shops) open outside.
+            String scheme = request.getUrl().getScheme();
+            boolean web = "http".equals(scheme) || "https".equals(scheme);
+            String current = view.getUrl();
+            if (web && (request.isRedirect() || (current != null && !sameServer(Uri.parse(current))))) {
+                return false;
+            }
             openExternal(request.getUrl());
             return true;
         }

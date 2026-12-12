@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1
+
+### Sign-in by proxy
+- Behind Cloudflare Access, Kramkiste takes the user from Access: the signed token is checked on
+  every request (signature, audience, issuer, time), the e-mail is the user.
+- Behind another proxy (Authelia, authentik, oauth2-proxy …) from a header such as `Remote-User`,
+  optionally secured with a secret the proxy sends along.
+- Users are matched by login name or by their *proxy login* (Settings › Users); unknown ones can be
+  created. Password sign-in keeps working.
+- Guide for Cloudflare Tunnel + Access, Authelia, authentik and oauth2-proxy:
+  [docs/SIGN-IN-BY-PROXY.md](docs/SIGN-IN-BY-PROXY.md).
+
+### Android app 0.2.1
+- The sign-in page of a proxy (another host the server redirects to) stays in the app instead of
+  opening in the browser, so signing in by proxy works in the app. Links tapped on Kramkiste's own
+  pages still open outside.
+
 ## 0.2
 
 ### Collections are separate areas

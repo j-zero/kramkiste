@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest
 httpx
+cryptography  # tests only: signs Cloudflare Access test tokens

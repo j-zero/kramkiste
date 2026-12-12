@@ -236,7 +236,7 @@ def test_packed_cut_sheets(client):
 def test_footer_shows_version(client):
     from app import version
     page = client.get("/").text
-    assert "<footer>" in page and version.VERSION in page and f"Kramkiste {version.RELEASE} ·" in page and version.RELEASE == "0.2"
+    assert "<footer>" in page and version.VERSION in page and f"Kramkiste {version.RELEASE} ·" in page and version.RELEASE == "0.2.1"
 
 
 def test_building_tree_outline():
@@ -2889,3 +2889,101 @@ def test_parts_list_says_where_the_parts_lie(client, monkeypatch):
     page = client.post("/bom", files=[jpg]).text
     assert "Qty;Name;Reference\n3;Xbresistor 10k;R1 R2 R3" in page and "1 parts: 1 in stock" in page and "R1 R2 R3</small>" in page
     assert "Parts list" in client.get("/bom").text and 'href="/bom"' in client.get("/").text
+
+
+def _rsa_token(claims: dict, kid: str = "k1", key=None):
+    """A Cloudflare Access style token (RS256) and the JWK of its key."""
+    import base64
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    key = key or rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    head = b64(json.dumps({"alg": "RS256", "kid": kid, "typ": "JWT"}).encode())
+    body = b64(json.dumps(claims).encode())
+    sig = key.sign(f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    pub = key.public_key().public_numbers()
+    num = lambda n: b64(n.to_bytes((n.bit_length() + 7) // 8, "big"))
+    return f"{head}.{body}.{b64(sig)}", {"kty": "RSA", "kid": kid, "n": num(pub.n), "e": num(pub.e)}, key
+
+
+def test_sign_in_by_cloudflare_access(client, monkeypatch):
+    import time as _time
+
+    from app import proxyauth
+    monkeypatch.setenv("CF_ACCESS_TEAM", "zzteam")
+    monkeypatch.setenv("CF_ACCESS_AUD", "aud-123")
+    monkeypatch.setenv("AUTH_CREATE_USERS", "")
+    claims = {"aud": ["aud-123"], "email": "Bea@Example.org", "iss": "https://zzteam.cloudflareaccess.com",
+              "exp": _time.time() + 600, "nbf": _time.time() - 5}
+    token, jwk, key = _rsa_token(claims)
+    fetched = []
+    monkeypatch.setattr(proxyauth, "fetch_keys", lambda team: fetched.append(team) or {"keys": [jwk]})
+    monkeypatch.setattr(proxyauth, "_KEYS", {})
+    monkeypatch.setattr(proxyauth, "_KEYS_AT", 0.0)
+    assert proxyauth.cloudflare_user(token) == "Bea@Example.org" and fetched == ["zzteam.cloudflareaccess.com"]
+    # every part is checked: audience, issuer, time, signature, algorithm, another key
+    for change in ({"aud": ["other"]}, {"iss": "https://evil.cloudflareaccess.com"}, {"exp": _time.time() - 600}, {"nbf": _time.time() + 600}):
+        assert proxyauth.cloudflare_user(_rsa_token({**claims, **change}, key=key)[0]) == ""
+    head, body, sig = token.split(".")
+    forged_body = _rsa_token({**claims, "email": "admin@example.org"}, key=key)[0].split(".")[1]
+    assert proxyauth.cloudflare_user(f"{head}.{forged_body}.{sig}") == ""
+    assert proxyauth.cloudflare_user(f"{head}.{body}.{sig[:-4]}AAAA") == ""
+    assert proxyauth.cloudflare_user(_rsa_token(claims)[0]) == ""                  # signed with an unknown key
+    none_head = base64_url(json.dumps({"alg": "none", "kid": "k1"}))
+    assert proxyauth.cloudflare_user(f"{none_head}.{body}.") == ""
+    # in the app: an unknown e-mail gets no access, a user with this proxy login does; the session cookie loses
+    plain = TestClient(client.app, follow_redirects=False)
+    page = plain.get("/login", headers={"Cf-Access-Jwt-Assertion": token}).text
+    assert "signed you in as Bea@Example.org" in page
+    assert plain.get("/inventory", headers={"Cf-Access-Jwt-Assertion": token}).headers["location"] == "/login"
+    con = db.connect()
+    con.execute("INSERT INTO users(name,pw,locale) VALUES('bea','x','en')")
+    con.commit()
+    anna_id = con.execute("SELECT id FROM users WHERE name='anna'").fetchone()[0]
+    bea_id = con.execute("SELECT id FROM users WHERE name='bea'").fetchone()[0]
+    assert "Proxy login" in client.get("/settings").text
+    client.post(f"/settings/users/{bea_id}/proxy-login", data={"proxy_login": "bea@example.org"})
+    assert "belongs to another user" in unquote(client.post(f"/settings/users/{anna_id}/proxy-login", data={"proxy_login": "BEA@example.org"}).headers["location"])
+    assert plain.get("/inventory", headers={"Cf-Access-Jwt-Assertion": token}).status_code == 200
+    plain.cookies.set("CF_Authorization", token)
+    settings = plain.get("/settings").text
+    assert "Sign-in by proxy" not in settings                                    # bea is no administrator
+    admin_view = client.get("/settings").text
+    assert "Cloudflare Access signs users in" in admin_view and "without a proxy login (password sign-in)" in admin_view
+    con.execute("UPDATE users SET admin=1 WHERE id=?", (bea_id,))
+    con.commit()
+    assert "signed in by the proxy as Bea@Example.org" in plain.get("/settings").text
+    assert plain.post("/logout").headers["location"] == "/cdn-cgi/access/logout"
+    assert client.post("/logout").headers["location"] == "/login"           # a password session: the normal way
+    client.post("/login", data={"name": "anna", "password": "secret1"})
+    con.execute("DELETE FROM users WHERE name='bea'")
+    con.commit()
+
+
+def base64_url(text: str) -> str:
+    import base64
+    return base64.urlsafe_b64encode(text.encode()).rstrip(b"=").decode()
+
+
+def test_sign_in_by_a_header(client, monkeypatch):
+    monkeypatch.delenv("CF_ACCESS_TEAM", raising=False)
+    monkeypatch.setenv("AUTH_HEADER", "Remote-User")
+    monkeypatch.setenv("AUTH_PROXY_SECRET", "s3cret")
+    monkeypatch.setenv("AUTH_CREATE_USERS", "1")
+    plain = TestClient(client.app, follow_redirects=False)
+    # without the secret of the proxy the header counts for nothing
+    assert plain.get("/inventory", headers={"Remote-User": "anna"}).headers["location"] == "/login"
+    assert plain.get("/inventory", headers={"Remote-User": "anna", "X-Proxy-Secret": "wrong"}).headers["location"] == "/login"
+    ok = {"X-Proxy-Secret": "s3cret"}
+    assert plain.get("/inventory", headers={**ok, "Remote-User": "ANNA"}).status_code == 200      # login name, any case
+    # an unknown user is created, not as administrator, with the proxy login kept
+    assert plain.get("/settings", headers={**ok, "Remote-User": "carl.x@example.org"}).status_code == 200
+    con = db.connect()
+    row = con.execute("SELECT name, admin, proxy_login FROM users WHERE proxy_login='carl.x@example.org'").fetchone()
+    assert tuple(row) == ("carl.x", 0, "carl.x@example.org")
+    assert plain.get("/settings", headers={**ok, "Remote-User": "carl.x@example.org"}).status_code == 200
+    assert con.execute("SELECT COUNT(*) FROM users WHERE proxy_login='carl.x@example.org'").fetchone()[0] == 1
+    assert plain.post("/logout", headers={**ok, "Remote-User": "carl.x@example.org"}).headers["location"] == "/login"
+    con.execute("DELETE FROM users WHERE name='carl.x'")
+    con.commit()

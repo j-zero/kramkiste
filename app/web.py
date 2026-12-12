@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
-from . import ai, db, i18n, units, version
+from . import ai, db, i18n, proxyauth, units, version
 
 HERE = Path(__file__).parent
 APP_NAME = os.environ.get("APP_NAME", "Kramkiste")
@@ -282,6 +282,10 @@ def open_ctx(request: Request):
             user = con.execute(
                 "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id "
                 "WHERE s.token=? AND s.expires > datetime('now')", (token,)).fetchone()
+        # signed in by a proxy in front (Cloudflare Access, Authelia …): its user wins over a session
+        request.state.proxy_login = proxyauth.login_of(request) if proxyauth.enabled() else ""
+        if request.state.proxy_login:
+            user = proxyauth.user_for(con, request.state.proxy_login, _browser_locale(request))
         con.user = user["name"] if user else ""
         yield Ctx(request, con, user)
     finally:

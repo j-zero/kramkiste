@@ -238,6 +238,7 @@ def init() -> None:
                                ("collection", "repeat_fields", "TEXT NOT NULL DEFAULT ''"),
                                ("users", "theme", "TEXT NOT NULL DEFAULT 'gruvbox'"),
                                ("users", "display_name", "TEXT NOT NULL DEFAULT ''"),
+                               ("users", "proxy_login", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "factor", "REAL"), ("unit_def", "of_unit", "TEXT NOT NULL DEFAULT ''"),
                                ("unit_def", "offset", "REAL NOT NULL DEFAULT 0"),
                                ("prop", "num", "REAL"), ("prop", "base", "TEXT NOT NULL DEFAULT ''"),

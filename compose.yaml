@@ -29,6 +29,13 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}                  # empty: the provider's default
       APP_NAME: ${APP_NAME:-Kramkiste}
+      # sign-in by a proxy in front (optional): Cloudflare Access, or a header such as Remote-User
+      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      AUTH_HEADER: ${AUTH_HEADER:-}
+      AUTH_PROXY_SECRET: ${AUTH_PROXY_SECRET:-}
+      AUTH_CREATE_USERS: ${AUTH_CREATE_USERS:-}
+      AUTH_LOGOUT_URL: ${AUTH_LOGOUT_URL:-}
       TZ: ${TZ:-Europe/Berlin}                 # times in names of drafts and in the history
     healthcheck:                               # Podman ignores the HEALTHCHECK of the image (OCI format)
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]

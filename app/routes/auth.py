@@ -8,7 +8,7 @@ import time
 from fastapi import APIRouter, Depends, Form
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from .. import db, i18n, version
+from .. import db, i18n, proxyauth, version
 from ..web import APP_NAME, HERE, SESSION_DAYS, Ctx, hash_pw, open_ctx
 
 router = APIRouter()
@@ -55,7 +55,9 @@ def setup(c: Ctx = Depends(open_ctx), name: str = Form(), password: str = Form()
 
 @router.get("/login")
 def login_page(c: Ctx = Depends(open_ctx)):
-    return c.render("login.html")
+    if c.user:                                  # already signed in by the proxy
+        return c.redirect("/")
+    return c.render("login.html", proxy_login=getattr(c.request.state, "proxy_login", ""))
 
 
 @router.post("/login")
@@ -70,7 +72,8 @@ def login(c: Ctx = Depends(open_ctx), name: str = Form(), password: str = Form()
 @router.post("/logout")
 def logout(c: Ctx = Depends(open_ctx)):
     c.con.execute("DELETE FROM sessions WHERE token=?", (c.request.cookies.get("session", ""),))
-    response = c.redirect("/login")
+    # signed in by a proxy: only the proxy can sign out (Cloudflare: /cdn-cgi/access/logout)
+    response = c.redirect(proxyauth.logout_url() if getattr(c.request.state, "proxy_login", "") and proxyauth.logout_url() else "/login")
     response.delete_cookie("session")
     return response
 
