@@ -92,7 +92,8 @@ pick an existing object or create a new one; nothing is free text.
   its values stay written as they are (`1/4 Zoll`), show the main unit next to them (`≈ 6.35 mm`) and
   are found by it within 1 % (`6.3 mm` finds `1/4"`).
 - **Tags.** Things carry free tags, typed on their page, in the form or given by their template; the AI
-  proposes some and reuses existing ones. (Categories of older versions became tags.)
+  proposes some and reuses existing ones. A box gets the tags most things in it carry, by itself, and they
+  follow when things are sorted elsewhere. (Categories of older versions became tags.)
 - **Uncertain quantities.** A quantity can be a range (`10-12`) or about (`ca. 10`); − and + move it
   as a whole (`9-11`). Containers need no code: a name such as *Bag of chicken* is enough.
 - **Fields per collection.** A collection can name fields every thing in it has (order number, plug,

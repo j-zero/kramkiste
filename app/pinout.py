@@ -13,7 +13,9 @@ A chip lists its pins by number; the package says how they sit (DIP, SOIC … on
 counted counter-clockwise from pin 1 top left). A board lists its pins by where they are, seen from above:
 [left] and [right] from top to bottom, [top] and [bottom] from left to right, [pads] for pads on the face
 (test points, the second row of a castellated module). [back] switches to the underside, seen from below,
-with the same sections ([back], then [left] … or [back pads]).
+with the same sections ([back], then [left] … or [back pads]). A double row of pins (a 2 × 20 header) has
+its second row, the one further in from the edge, under [left inner] ([right inner], [top inner] …), counted
+the same way as the outer row.
 
 A board is drawn to scale when its size is given; the pins then sit 2.54 mm apart (or "pitch: 2.0"), centred
 on their side unless the section says where the first one is ("[top 18.8]": 18.8 mm from the left edge).
@@ -58,6 +60,8 @@ FORMAT = (
     "[left], [right] (each from top to bottom) and [top], [bottom] (each from left to right). Pins in a row are "
     "2.54 mm apart; write 'pitch: 2.0' if they are closer, '[left 4.2]' if the first pin of a side is 4.2 mm from "
     "the top (from the left for top and bottom), a line '-' for a free place in a row (or '- 0.6' for part of one). "
+    "A double row of pins: the outer row (at the edge) under [left] …, the row next to it under [left inner] "
+    "([right inner], [top inner], [bottom inner]), in the same order. "
     "Pads on the face of the board go under [pads]. The underside, seen from below, under [back], then its "
     "sections ([back] [left] … or [back pads]). "
     "Parts that can be seen, one per line before the pins of their side: 'part: <kind> <label> <W>x<H> @ <where>' "
@@ -71,6 +75,8 @@ MAX_TEXT = 20000
 MAX_PINS = 300
 MAX_PARTS = 40
 SIDES = ("left", "right", "top", "bottom", "pads")
+EDGES = ("left", "right", "top", "bottom")
+INNER = {"inner", "innen", "inside", "second", "zweite", "2nd", "innere"}     # [left inner]: the second row of a side
 VIEWS = ("front", "back")
 QUAD = re.compile(r"QFP|QFN|MLF|LGA|PLCC|BGA", re.IGNORECASE)       # four sides of pins
 DIP = re.compile(r"DIP|SDIP|PDIP", re.IGNORECASE)
@@ -126,7 +132,7 @@ class Pinout:
         if QUAD.search(self.package) or DIP.search(self.package):
             return False
         return bool(self.size) or "back" in self.views or any(
-            v.sides.get(s) or v.parts for v in self.views.values() for s in ("top", "bottom", "pads"))
+            v.sides.get(s) or v.parts for v in self.views.values() for s in ("top", "bottom", "pads", *(e + "_in" for e in EDGES)))
 
 
 def _pin(line: str) -> Pin | None:
@@ -147,14 +153,19 @@ def _section(line: str) -> tuple[str | None, str | None, float | None] | None:
     if not m:
         return None
     view = side = start = None
+    inner = False
     for w in re.split(r"[\s,/]+", m.group(1)):
         w = _WORDS.get(w, w)
         if w in VIEWS:
             view = w
         elif w in SIDES:
             side = w
+        elif w in INNER:
+            inner = True
         elif re.fullmatch(r"\d+(\.\d+)?(mm)?", w):
             start = float(w.removesuffix("mm"))
+    if inner and side in EDGES:
+        side += "_in"
     return (view, side, start) if view or side else None
 
 
@@ -496,8 +507,9 @@ def _view(v: View, p: Pinout, back: bool, used: set, size: tuple[float, float] =
     board, package = p.board, p.package
     s = v.sides
     left, right, top, bottom, pads = (s.get(k, []) for k in SIDES)
-    rows = max(_slots(left), _slots(right))
-    cols = max(_slots(top), _slots(bottom))
+    left_in, right_in, top_in, bottom_in = (s.get(k + "_in", []) for k in EDGES)
+    rows = max(_slots(left), _slots(right), _slots(left_in), _slots(right_in))
+    cols = max(_slots(top), _slots(bottom), _slots(top_in), _slots(bottom_in))
     lab = lambda pins: max((len(x.label) for x in pins), default=0) * 6 + 8
     scaled = bool(p.size and board)
     edge_pad = 22 if board else 10                   # room for the side pins in the corners
@@ -505,12 +517,12 @@ def _view(v: View, p: Pinout, back: bool, used: set, size: tuple[float, float] =
         body_w, body_h = p.size[0] * MM, p.size[1] * MM
         top_gap = 0
     else:
-        body_w = max(cols * PITCH + 2 * (edge_pad + lab(left + right)), lab(left) + lab(right) + 40,
-                     96 if board else 64, size[0])
+        body_w = max(cols * PITCH + 2 * (edge_pad + lab(left + right)) + PITCH * (bool(left_in) + bool(right_in)),
+                     lab(left) + lab(right) + 40 + PITCH * (bool(left_in) + bool(right_in)), 96 if board else 64, size[0])
         if DIP.search(package):                      # a DIP is 0.3" (0.6" from 32 pins on) between its rows
             body_w = max(lab(left) + lab(right) + 16, (13.2 if rows >= 16 else 6.4) * MM)
-        top_gap = 26 if top else 8
-        body_h = max(top_gap + rows * PITCH + (26 if bottom else 8), 56, size[1], len(pads) * 14 + 24,
+        top_gap = (26 if top or top_in else 8) + (PITCH if top_in else 0)
+        body_h = max(top_gap + rows * PITCH + (26 if bottom or bottom_in else 8) + (PITCH if bottom_in else 0), 56, size[1], len(pads) * 14 + 24,
                      body_w * 0.5 if board and not rows else 0)
         if QUAD.search(package):                     # QFP, QFN: square
             body_w = body_h = max(body_w, body_h)
@@ -539,14 +551,18 @@ def _view(v: View, p: Pinout, back: bool, used: set, size: tuple[float, float] =
     def label(text: str, x: float, y: float, anchor: str) -> str:
         return f'<text x="{x:.1f}" y="{y + 3:.1f}" text-anchor="{anchor}" class="num" fill="{ink}">{escape(text)}</text>' if text else ""
 
+    step_in = p.pitch * MM if scaled else PITCH        # from the outer row of a side to its inner row
+
     def along(pins: list[Pin], side: str, length: float) -> list[float]:
-        """Where the pins of a side sit, from the top or left corner."""
-        n = _slots(pins)
+        """Where the pins of a side sit, from the top or left corner. Both rows of a double row line up."""
+        edge_side = side.removesuffix("_in")
+        n = max(_slots(s.get(edge_side, [])), _slots(s.get(edge_side + "_in", []))) if side != "pads" else _slots(pins)
         if scaled:
             step = p.pitch * MM
-            start = v.start[side] * MM if side in v.start else (length - step * (n - 1)) / 2
+            start = v.start.get(side, v.start.get(edge_side))
+            start = start * MM if start is not None else (length - step * (n - 1)) / 2
             return [start + step * x.pos for x in pins]
-        if side in ("left", "right"):
+        if edge_side in ("left", "right"):
             return [top_gap + PITCH * (x.pos + 0.5) for x in pins]
         inner = body_w - 2 * (edge_pad + lab(left + right))
         step = PITCH if n * PITCH <= inner + PITCH else inner / max(n - 1, 1)
@@ -554,49 +570,72 @@ def _view(v: View, p: Pinout, back: bool, used: set, size: tuple[float, float] =
 
     lines = []                          # leader lines go under the labels
     left_rows, right_rows = [], []
-    for pins, edge, sign, rowlist, side in ((left, 0, -1, left_rows, "left"), (right, body_w, 1, right_rows, "right")):
-        ys = along(pins, side, body_h)
-        for p_, y, ry in zip(pins, ys, _spread(ys)):
+    for outer, inner, edge, sign, rowlist, side in ((left, left_in, 0, -1, left_rows, "left"),
+                                                    (right, right_in, body_w, 1, right_rows, "right")):
+        # a double row: each place has two label rows, the outer pin's first
+        entries = sorted([(y, 0, p_) for p_, y in zip(outer, along(outer, side, body_h))]
+                         + [(y, 1, p_) for p_, y in zip(inner, along(inner, side + "_in", body_h))], key=lambda e: e[:2])
+        ys = [e[0] for e in entries]
+        for (y, is_in, p_), ry in zip(entries, _spread(ys)):
             inset = edge - sign * 9 if board else edge
-            if board:
-                cv.add(pad(inset, y), inset - 5, y - 5, inset + 5, y + 5)
+            px = inset - sign * step_in * is_in
+            if board or is_in:
+                cv.add(pad(px, y), px - 5, y - 5, px + 5, y + 5)
             else:
                 cv.add(f'<rect x="{min(edge, edge + sign * 8):.1f}" y="{y - 3:.1f}" width="8" height="6" fill="#c8c8c8"/>', 0, 0, 0, 0)
-            cv.add(label(p_.label, inset - sign * (9 if board else 5), y, "start" if sign < 0 else "end"), 0, 0, 0, 0)
-            if abs(ry - y) < 0.5:
+            if inner and not is_in:                  # the mark above the pad: the inner pad is beside it
+                cv.add(label(p_.label, px, y - 9, "middle"), 0, 0, 0, 0)
+            else:
+                cv.add(label(p_.label, px - sign * (9 if board or is_in else 5), y, "start" if sign < 0 else "end"), 0, 0, 0, 0)
+            if is_in:                                # between the outer pads to the edge
+                mid = y + step_in * 0.35             # below the outer pad, above the mark of the next one
+                lines.append(f'M{px:.1f} {y:.1f}L{inset:.1f} {mid:.1f}H{edge + sign * 6:.1f}L{edge + sign * (LEAD - 6):.1f} {ry:.1f}H{edge + sign * LEAD:.1f}')
+            elif abs(ry - y) < 0.5:
                 lines.append(f'M{inset:.1f} {y:.1f}H{edge + sign * LEAD:.1f}')
             else:
                 lines.append(f'M{inset:.1f} {y:.1f}H{edge + sign * 6:.1f}L{edge + sign * (LEAD - 6):.1f} {ry:.1f}H{edge + sign * LEAD:.1f}')
             rowlist.append((p_, ry))
     # pins on the top and bottom edge are led to a side column
-    routed_up, routed_down = [], []      # (pin, x, y where it starts)
+    routed_up, routed_down = [], []      # (pin, x, y where it starts, x of its line, inner row)
     for p_, x in zip(top, along(top, "top", body_w)):
         y = 9 if board else 0
         if board:
             cv.add(pad(x, y), x - 5, y - 5, x + 5, y + 5)
         else:
             cv.add(f'<rect x="{x - 3:.1f}" y="-8" width="6" height="8" fill="#c8c8c8"/>', x - 3, -8, x + 3, 0)
+        if not top_in:                               # with an inner row below, its marks are enough
+            cv.add(label(p_.label, x, y + 14, "middle"), 0, 0, 0, 0)
+        routed_up.append((p_, x, y, x, False))
+    for p_, x in zip(top_in, along(top_in, "top_in", body_w)):
+        y = (9 if board else 0) + step_in
+        cv.add(pad(x, y), x - 5, y - 5, x + 5, y + 5)
         cv.add(label(p_.label, x, y + 14, "middle"), 0, 0, 0, 0)
-        routed_up.append((p_, x, y))
+        routed_up.append((p_, x, y, x + step_in / 2, True))
     for p_, x in zip(bottom, along(bottom, "bottom", body_w)):
         y = body_h - 9 if board else body_h
         if board:
             cv.add(pad(x, y), x - 5, y - 5, x + 5, y + 5)
         else:
             cv.add(f'<rect x="{x - 3:.1f}" y="{body_h:.1f}" width="6" height="8" fill="#c8c8c8"/>', x - 3, body_h, x + 3, body_h + 8)
+        if not bottom_in:
+            cv.add(label(p_.label, x, y - 13, "middle"), 0, 0, 0, 0)
+        routed_down.append((p_, x, y, x, False))
+    for p_, x in zip(bottom_in, along(bottom_in, "bottom_in", body_w)):
+        y = (body_h - 9 if board else body_h) - step_in
+        cv.add(pad(x, y), x - 5, y - 5, x + 5, y + 5)
         cv.add(label(p_.label, x, y - 13, "middle"), 0, 0, 0, 0)
-        routed_down.append((p_, x, y))
+        routed_down.append((p_, x, y, x + step_in / 2, True))
     top_out = min(0.0, cv.y0)                       # parts sticking out over the edges
     bottom_out = max(body_h, cv.y1)
     # to which column: down to the right (to the left when only the left has pins), up to the left
-    down_side = "left" if not right and left else "right"
-    up_side = "right" if not left and right else "left"
+    down_side = "left" if not (right or right_in) and (left or left_in) else "right"
+    up_side = "right" if not (left or left_in) and (right or right_in) else "left"
     for routed, side, upward in ((routed_up, up_side, True), (routed_down, down_side, False)):
         if not routed:
             continue
         rowlist = right_rows if side == "right" else left_rows
         to_right = side == "right"
-        routed.sort(key=lambda r: r[1], reverse=(to_right != upward))     # so the lines do not cross
+        routed.sort(key=lambda r: r[3], reverse=(to_right != upward))     # so the lines do not cross
         if upward:
             first = min((y for _p, y in rowlist), default=0)
             start = (min(first - PITCH, top_out - 14) if rowlist else top_out - 14) - (len(routed) - 1) * PITCH
@@ -605,13 +644,14 @@ def _view(v: View, p: Pinout, back: bool, used: set, size: tuple[float, float] =
             start = max(last + PITCH, bottom_out + 14)
         edge = body_w if to_right else 0
         sign = 1 if to_right else -1
-        for i, (p_, x, y0) in enumerate(routed):
+        for i, (p_, x, y0, lx, is_in) in enumerate(routed):
             ry = start + PITCH * i
-            lines.append(f'M{x:.1f} {y0:.1f}V{ry:.1f}H{edge + sign * LEAD:.1f}')
+            jog = f'L{lx:.1f} {y0 + (-1 if upward else 1) * step_in / 2:.1f}' if is_in else ""    # between the outer pads
+            lines.append(f'M{x:.1f} {y0:.1f}{jog}V{ry:.1f}H{edge + sign * LEAD:.1f}')
             rowlist.append((p_, ry))
     # pads on the face: a column of pads inside the body, each led straight to its row beside the body
     if pads:
-        side = "left" if right and not left else "right"
+        side = "left" if (right or right_in) and not (left or left_in) else "right"
         rowlist = right_rows if side == "right" else left_rows
         sign, edge = (1, body_w) if side == "right" else (-1, 0)
         px = edge - sign * (34 if board else 22)

@@ -85,6 +85,11 @@ CREATE TABLE IF NOT EXISTS tag(
   tag TEXT NOT NULL,
   PRIMARY KEY(item_id, tag));
 CREATE INDEX IF NOT EXISTS tag_name ON tag(tag);
+CREATE TABLE IF NOT EXISTS autotag(
+  item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  off INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(item_id, tag));
 CREATE TABLE IF NOT EXISTS code(
   code TEXT PRIMARY KEY,
   item_id INTEGER REFERENCES item(id) ON DELETE SET NULL,
@@ -188,6 +193,17 @@ class Con(sqlite3.Connection):
     collections share). Without (None) everything is seen, as for maintenance and the tests."""
     user = ""
     collection: int | None = None
+    _tagging = False
+
+    def commit(self) -> None:
+        """Before changes are kept: the tags of the boxes follow what is in them now (refresh_auto_tags)."""
+        if self.in_transaction and not self._tagging:
+            self._tagging = True
+            try:
+                refresh_auto_tags(self)
+            finally:
+                self._tagging = False
+        super().commit()
 
 
 _NUMBERS = re.compile(r"(\d+)")
@@ -727,6 +743,60 @@ def tags_of(con, item_id: int) -> list[str]:
     return [r[0] for r in con.execute("SELECT tag FROM tag WHERE item_id=? ORDER BY tag", (item_id,))]
 
 
+# ------------------------------------------------- tags of a box from what is in it
+
+AUTO_TAGS_MAX = 5
+
+
+def auto_tags_of(con, item_id: int) -> list[str]:
+    """The tags a box has from its contents (not the ones turned off)."""
+    return [r[0] for r in con.execute("SELECT tag FROM autotag WHERE item_id=? AND off=0 ORDER BY tag", (item_id,))]
+
+
+def refresh_auto_tags(con) -> None:
+    """A box (container) carries the tags that at least half of the things in it have, two at least: a box of
+    microcontrollers is found by "mikrocontroller" itself, and after sorting things into other boxes the tags
+    follow. Things in its compartments and in boxes inside it count too, and things that lie there as a
+    second place. Its own tags are not repeated; a tag turned off (removed on its page) stays off."""
+    rows = con.execute("""
+        WITH RECURSIVE under(box, node) AS (
+            SELECT id, id FROM item WHERE kind='container'
+            UNION
+            SELECT u.box, i.id FROM under u JOIN item i ON i.parent_id=u.node WHERE i.kind IN ('compartment', 'container')),
+        placed(thing, parent) AS (
+            SELECT id, parent_id FROM item WHERE kind='thing' AND parent_id IS NOT NULL
+            UNION SELECT item_id, parent_id FROM stock),
+        inside(box, thing) AS (SELECT DISTINCT u.box, p.thing FROM under u JOIN placed p ON p.parent=u.node),
+        total(box, n) AS (SELECT box, COUNT(*) FROM inside GROUP BY box)
+        SELECT i.box, t.tag, COUNT(*) AS c, total.n
+        FROM inside i JOIN tag t ON t.item_id=i.thing JOIN total ON total.box=i.box
+        GROUP BY i.box, t.tag""").fetchall()
+    wanted: dict[int, list[tuple[int, str]]] = {}
+    for r in rows:
+        if r["c"] >= 2 and r["c"] * 2 >= r["n"]:
+            wanted.setdefault(r["box"], []).append((r["c"], r["tag"]))
+    want = {(box, tag) for box, tags in wanted.items()
+            for _c, tag in sorted(tags, key=lambda x: (-x[0], x[1]))[:AUTO_TAGS_MAX]}
+    own = {(r[0], r[1]) for r in con.execute("SELECT t.item_id, t.tag FROM tag t JOIN item i ON i.id=t.item_id WHERE i.kind='container'")}
+    want -= own
+    have = {(r[0], r[1]): r[2] for r in con.execute("SELECT item_id, tag, off FROM autotag")}
+    changed = set()
+    for key, off in have.items():
+        if key not in want and not off:
+            con.execute("DELETE FROM autotag WHERE item_id=? AND tag=?", key)
+            changed.add(key[0])
+    for key in want - set(have):
+        con.execute("INSERT INTO autotag(item_id, tag) VALUES(?,?)", key)
+        changed.add(key[0])
+    for box in changed:
+        refresh_search(con, box)
+
+
+def turn_off_auto_tag(con, item_id: int, tag: str) -> bool:
+    """Removed on the box's page: it does not come back by itself."""
+    return con.execute("UPDATE autotag SET off=1 WHERE item_id=? AND tag=? AND off=0", (item_id, tag)).rowcount > 0
+
+
 def all_tags(con) -> list[tuple[str, int]]:
     """The tags in use, most used first: of the collection worked in (a tag of another one is not offered)."""
     where, args = scope(con)
@@ -745,7 +815,7 @@ def parse_tags(text: str) -> list[str]:
 
 def _extra_text(con, item_id: int) -> str:
     """Tags and values as search text."""
-    return " ".join(tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
+    return " ".join(tags_of(con, item_id) + auto_tags_of(con, item_id) + [f"{p['name']} {p['value']}" for p in props_of(con, item_id)])
 
 
 def refresh_search(con, item_id: int) -> None:

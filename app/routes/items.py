@@ -60,7 +60,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
         photos=c.con.execute("SELECT * FROM photo WHERE item_id=? ORDER BY main DESC, id", (item_id,)).fetchall(),
         marks=db.marks_for(c.con, item_id),
-        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
+        codes=db.codes_of(c.con, item_id), tags=db.tags_of(c.con, item_id), auto_tags=db.auto_tags_of(c.con, item_id), props=db.props_of(c.con, item_id), propdict={p['name']: p['value'] for p in db.props_of(c.con, item_id)}, known_props=db.all_prop_names(c.con), known_tags=[t for t, _n in db.all_tags(c.con)],
         stocks=stocks, total=db.total_quantity([s["quantity"] for s in stocks]) if len(stocks) > 1 else it["quantity"],
         favorite=c.con.execute("SELECT 1 FROM favorite WHERE user_id=? AND item_id=?",
                                (c.user["id"], item_id)).fetchone() is not None,
@@ -632,6 +632,8 @@ def tags_add(item_id: int, c: Ctx = Depends(ctx), tags: str = Form("")):
 def tags_remove(item_id: int, c: Ctx = Depends(ctx), tag: str = Form("")):
     _get_item(c, item_id)
     db.remove_tag(c.con, item_id, tag)
+    db.turn_off_auto_tag(c.con, item_id, tag)          # a tag from the contents: stays away
+    db.refresh_search(c.con, item_id)
     return c.redirect(f"/i/{item_id}")
 
 

@@ -13,6 +13,10 @@
 - Boards are drawn to scale ("size: 18 x 23.5 mm", pins 2.54 mm apart, gaps and offsets in a row) with
   their parts: USB-C, Micro-, Mini-USB, USB-A/B, DC jack, battery connector (JST), Qwiic, SD, antenna,
   buttons, LEDs, chips and modules. The built-in boards bring their size and parts along.
+- Double rows of pins (2 × 20 headers, the Morpho headers of a Nucleo): the second row of a side is written
+  under [left inner] ([right inner], [top inner], [bottom inner]) and drawn a pitch further in; each place
+  gets two label rows, the lines of the inner row run between the outer pads. Wokwi boards bring their
+  double rows along.
 - Four more sources for pinouts, asked live: *CircuitBase* (about 20 common boards with every pin function,
   CC BY 4.0), *esp32pin* (ESP32 and ESP8266 boards with the functions of each GPIO), *Wokwi boards* (boards of
   the Wokwi simulator with the place of every pin to scale) and *STM32 chips* (every STM8/STM32 chip by part
@@ -22,6 +26,12 @@
   into pins, size and parts; the picture stays as a file of the thing.
 - The text behind the picture can be corrected or typed on the thing's page; it goes to the trash and the
   JSON export with the thing.
+
+### Tags of a box from its contents
+- A box carries the tags that at least half of the things in it have (two things at least, five tags at
+  most); things in its compartments, in boxes inside it and things that lie there as a second place count
+  too. They are shown with a dashed border, found by the search, and follow when things are sorted into
+  other boxes. Removed on the box's page, such a tag stays away; the box's own tags are not touched.
 
 ### New things with the AI look up facts
 - When the AI fills in a new thing (draft or *Recognise a thing*), the fact sources of the collection are

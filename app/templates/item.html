@@ -282,6 +282,7 @@
 </details>
 <div class="tagbar taginput">
   {% for t in tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="tag"><input type="hidden" name="tag" value="{{ t }}"><a href="/inventory?by=thing&tag={{ t|urlencode }}">{{ t }}</a><button class="tag-x" title="{{ _('Remove tag') }}" aria-label="{{ _('Remove tag') }} {{ t }}">×</button></form>{% endfor %}
+  {% for t in auto_tags %}<form method="post" action="/i/{{ item.id }}/tags/remove" class="tag auto" title="{{ _('From what is in it: most things inside carry this tag') }}"><input type="hidden" name="tag" value="{{ t }}"><a href="/search?q={{ t|urlencode }}">{{ t }}</a><button class="tag-x" title="{{ _('Remove tag') }}" aria-label="{{ _('Remove tag') }} {{ t }}">×</button></form>{% endfor %}
   <form method="post" action="/i/{{ item.id }}/tags" class="tag-new">
     <input name="tags" list="known-tags" placeholder="{{ _('new tag') }}" size="12" autocomplete="off" aria-label="{{ _('new tag') }}">
     <datalist id="known-tags">{% for t in known_tags %}<option value="{{ t }}">{% endfor %}</datalist>

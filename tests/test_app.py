@@ -3278,7 +3278,7 @@ def test_pinouts_from_the_web(client, monkeypatch):
     pico = w.wokwi("Raspberry Pi Pico")
     assert [b["name"] for b in pico] == ["Raspberry Pi Pico"]
     text = pico[0]["text"]
-    assert "size: 20.9 x 52.8 mm" in text and "[left 1.1]\nGP0\nGP1" in text and "[right 1.1]\nVBUS\n-\nGND" in text and "[pads]\nTP1" in text
+    assert "size: 20.9 x 52.8 mm" in text and "[left 2.4]\nGP0\nGP1" in text and "[right 2.4]\nVBUS\n-\nGND" in text and "[pads]\nTP1" in text
 
     cache[w.STMDB_LIST] = (now, {"tree": [{"path": "data/STM32F103C8Tx.json"}, {"path": "data/STM32F103CBTx.json"}]})
     cache[w.STMDB + "STM32F103C8Tx.json"] = (now, {"names": {"rpn": "STM32F103C8", "name": "STM32F103C(8-B)Tx"}, "package": "LQFP48",
@@ -3294,3 +3294,67 @@ def test_pinouts_from_the_web(client, monkeypatch):
     assert found[0].pinout and ("Pinout from", "CircuitBase (circuitbase.tech), CC BY 4.0") in found[0].facts
     assert sources.lookup("stmdb", "STM32F103C8T6", {}, lambda s, **k: s, "en")[0].facts[0] == ("Manufacturer", "STMicroelectronics")
     assert {"circuitbase", "esp32pin", "wokwi", "stmdb"} <= set(sources.CATALOG)
+
+
+def test_pinout_double_rows():
+    """A double row of pins: the second row of a side is [left inner] …, drawn a pitch further in."""
+    from app import pinout
+    text = ("package: board\nsize: 30 x 40 mm\n[right 4]\n2: 5V\n4: GND\n[right inner 4]\n1: 3V3\n3: GPIO2 / SDA\n"
+            "[bottom 5]\n22: PA0\n24: PA2\n[bottom inner 5]\n23: PA1\n25: PA3")
+    p = pinout.parse(text)
+    sides = p.views["front"].sides
+    assert [x.name for x in sides["right"]] == ["5V", "GND"] and [x.name for x in sides["right_in"]] == ["3V3", "GPIO2"]
+    assert [x.label for x in sides["bottom_in"]] == ["23", "25"] and p.board
+    svg = pinout.render(p)
+    pads = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="5"', svg)
+    mm = pinout.MM
+    xs = {round(float(x)) for x, _y in pads}
+    assert round(30 * mm - 9) in xs and round(30 * mm - 9 - 2.54 * mm) in xs        # the outer and the inner row
+    ys = {round(float(y)) for _x, y in pads}
+    assert round(40 * mm - 9) in ys and round(40 * mm - 9 - 2.54 * mm) in ys
+    for name in ("5V", "3V3", "GPIO2", "SDA", "PA0", "PA1", "PA3"):
+        assert f">{name}<" in svg
+    # a header without size: the rows side by side, each place at the same height
+    p = pinout.parse("package: header\n[left]\n1: 3V3\n3: GPIO2\n[left inner]\n2: 5V\n4: GND")
+    pads = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="5"', pinout.render(p))
+    rows = {}
+    for x, y in pads:
+        rows.setdefault(y, set()).add(x)
+    assert len(rows) == 2 and all(len(v) == 2 for v in rows.values())
+
+
+def test_box_tags_from_its_contents(client):
+    """A box carries the tags most things in it have; they follow when things are sorted elsewhere, and one
+    removed on the box's page stays away."""
+    from app import db
+    con = db.connect()
+    box = db.create(con, "container", "Zzkiste A", None)
+    comp = db.create(con, "compartment", "Fach 1", box)
+    other = db.create(con, "container", "Zzkiste B", None)
+    things = [db.create(con, "thing", f"Zzboard {i}", comp if i else box) for i in range(3)]
+    for t in things:
+        db.add_tags(con, t, ["mikrocontroller", "elektronik"])
+    db.add_tags(con, things[0], ["usb"])                  # only one of three: not the box's
+    con.commit()
+    assert db.auto_tags_of(db.connect(), box) == ["elektronik", "mikrocontroller"]
+    assert db.auto_tags_of(db.connect(), comp) == []    # compartments keep their names, not tags
+    page = client.get(f"/i/{box}").text
+    assert 'class="tag auto"' in page and ">mikrocontroller</a>" in page
+    assert any(h["id"] == box for h in db.search(db.connect(), "mikrocontroller", None, True))
+    assert db.tags_of(db.connect(), box) == []          # its own tags are untouched
+    # sorted into another box: the tags go along
+    con = db.connect()
+    for t in things[:2]:
+        db.move(con, t, other)
+    con.commit()
+    assert db.auto_tags_of(db.connect(), box) == [] and db.auto_tags_of(db.connect(), other) == ["elektronik", "mikrocontroller"]
+    assert not any(h["id"] == box for h in db.search(db.connect(), "mikrocontroller", None, True))
+    # removed on the page: stays away, the other stays
+    client.post(f"/i/{other}/tags/remove", data={"tag": "elektronik"})
+    con = db.connect()
+    db.move(con, things[2], other)
+    con.commit()
+    assert db.auto_tags_of(db.connect(), other) == ["mikrocontroller"]
+    # a tag the box has itself is not repeated
+    client.post(f"/i/{other}/tags", data={"tags": "mikrocontroller"})
+    assert db.auto_tags_of(db.connect(), other) == [] and db.tags_of(db.connect(), other) == ["mikrocontroller"]

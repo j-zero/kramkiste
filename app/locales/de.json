@@ -1125,5 +1125,6 @@
  "Boards of the Wokwi simulator (Pico, ESP32, Blue Pill, Nucleo, XIAO …) with the place of every pin to scale. Free.": "Boards des Simulators Wokwi (Pico, ESP32, Blue Pill, Nucleo, XIAO …) mit maßstabsgetreuer Lage jedes Pins. Kostenlos.",
  "Every STM8 and STM32 chip by part number (STM32F103C8T6): package, all pins with their functions, flash, RAM. Free.": "Jeder STM8- und STM32-Chip nach Teilenummer (STM32F103C8T6): Gehäuse, alle Pins mit Funktionen, Flash, RAM. Kostenlos.",
  "pin rows as CircuitBase lists them, not their place on the board": "Stiftleisten so, wie CircuitBase sie aufführt, nicht ihre Lage auf dem Board",
- "USB at the bottom, seen from above": "USB unten, von oben gesehen"
+ "USB at the bottom, seen from above": "USB unten, von oben gesehen",
+ "From what is in it: most things inside carry this tag": "Aus dem Inhalt: die meisten Dinge darin tragen diesen Tag"
 }

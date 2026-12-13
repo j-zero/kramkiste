@@ -308,40 +308,57 @@ def wokwi_text(data: dict) -> str:
     w, h = float(data.get("width") or 0), float(data.get("height") or 0)
     pins = []
     for label, p in data["pins"].items():
+        if label.startswith("$"):                    # an inner connection of the simulator, no pin
+            continue
         target = p.get("target", "") or ""
+        if isinstance(target, list):                 # a pin on several nets: its first
+            target = str(target[0]) if target else ""
         label = label.split(".")[0]
         power = target.startswith("power(") or target in ("GND", "")
         line = label if power or target == label else _pin_line(label, target, [])
         pins.append((float(p.get("x", 0)), float(p.get("y", 0)), line))
     key = lambda v: round(v * 2) / 2                                   # same row within half a millimetre
-    cols, rows = {}, {}
-    for x, y, _line in pins:
-        cols[key(x)] = cols.get(key(x), 0) + 1
-        rows[key(y)] = rows.get(key(y), 0) + 1
     w = w or max((x for x, _y, _l in pins), default=0)
     h = h or max((y for _x, y, _l in pins), default=0)
-    side_x = {"left": min((c for c, n in cols.items() if n >= 3 and c < w / 2), default=None),
-              "right": max((c for c, n in cols.items() if n >= 3 and c >= w / 2), default=None)}
-    side_y = {"top": min((r for r, n in rows.items() if n >= 3 and r < h / 2), default=None),
-              "bottom": max((r for r, n in rows.items() if n >= 3 and r >= h / 2), default=None)}
+    inward = {"left": 1, "right": -1, "top": 1, "bottom": -1}
+
+    def lines_of(values: list[float], low: str, high: str, middle: float) -> dict[str, float]:
+        """The outermost line of at least three pins on each half, and the one a pitch further in."""
+        count: dict[float, int] = {}
+        for v in values:
+            count[key(v)] = count.get(key(v), 0) + 1
+        full = [k for k, n in count.items() if n >= 3]
+        out = {low: min((k for k in full if k < middle), default=None), high: max((k for k in full if k >= middle), default=None)}
+        for side in (low, high):
+            if out[side] is not None:
+                out[side + "_in"] = next((k for k in full if abs(k - (out[side] + inward[side] * PITCH)) <= 0.6), None)
+        return {k: v for k, v in out.items() if v is not None}
+
+    # first the columns (left, right), then rows (top, bottom) among the pins left over
+    side_x = lines_of([x for x, _y, _l in pins], "left", "right", w / 2)
     sides: dict[str, list[tuple[float, str]]] = {}
+    rest = []
     for x, y, line in pins:
-        vertical = [s for s, c in side_x.items() if c is not None and key(x) == c]
-        horizontal = [s for s, r in side_y.items() if r is not None and key(y) == r]
-        if vertical and (not horizontal or cols[key(x)] >= rows[key(y)]):
-            sides.setdefault(vertical[0], []).append((y, line))
-        elif horizontal:
-            sides.setdefault(horizontal[0], []).append((x, line))
+        side = next((sd for sd, c in side_x.items() if key(x) == c), None)
+        if side:
+            sides.setdefault(side, []).append((y, line))
+        else:
+            rest.append((x, y, line))
+    side_y = lines_of([y for _x, y, _l in rest], "top", "bottom", h / 2)
+    for x, y, line in rest:
+        side = next((sd for sd, r in side_y.items() if key(y) == r), None)
+        if side:
+            sides.setdefault(side, []).append((x, line))
         else:
             sides.setdefault("pads", []).append((y, line))
     lines = ["package: board"]
     if w and h:
         lines.append(f"size: {w:.1f} x {h:.1f} mm")
-    for side in ("left", "right", "top", "bottom"):
+    for side in ("left", "left_in", "right", "right_in", "top", "top_in", "bottom", "bottom_in"):
         row = sides.get(side)
         if row:
-            start = min(a for a, _ in row) - PITCH / 2
-            lines.append(f"[{side} {max(start, 0):.1f}]")
+            start = min(a for a, _ in row)              # where the first pin sits
+            lines.append(f"[{side.replace('_in', ' inner')} {max(start, 0):.1f}]")
             lines += _row(row)
     if sides.get("pads"):
         lines += ["[pads]", *[line for _a, line in sorted(sides["pads"])]]
