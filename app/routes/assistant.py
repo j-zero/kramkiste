@@ -321,8 +321,8 @@ def identify(c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[]), 
                 else:
                     fill("values", "\n".join(found.values))
                 if new_kind == "thing":         # facts and pinout of the part, its name from there
-                    read = [w for w in re.findall(r"[A-Za-z0-9][\w\-/.+]*\d[\w\-/.+]*", found.visible_text or "") if len(w) >= 4]
-                    facts.facts_into_form(c, form, [*read[:2], form.get("name", "")], keep_name=bool(name.strip()))
+                    facts.facts_into_form(c, form, [*facts.part_numbers(found.visible_text), form.get("name", "")],
+                                          keep_name=bool(name.strip()))
                 # Only things are checked against the inventory. Boxes, places and compartments are
                 # often there many times over (15 identical boxes), asking would only be in the way.
                 if new_kind == "thing":

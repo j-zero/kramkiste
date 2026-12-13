@@ -56,7 +56,16 @@
 <p class="muted">{{ _("Nothing in the inventory matches this yet.") }}</p>
 {% endif %}
 <div class="actions">
-  {% if found %}
+  {% if found and found.kind == "thing" %}
+  <form method="post" action="/scan/new" data-wait="{{ _('Looking up facts…') }}">
+    <input type="hidden" name="name" value="{{ found.name }}"><input type="hidden" name="quantity" value="{{ found.quantity }}">
+    <input type="hidden" name="text" value="{{ (found.description ~ (chr10 ~ value if value and value|lower not in found.description|lower else ''))|trim }}">
+    <input type="hidden" name="visible" value="{{ value }}"><input type="hidden" name="template" value="{{ found.template }}">
+    <input type="hidden" name="tags" value="{{ found.tags|join(', ') }}"><input type="hidden" name="values" value="{{ found['values']|join(chr10) }}">
+    <input type="hidden" name="photo" value="{{ photo }}">
+    <button class="{{ '' if same else 'primary' }}">{{ _("No, create it as a new item") if same else _("Create as new item") }}</button>
+  </form>
+  {% elif found %}
   <form method="get" action="/new">
     <input type="hidden" name="nocode" value="1"><input type="hidden" name="kind" value="{{ found.kind }}">
     <input type="hidden" name="name" value="{{ found.name }}"><input type="hidden" name="quantity" value="{{ found.quantity if found.kind == 'thing' else '' }}">

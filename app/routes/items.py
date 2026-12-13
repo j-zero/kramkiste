@@ -387,8 +387,7 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     if kind == "thing" and (it["draft"] or is_generic):
         # a new thing: the fact sources and the built-in pinouts are asked right away, by the name of the AI
         # and the part number it read; a result that fits gives the name, values, datasheet and pinout
-        read = [w for w in re.findall(r"[A-Za-z0-9][\w\-/.+]*\d[\w\-/.+]*", getattr(found, "visible_text", "") or "") if len(w) >= 4]
-        message = facts.auto_facts(c, item_id, [*read[:2], name])
+        message = facts.auto_facts(c, item_id, [*facts.part_numbers(getattr(found, "visible_text", "")), name])
         if message:
             parts.append(message)
     if kind == "thing" and it["draft"] and isinstance(found, ai.Recognition):

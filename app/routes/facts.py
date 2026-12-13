@@ -151,6 +151,12 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").casefold())
 
 
+def part_numbers(text: str) -> list[str]:
+    """Part numbers in the text read on a thing ("ATMEGA328P-PU 1932" -> ["ATMEGA328P-PU"]), at most two."""
+    words = re.findall(r"[A-Za-z0-9][\w\-/.+]*\d[\w\-/.+]*", text or "")
+    return [w for w in words if len(w) >= 4 and re.search(r"[A-Za-z]", w)][:2]
+
+
 NOT_THE_THING = {"ifixit"}         # finds guides about a thing, not the thing: only taken over when ticked
 
 

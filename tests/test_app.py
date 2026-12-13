@@ -3179,3 +3179,23 @@ def test_facts_fit_only_real_part_numbers():
     assert not facts.fits("2020", guide) and not facts.fits("Raspberry Pi Pico 2020", guide)
     part = sources.Candidate(source="mouser", ref="ATMEGA328P-PU", title="Microchip ATMEGA328P-PU")
     assert facts.fits("ATmega328P-PU", part) and facts.fits("Chip ATMEGA328P-PU 1932", part)
+
+
+def test_scanned_thing_not_stored_becomes_a_draft_with_facts(client, monkeypatch):
+    from app import ai
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="RP2040-Zero", description="Kleines Board mit USB-C",
+        quantity="", visible_text="RP2040-Zero", search_terms=["rp2040"], tags=["mikrocontroller"], values=["Flash: 2 MB"]))
+    page = client.post("/scan/analyze", files={"photo": ("a.jpg", JPEG, "image/jpeg")}).text
+    assert 'action="/scan/new"' in page and "This is not in the inventory yet." in page
+    form = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)"', page.split('action="/scan/new"')[1].split("</form>")[0]))
+    r = client.post("/scan/new", data=form)
+    new = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    con = db.connect()
+    it = db.item(con, new)
+    assert it["draft"] == 1 and it["name"] == "RP2040-Zero" and it["quantity"] == "1" and "USB-C" in it["description"]
+    assert {p["name"]: p["value"] for p in db.props_of(con, new)}["Flash"] == "2 MB" and "mikrocontroller" in db.tags_of(con, new)
+    assert con.execute("SELECT file FROM photo WHERE item_id=?", (new,)).fetchone()[0] == form["photo"]
+    assert "part: usb-c @ top" in it["pinout"]                                   # the built-in pinout came along
+    assert "Finish draft" in client.get(f"/i/{new}").text

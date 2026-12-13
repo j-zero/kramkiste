@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
 
 from .. import ai, db, i18n, labels, sources
+from ..web import PHOTO_NAME, Ctx, _get_item, _resolve_target, _store_photo, _value_names, ctx
 from . import facts
-from ..web import Ctx, _get_item, _resolve_target, _store_photo, _value_names, ctx
 
 router = APIRouter()
 
@@ -116,6 +116,29 @@ def scan_same(c: Ctx = Depends(ctx), item_id: int = Form(0), place: int = Form(0
     if result is None:
         return c.redirect(f"/i/{item_id}", "The quantity of this item is not a number. Change it with Edit.")
     return c.redirect(f"/i/{item_id}", c.t("{name}: {old} → {new}", name=it["name"], old=result[0] or "0", new=result[1]))
+
+
+@router.post("/scan/new")
+def scan_new(c: Ctx = Depends(ctx), name: str = Form(""), quantity: str = Form(""), text: str = Form(""),
+             visible: str = Form(""), tags: str = Form(""), values: str = Form(""), template: str = Form(""),
+             photo: str = Form("")):
+    """A thing the scan recognised but did not find in the inventory becomes a draft, as with "New": the
+    photo, what the AI saw, then the fact sources (name, values, datasheet, pinout). The draft's page asks
+    for the place."""
+    from .assistant import _create_draft
+    from .items import _use_template
+    new_id = _create_draft(c, "thing")
+    name = " ".join(name.split())[:200] or db.item(c.con, new_id)["name"]
+    db.update(c.con, new_id, "thing", name, text.strip(), db.at_least_one(quantity.strip()))
+    db.add_tags(c.con, new_id, db.parse_tags(tags))
+    db.set_props(c.con, new_id, db.parse_props(values))
+    photo = photo.strip()
+    if PHOTO_NAME.match(photo) and (db.PHOTO_DIR / photo).is_file():
+        c.con.execute("INSERT INTO photo(item_id,file) VALUES(?,?)", (new_id, photo))
+    if template.strip():
+        _use_template(c, new_id, template.strip(), [], False)
+    message = facts.auto_facts(c, new_id, [*facts.part_numbers(visible), name])
+    return c.redirect(f"/i/{new_id}", message or c.t("Saved as draft: choose its place."))
 
 
 @router.get("/c/{code}")
