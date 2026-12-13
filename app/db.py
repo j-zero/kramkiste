@@ -184,7 +184,11 @@ FORMATS = [
     ("Herma 4336 / Avery 3474, 70 × 37 mm (3 × 8)", 210, 297, 0, 0.5, 3, 8, 70, 37, 0, 0, 0),
     ("Label printer 62 × 29 mm (single label)", 62, 29, 0, 0, 1, 1, 62, 29, 0, 0, 0),
     ("Label printer 40 × 30 mm (single label)", 40, 30, 0, 0, 1, 1, 40, 30, 0, 0, 0),
+    # two strips side by side, low enough that a row of Dymo tape still fits beside one on a drawer front
+    ("A4 cut sheet, 90 × 15 mm (2 × 18)", 210, 297, 15, 13.5, 2, 18, 90, 15, 0, 0, 1),
 ]
+# formats added after the first versions: an existing installation gets them once (a deleted one stays away)
+LATER_FORMATS = ("A4 cut sheet, 90 × 15 mm (2 × 18)",)
 
 
 class Con(sqlite3.Connection):
@@ -271,6 +275,14 @@ def init() -> None:
             "width,height,gap_x,gap_y,cut_lines) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             FORMATS,
         )
+    added = json.loads(setting(con, "label_formats_added", "[]") or "[]")
+    for f in FORMATS:
+        if f[0] in LATER_FORMATS and f[0] not in added:
+            if not con.execute("SELECT 1 FROM label_format WHERE name=?", (f[0],)).fetchone():
+                con.execute("INSERT INTO label_format(name,page_w,page_h,margin_left,margin_top,cols,rows,"
+                            "width,height,gap_x,gap_y,cut_lines) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", f)
+            added.append(f[0])
+            set_setting(con, "label_formats_added", json.dumps(added, ensure_ascii=False))
     purge_trash(con)
     # the highest number an item ever had, deleted ones included (they are in the log)
     used = max(con.execute("SELECT COALESCE(MAX(id),0) FROM item").fetchone()[0],

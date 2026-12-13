@@ -3358,3 +3358,21 @@ def test_box_tags_from_its_contents(client):
     # a tag the box has itself is not repeated
     client.post(f"/i/{other}/tags", data={"tags": "mikrocontroller"})
     assert db.auto_tags_of(db.connect(), other) == [] and db.tags_of(db.connect(), other) == ["mikrocontroller"]
+
+
+def test_strip_labels_two_side_by_side(client):
+    """A4 with two strips of 90 × 15 mm side by side: a strip format keeps its size for every layout, and an
+    existing installation gets it once."""
+    from app import db, labels
+    con = db.connect()
+    strip = dict(con.execute("SELECT * FROM label_format WHERE name=?", ("A4 cut sheet, 90 × 15 mm (2 × 18)",)).fetchone())
+    assert (strip["cols"], strip["rows"], strip["width"], strip["height"]) == (2, 18, 90, 15)
+    assert strip["margin_left"] * 2 + 2 * 90 == 210 and strip["margin_top"] * 2 + 18 * 15 == 297
+    for layout in labels.LAYOUTS:
+        assert labels.per_page(strip, layout) == 36
+        assert labels.sheet_pdf(strip, [("ABCD", "Widerstände 10 kΩ, 0.25 W")], "HOME42", 0, layout).startswith(b"%PDF")
+    # deleted, it does not come back at the next start
+    con.execute("DELETE FROM label_format WHERE id=?", (strip["id"],))
+    con.commit()
+    db.init()
+    assert not db.connect().execute("SELECT 1 FROM label_format WHERE name=?", (strip["name"],)).fetchone()

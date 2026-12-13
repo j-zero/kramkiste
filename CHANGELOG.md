@@ -27,6 +27,12 @@
 - The text behind the picture can be corrected or typed on the thing's page; it goes to the trash and the
   JSON export with the thing.
 
+### Strip labels
+- New label format *A4 cut sheet, 90 × 15 mm (2 × 18)*: two low strips side by side, so that a row of Dymo
+  tape still fits beside one on a drawer front. Existing installations get it once. Strip formats (cells
+  under 25 mm high) keep their size for every layout; on them the compartment label uses larger letters and
+  *text beside the code* puts the QR code at full height with the code at the right end.
+
 ### Tags of a box from its contents
 - A box carries the tags that at least half of the things in it have (two things at least, five tags at
   most); things in its compartments, in boxes inside it and things that lie there as a second place count

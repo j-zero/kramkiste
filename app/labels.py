@@ -188,7 +188,8 @@ def _draw_label_tiny(c: canvas.Canvas, x: float, y: float, w: float, h: float,
     tx = x + pad + qr + 1.2 * mm
     tw = x + w - pad - tx
     if name:
-        nsize = _fit(name, TEXT_FONT, min(7.5, h * 0.55), tw * 2, min_size=5)
+        # a wide strip (90 x 15 mm) has room for larger letters than a compartment label of 32 x 10 mm
+        nsize = _fit(name, TEXT_FONT, min(12 if tw > 40 * mm else 7.5, h * 0.55), tw * 2, min_size=5)
         step = nsize * 1.15
         lines = _wrap(name, TEXT_FONT, nsize, tw, max(1, int(qr // step)))
         c.setFont(TEXT_FONT, nsize)
@@ -209,15 +210,27 @@ def _draw_label_side(c: canvas.Canvas, x: float, y: float, w: float, h: float,
     (room to write on)."""
     pad = 2 * mm
     code_h = 4.5 * mm
-    qr = min(h - 2 * pad - code_h, w * 0.42)
+    low = h < 25 * mm                                # a strip: the code goes right of the QR code, not below
+    if low:
+        pad = min(pad, h * 0.07)
+        qr = min(h - 2 * pad, w * 0.42)
+    else:
+        qr = min(h - 2 * pad - code_h, w * 0.42)
     qx = x + pad
     _draw_qr(c, url, qx, y + h - pad - qr, qr, mark)
-    size = _fit(code, CODE_FONT, code_h / 0.8, qr)
-    c.setFont(CODE_FONT, size)
-    c.drawCentredString(qx + qr / 2, y + pad + (code_h - size * 0.65) / 2, code)
+    right = x + w - pad                              # where the name ends
+    if low:                                          # the code at the right end, the name before it
+        size = _fit(code, CODE_FONT, min(8, h * 0.25), w * 0.25)
+        c.setFont(CODE_FONT, size)
+        c.drawRightString(right, y + h / 2 - size * 0.35, code)
+        right -= stringWidth(code, CODE_FONT, size) + 2.5 * mm
+    else:
+        size = _fit(code, CODE_FONT, code_h / 0.8, qr)
+        c.setFont(CODE_FONT, size)
+        c.drawCentredString(qx + qr / 2, y + pad + (code_h - size * 0.65) / 2, code)
     if name:
         tx = qx + qr + 2.5 * mm
-        tw = x + w - pad - tx
+        tw = right - tx
         # as large as the room allows: all words on their lines, all lines within the label
         nsize = 14.0
         while True:
@@ -276,7 +289,8 @@ OWN_SIZE = ("tiny", "side")     # these always take their size, the others only 
 def pack(fmt, layout: str) -> dict:
     """The format as a dict; on cut sheets the layouts above get their own, smaller grid."""
     f = dict(fmt)
-    if layout in PACKED_SIZE and f["cut_lines"] and f["cols"] * f["rows"] > 1:
+    # only the roomy cut sheets: a strip format (cells under 25 mm high) is chosen for its size and keeps it
+    if layout in PACKED_SIZE and f["cut_lines"] and f["cols"] * f["rows"] > 1 and f["height"] >= 25:
         w, h = PACKED_SIZE[layout]
         margin = PACK_MARGIN.get(layout, 10)
         cols = int((f["page_w"] - 2 * margin) // w)
