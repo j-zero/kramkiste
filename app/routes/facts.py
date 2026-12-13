@@ -151,13 +151,17 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").casefold())
 
 
+NOT_THE_THING = {"ifixit"}         # finds guides about a thing, not the thing: only taken over when ticked
+
+
 def fits(query: str, cand: sources.Candidate) -> bool:
     """Whether a result really is the thing asked for, so it may be taken over without asking: the same barcode,
     a part number from the query in its name or number, or its name in the query."""
     if sources.is_barcode(query):
         return cand.barcode == query or cand.ref == query
     have = _norm(f"{cand.ref} {cand.title}")
-    numbers = [_norm(w) for w in re.findall(r"[\w\-/.]+", query) if re.search(r"\d", w) and len(_norm(w)) >= 4]
+    # a part number has letters and digits ("ATMEGA328P", "N16R8"); a year or a plain number ("2020") says nothing
+    numbers = [n for n in (_norm(w) for w in re.findall(r"[\w\-/.]+", query)) if len(n) >= 4 and re.search(r"\d", n) and re.search(r"[a-z]", n)]
     return any(n in have for n in numbers) or (len(_norm(cand.title)) >= 4 and _norm(cand.title) in _norm(query))
 
 
@@ -169,7 +173,7 @@ def fitting_candidate(c: Ctx, collection_id: int | None, queries: list[str]) -> 
     try:
         for q in queries:
             found, _problems = sources.find(entries, q, c.t, lang_of(c)) if entries else ([], [])
-            cand = next((f for f in found if fits(q, f)), None)
+            cand = next((f for f in found if f.source not in NOT_THE_THING and fits(q, f)), None)
             if cand:
                 return cand, q
         for q in queries:                          # no source knew it: perhaps the built-in pinouts do

@@ -13,5 +13,7 @@
  "No label, just writing on it? Use Photo to read it, or type the text into the search.": "Kein Etikett, nur Beschriftung? Nehmen Sie „Foto“, um sie zu lesen, oder tippen Sie den Text in die Suche.",
  "Set this before printing labels: the address is part of every printed QR code. The short code below it works with any address.": "Stellen Sie das vor dem Drucken ein: Die Adresse steckt in jedem gedruckten QR-Code. Der kurze Code darunter funktioniert mit jeder Adresse.",
  "Create the first account. It becomes the administrator.": "Legen Sie das erste Konto an. Es wird der Administrator.",
- "Type the code": "Code eingeben"
+ "Type the code": "Code eingeben",
+ "You have this already: {name}": "Das haben Sie schon: {name}",
+ "You have this already:": "Das haben Sie schon:"
 }

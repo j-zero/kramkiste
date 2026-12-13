@@ -1094,5 +1094,11 @@
  "“size: 18 x 23.5 mm” draws the board to scale; parts: “part: usb-c @ top”, “part: jst BAT @ bottom right”, “part: button BOOT @ 5, 11”.": "„size: 18 x 23.5 mm“ zeichnet das Board maßstabsgetreu; Bauteile: „part: usb-c @ top“, „part: jst BAT @ bottom right“, „part: button BOOT @ 5, 11“.",
  "No pins found in the picture.": "Im Bild sind keine Pins zu erkennen.",
  "from a picture": "aus einem Bild",
- "Pinout read: {n} pins.": "Pinbelegung gelesen: {n} Pins."
+ "Pinout read: {n} pins.": "Pinbelegung gelesen: {n} Pins.",
+ "You have this already: {name}": "Das hast du schon: {name}",
+ "Something similar is there already: {name}": "Ähnliches gibt es schon: {name}",
+ "You have this already:": "Das hast du schon:",
+ "Something similar is there already:": "Ähnliches gibt es schon:",
+ "Count it there (+{n})": "Dort mitzählen (+{n})",
+ "It is a different one": "Ist ein anderes"
 }

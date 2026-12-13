@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse, Response
 
 from .. import ai, db, i18n, outline, sources
 from .. import pinout as pin_text
-from . import facts
 from ..web import (
     KIND_LABEL,
     PHOTO_NAME,
@@ -26,7 +25,7 @@ from ..web import (
     ctx,
     file_thumb,
 )
-
+from . import facts
 
 router = APIRouter()
 
@@ -55,7 +54,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
-        proposal=_proposal(it), place_hints=db.place_hints(c.con, item_id), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
+        proposal=_proposal(it), known=_known(c, it) if it["draft"] else None, place_hints=db.place_hints(c.con, item_id), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
         copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
@@ -392,6 +391,12 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
         message = facts.auto_facts(c, item_id, [*read[:2], name])
         if message:
             parts.append(message)
+    if kind == "thing" and it["draft"] and isinstance(found, ai.Recognition):
+        known = _known_already(c, item_id, found, language)
+        if known:
+            c.con.execute("UPDATE item SET proposal=? WHERE id=?", (json.dumps({"known": known}), item_id))
+            parts.append(c.t("You have this already: {name}", name=known["name"]) if known["verdict"] == "same"
+                         else c.t("Something similar is there already: {name}", name=known["name"]))
     if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         # Structure only: compartments and their labels. Things the AI believes to see are kept as a proposal
@@ -655,6 +660,63 @@ def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay:
         c.con.commit()
         return JSONResponse({"ok": True})
     return c.redirect(f"/i/{it['parent_id']}" if it["parent_id"] and not stay else f"/i/{item_id}")
+
+
+def _known_already(c: Ctx, item_id: int, found, language: str) -> dict | None:
+    """A new thing (a draft the AI filled in) that is stored already: the things with the same words or the text
+    read on it are the candidates, the AI decides whether one of them is the same. {id, name, verdict, reason}"""
+    it = db.item(c.con, item_id)
+    text = (getattr(found, "visible_text", "") or "").strip()
+    seen, candidates = set(), []
+    for h in (db.search(c.con, text, None, False, limit=5) if text else []) + db.similar(
+            c.con, [it["name"], found.name, *getattr(found, "search_terms", [])]):
+        if h["id"] != item_id and h["kind"] == "thing" and not h["draft"] and h["id"] not in seen:
+            seen.add(h["id"])
+            candidates.append(h)
+    if not candidates:
+        return None
+    try:
+        m = ai.match(found, candidates[:15], language)
+    except ai.AIError:
+        return None
+    hit = next((h for h in candidates if h["id"] == m.item_id), None)
+    if m.verdict not in ("same", "similar") or not hit:
+        return None
+    return {"id": hit["id"], "name": hit["name"], "verdict": m.verdict, "reason": m.reason}
+
+
+def _known(c: Ctx, it) -> dict | None:
+    """The stored thing a draft probably is, with where it lies, for the banner on the draft's page."""
+    try:
+        data = json.loads(it["proposal"] or "{}").get("known")
+    except (ValueError, AttributeError):
+        return None
+    other = db.item(c.con, data["id"]) if data and data.get("id") else None
+    if not other or other["kind"] != "thing" or not db.in_scope(c.con, other):
+        return None
+    photo = c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY main DESC, id LIMIT 1", (other["id"],)).fetchone()
+    return {**data, "item": other, "photo": photo["file"] if photo else "", "quantity": db._hit(c.con, other)["quantity"],
+            "stocks": [s for s in db.stocks(c.con, other["id"]) if s["parent_id"]]}
+
+
+@router.post("/i/{item_id}/known")
+def use_known(item_id: int, c: Ctx = Depends(ctx), action: str = Form(""), place: int = Form(0)):
+    """The draft is one more of a stored thing: "add" puts its quantity there (the draft goes to the trash),
+    anything else keeps the draft as a thing of its own."""
+    it = _get_item(c, item_id)
+    known = _known(c, it)
+    c.con.execute("UPDATE item SET proposal='' WHERE id=?", (item_id,))
+    if action != "add" or not known:
+        return c.redirect(f"/i/{item_id}")
+    other = known["item"]
+    q = db.parse_qty(it["quantity"] or "")
+    amount = q[1] if q and q[1] > 0 else 1
+    stock = place if place and place != (other["parent_id"] or 0) else None
+    result = db.adjust_quantity(c.con, other["id"], amount, stock)
+    if result is None:
+        return c.redirect(f"/i/{other['id']}", "The quantity of this item is not a number. Change it with Edit.")
+    db.delete(c.con, item_id)
+    return c.redirect(f"/i/{other['id']}", c.t("{name}: {old} → {new}", name=other["name"], old=result[0] or "0", new=result[1]))
 
 
 def _proposal(it) -> dict | None:

@@ -3135,3 +3135,47 @@ def test_pinout_read_from_a_picture(client, monkeypatch):
     monkeypatch.setattr(ai, "read_pinout", lambda images, language, hint="": ai.PinoutReading(pinout=""))
     r = client.post(f"/i/{thing}/pinout/photo", files=[("photo", ("p.jpg", JPEG, "image/jpeg"))])
     assert "No%20pins" in r.headers["location"] and "size: 18 x 21 mm" in db.item(db.connect(), thing)["pinout"]
+
+
+def test_new_draft_that_is_stored_already(client, monkeypatch):
+    from app import ai
+    r = client.post("/new", data={"kind": "place", "name": "Kiste Mikrocontroller"})
+    box = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    r = client.post("/new", data={"kind": "thing", "name": "ESP32-S3 DevKitC-1 N16R8 Klon", "quantity": "2", "parent_id": str(box)})
+    old = int(re.search(r"/i/(\d+)", r.headers["location"]).group(1))
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="ESP32-S3-DevKitC-1-N16R8 (2x USB-C)", description="Board",
+        quantity="1", visible_text="", search_terms=["esp32", "devkitc"], tags=[], values=[]))
+    offered = []
+
+    def fake_match(found, candidates, language):
+        offered.extend(h["id"] for h in candidates)
+        return ai.Match(verdict="same", item_id=old, reason="Gleiches Board")
+    monkeypatch.setattr(ai, "match", fake_match)
+    page = client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    draft = int(re.findall(r'/i/(\d+)/recognize', page)[0])
+    r = client.post(f"/i/{draft}/recognize", data={"finish": "1"})
+    assert "You%20have%20this%20already" in r.headers["location"] and offered == [old]
+    page = client.get(f"/i/{draft}").text
+    assert "You have this already:" in page and "ESP32-S3 DevKitC-1 N16R8 Klon" in page and "Kiste Mikrocontroller" in page
+    # counted there: the stored one has one more, the draft goes to the trash
+    r = client.post(f"/i/{draft}/known", data={"action": "add"})
+    assert r.headers["location"].startswith(f"/i/{old}")
+    con = db.connect()
+    assert db.item(con, old)["quantity"] == "3" and db.item(con, draft) is None
+    # "a different one" keeps the draft and drops the hint
+    page = client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    draft = int(re.findall(r'/i/(\d+)/recognize', page)[0])
+    client.post(f"/i/{draft}/recognize", data={"finish": "1"})
+    client.post(f"/i/{draft}/known", data={"action": "keep"})
+    assert "You have this already:" not in client.get(f"/i/{draft}").text and db.item(db.connect(), draft)
+
+
+def test_facts_fit_only_real_part_numbers():
+    from app import sources
+    from app.routes import facts
+    guide = sources.Candidate(source="ifixit", ref="1", title='MacBook Air 13" Late 2020 Screen Replacement')
+    assert not facts.fits("2020", guide) and not facts.fits("Raspberry Pi Pico 2020", guide)
+    part = sources.Candidate(source="mouser", ref="ATMEGA328P-PU", title="Microchip ATMEGA328P-PU")
+    assert facts.fits("ATmega328P-PU", part) and facts.fits("Chip ATMEGA328P-PU 1932", part)

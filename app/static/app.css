@@ -986,3 +986,8 @@ dialog.chooser .result .pill.other-col, .picker-list .pill.other-col { font-size
 .fact-card label.pinout-take span { min-width: 0; }
 .fact-card label.pinout-take img { display: block; width: 100%; max-width: 32rem; height: auto; margin-top: .3rem; object-fit: contain; }
 .pinout-preview { display: block; width: 100%; max-width: 32rem; height: auto; margin-top: .3rem; border-radius: 8px; }
+/* A draft that is probably stored already */
+.banner.known { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+.banner.known img { width: 4rem; height: 4rem; object-fit: cover; border-radius: 6px; }
+.banner.known .grow { flex: 1 1 12rem; min-width: 0; }
+.banner.known small { display: block; }

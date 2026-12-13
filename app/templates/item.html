@@ -65,6 +65,22 @@
     <button class="danger">{{ _("Delete draft") }}</button>
   </form>
 </div>
+{% if known %}
+<div class="banner known" role="alert">
+  {% if known.photo %}<a href="/i/{{ known.item.id }}"><img src="/media/{{ known.photo }}" alt="" loading="lazy"></a>{% endif %}
+  <div class="grow">
+    <strong>{{ _("You have this already:") if known.verdict == "same" else _("Something similar is there already:") }}</strong>
+    <a href="/i/{{ known.item.id }}">{{ known.name }}</a>{% if known.quantity %} <span class="pill">{{ known.quantity }}</span>{% endif %}
+    {% for s in known.stocks %}<small class="muted known-place">{{ s.path }}{% if known.stocks|length > 1 and s.quantity %} ({{ s.quantity }}){% endif %}</small>{% endfor %}
+    {% if known.reason %}<small class="muted">{{ known.reason }}</small>{% endif %}
+  </div>
+  <form method="post" action="/i/{{ item.id }}/known" class="stack">
+    {% if known.stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in known.stocks %}<option value="{{ s.parent_id }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
+    <button class="{{ 'primary' if known.verdict == 'same' }}" name="action" value="add">{{ _("Count it there (+{n})", n=item.quantity or "1") }}</button>
+    <button name="action" value="keep">{{ _("It is a different one") }}</button>
+  </form>
+</div>
+{% endif %}
 {% if ai %}
 <form method="post" action="/i/{{ item.id }}/recognize" enctype="multipart/form-data" class="draft-ai stack">
   <input type="hidden" name="finish" value="1">
