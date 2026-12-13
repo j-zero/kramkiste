@@ -3226,3 +3226,71 @@ def test_scanned_thing_not_stored_becomes_a_draft_with_facts(client, monkeypatch
     assert con.execute("SELECT file FROM photo WHERE item_id=?", (new,)).fetchone()[0] == form["photo"]
     assert "part: usb-c @ top" in it["pinout"]                                   # the built-in pinout came along
     assert "Finish draft" in client.get(f"/i/{new}").text
+
+
+def test_pinouts_from_the_web(client, monkeypatch):
+    """CircuitBase, esp32pin, Wokwi and the STM32 database become pinout texts; a board is only found by its name."""
+    import time
+
+    from app import pinout, sources
+    from app import pinout_web as w
+    now = time.time()
+    monkeypatch.setattr(w, "_cache", {})
+    cache = w._cache
+    cache[w.CIRCUITBASE + "index.json"] = (now, {"boards": [
+        {"slug": "uno", "name": "Arduino Uno R3", "manufacturer": "Arduino", "mcu": "ATmega328P", "canonicalUrl": "https://x/uno"},
+        {"slug": "uno4", "name": "Arduino UNO R4 Minima", "manufacturer": "Arduino", "mcu": "RA4M1"}]})
+    cache[w.CIRCUITBASE + "uno.json"] = (now, {"pins": [
+        {"label": "SDA", "header": "digital_high", "pinNumber": 2, "mcuPin": "PC4",
+         "capabilities": [{"type": "i2c", "subsystem": "TWI0", "signal": "SDA"}, {"type": "gpio"}]},
+        {"label": "SCL", "header": "digital_high", "pinNumber": 1, "mcuPin": "PC5", "capabilities": []},
+        {"label": "GND", "header": "power", "pinNumber": 1, "mcuPin": "GND", "capabilities": [{"type": "gnd"}]}]})
+    found = w.circuitbase("Arduino Uno")
+    assert [b["name"] for b in found] == ["Arduino Uno R3"]
+    assert w.best("Arduino Uno R4", [("arduino-uno-r3", 3), ("arduino-uno-r4", 4)]) == [4]
+    text = found[0]["text"]
+    assert "[left]\nSCL: PC5\nSDA: PC4 / TWI0 SDA" in text and "[right]\nGND" in text and pinout.parse(text).count == 3
+
+    cache[w.ESP32PIN_LIST] = (now, {"files": [{"name": "/contrib/boards/esp32-s3-zero.board.json"},
+                                              {"name": "/contrib/boards/esp32-devkitc.board.json"}]})
+    cache[w.ESP32PIN + "contrib/boards/esp32-s3-zero.board.json"] = (now, {
+        "id": "esp32-s3-zero", "name": "Waveshare ESP32-S3-Zero", "baseChip": "esp32s3", "usbEdge": "top",
+        "headers": {"left": [{"label": "5V"}, {"gpio": 1}], "right": [{"gpio": 16, "isSurfacePad": True}],
+                    "bottom": [{"gpio": 45, "isBacksidePad": True}]},
+        "overrides": {"1": {"label": "GP1"}}})
+    cache[w.ESP32PIN + "contrib/boards/esp32-devkitc.board.json"] = (now, {"id": "esp32-devkitc", "name": "ESP32-DevKitC", "baseChip": "esp32", "headers": {}})
+    cache[w.ESP32PIN + "src/data/chips/generated.ts"] = (now, 'export const S3_MINI_1_PINS: Pin[] = [\n'
+                                                              '  { gpio: 1, names: ["GPIO1","TOUCH1","ADC1_CH0","FSPI"], x: 1 },\n]')
+    assert w.esp32pin("ESP32 Entwicklungsboard") == [] and w.esp32pin("ESP32-S3 DevKitC") == []
+    zero = w.esp32pin("Waveshare ESP32-S3-Zero mit USB-C")
+    assert [b["name"] for b in zero] == ["Waveshare ESP32-S3-Zero"]
+    text = zero[0]["text"]
+    assert "GP1: GPIO1 / TOUCH1 / ADC1_CH0" in text and "FSPI" not in text and "[pads]\nGPIO16" in text and "[back]\n[bottom]\nGPIO45" in text
+
+    cache[w.WOKWI_LIST] = (now, {"files": [{"name": "/boards/pi-pico/board.json"}, {"name": "/boards/pi-pico-w/board.json"},
+                                           {"name": "/boards/wemos-s2-mini/board.json"}]})
+    pins = ", ".join(f'"GP{i}": {{ "x": 1.6, "y": {2.4 + i * 2.54:.2f}, "target": "GP{i}" }}' for i in range(4))
+    cache[w.WOKWI + "pi-pico/board.json"] = (now, '{ "name": "Raspberry Pi Pico", "width": 20.9, "height": 52.8, // the board\n'
+                                                  f'"pins": {{ {pins}, "TP1": {{ "x": 10, "y": 30, "target": "GND" }}, '
+                                                  '"VBUS": { "x": 19.3, "y": 2.4, "target": "power(5)" }, "GND.1": { "x": 19.3, "y": 7.48, "target": "GND" }, '
+                                                  '"X": { "x": 19.3, "y": 9.0, "target": "" }, }, }')
+    assert w.wokwi("Wemos D1 mini") == []
+    pico = w.wokwi("Raspberry Pi Pico")
+    assert [b["name"] for b in pico] == ["Raspberry Pi Pico"]
+    text = pico[0]["text"]
+    assert "size: 20.9 x 52.8 mm" in text and "[left 1.1]\nGP0\nGP1" in text and "[right 1.1]\nVBUS\n-\nGND" in text and "[pads]\nTP1" in text
+
+    cache[w.STMDB_LIST] = (now, {"tree": [{"path": "data/STM32F103C8Tx.json"}, {"path": "data/STM32F103CBTx.json"}]})
+    cache[w.STMDB + "STM32F103C8Tx.json"] = (now, {"names": {"rpn": "STM32F103C8", "name": "STM32F103C(8-B)Tx"}, "package": "LQFP48",
+                                                    "silicon": {"core": "Arm Cortex-M3"}, "info": {"flash": 64, "ram": 20, "frequency": 72},
+                                                    "pinout": [{"name": "PA9", "position": "30", "signals": ["USART1_TX", "GPIO"]},
+                                                               {"name": "VBAT", "position": "1", "signals": []}]})
+    assert w.stmdb("Blue Pill board") == []
+    chip = w.stmdb("Blue Pill STM32F103C8T6")[0]
+    assert chip["name"] == "STM32F103C8" and chip["text"] == "package: LQFP-48\n1: VBAT\n30: PA9 / USART1_TX"
+
+    # as fact sources: name, values, the pinout and where it is from
+    found = sources.lookup("circuitbase", "Arduino Uno", {}, lambda s, **k: s, "en")
+    assert found[0].pinout and ("Pinout from", "CircuitBase (circuitbase.tech), CC BY 4.0") in found[0].facts
+    assert sources.lookup("stmdb", "STM32F103C8T6", {}, lambda s, **k: s, "en")[0].facts[0] == ("Manufacturer", "STMicroelectronics")
+    assert {"circuitbase", "esp32pin", "wokwi", "stmdb"} <= set(sources.CATALOG)

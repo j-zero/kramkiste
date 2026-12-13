@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 from urllib.parse import quote
 
-from . import pinout, version
+from . import pinout, pinout_web, version
 
 TIMEOUT = 15.0
 USER_AGENT = f"Kramkiste/{version.RELEASE} (self-hosted home inventory)"
@@ -436,6 +436,28 @@ def _pinouts(query: str, settings: dict, t, lang: str) -> list[Candidate]:
     return out
 
 
+# ------------------------------------------------- pinouts from open collections on the web (app/pinout_web.py)
+
+def _web_pinouts(source_id: str, fetch, credit: str = ""):
+    def lookup(query: str, settings: dict, t, lang: str) -> list[Candidate]:
+        out = []
+        for b in fetch(query):
+            p = pinout.parse(b["text"])
+            if not p.count:
+                continue
+            kind = t("Board") if p.board else t("Chip")
+            facts = [(t("Manufacturer"), b.get("maker", "")), (t("Microcontroller"), b.get("mcu", "") if p.board else ""),
+                     (t("Package"), p.package if not p.board else ""), (t("Pins"), str(p.count))]
+            facts += [(t(k), v) for k, v in b.get("facts", [])]
+            if credit:
+                facts.append((t("Pinout from"), credit))
+            out.append(Candidate(source=source_id, ref=b["name"], title=b["name"], brand=b.get("maker", ""),
+                                 facts=[(k, v) for k, v in facts if v], tags=[kind], url=b.get("url", ""),
+                                 pinout=localized_pinout(b["text"], t)))
+        return out
+    return lookup
+
+
 def localized_pinout(text: str, t) -> str:
     """The note of a built-in pinout in the user's language."""
     return re.sub(r"(?m)^note: (.*)$", lambda m: "note: " + t(m.group(1)), text)
@@ -784,6 +806,15 @@ CATALOG: dict[str, Source] = {s.id: s for s in (
            secrets=(("client_id", "Client ID of an app at portal.nexar.com"), ("client_secret", "Client secret"))),
     Source("pinouts", "Pinouts", "Pin assignment of common microcontrollers and boards (ATmega, ATtiny, STM32, Arduino, Raspberry Pi Pico, RP2040-Zero, ESP32, ESP8266), drawn as a picture. Built in, works offline.",
            by_barcode=False, by_name=True, lookup=_pinouts, group="Electronics"),
+    Source("circuitbase", "CircuitBase", "Pinouts of about 20 common boards (Arduino, ESP32, Pico, Blue Pill, Nucleo) with every pin function. Free, CC BY 4.0.",
+           by_barcode=False, by_name=True, lookup=_web_pinouts("circuitbase", pinout_web.circuitbase, "CircuitBase (circuitbase.tech), CC BY 4.0"), group="Electronics"),
+    Source("esp32pin", "esp32pin", "Pinouts of ESP32 and ESP8266 boards (DevKit, SuperMini, XIAO, LOLIN, Waveshare) with the functions of each GPIO. Free.",
+           by_barcode=False, by_name=True, lookup=_web_pinouts("esp32pin", pinout_web.esp32pin, "esp32pin.com"), group="Electronics"),
+    Source("wokwi", "Wokwi boards", "Boards of the Wokwi simulator (Pico, ESP32, Blue Pill, Nucleo, XIAO …) with the place of every pin to scale. Free.",
+           by_barcode=False, by_name=True, lookup=_web_pinouts("wokwi", pinout_web.wokwi, "Wokwi (github.com/wokwi/wokwi-boards)"), group="Electronics"),
+    Source("stmdb", "STM32 chips", "Every STM8 and STM32 chip by part number (STM32F103C8T6): package, all pins with their functions, flash, RAM. Free.",
+           by_barcode=False, by_name=True, lookup=_web_pinouts("stmdb", pinout_web.stmdb), group="Electronics",
+           accepts=lambda q: bool(re.search(r"STM(?:8|32)[A-Z0-9]{3,}", q.upper()))),
     Source("lcsc", "LCSC", "Parts by LCSC number (C14663, e.g. from a JLCPCB order): values, datasheet, photo. Free.",
            by_barcode=False, by_name=True, lookup=_lcsc, accepts=lambda q: bool(LCSC_CODE.match(q.strip())), group="Electronics"),
     # media and hobby

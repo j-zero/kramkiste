@@ -13,6 +13,11 @@
 - Boards are drawn to scale ("size: 18 x 23.5 mm", pins 2.54 mm apart, gaps and offsets in a row) with
   their parts: USB-C, Micro-, Mini-USB, USB-A/B, DC jack, battery connector (JST), Qwiic, SD, antenna,
   buttons, LEDs, chips and modules. The built-in boards bring their size and parts along.
+- Four more sources for pinouts, asked live: *CircuitBase* (about 20 common boards with every pin function,
+  CC BY 4.0), *esp32pin* (ESP32 and ESP8266 boards with the functions of each GPIO), *Wokwi boards* (boards of
+  the Wokwi simulator with the place of every pin to scale) and *STM32 chips* (every STM8/STM32 chip by part
+  number with package, pins and their functions, from librepcb/stm-db). A board is found only by its own name:
+  "ESP32-S3 DevKitC" is not the ESP32 DevKitC, the Uno R4 not the Uno R3.
 - *Read a pinout picture*: the AI reads the maker's pinout diagram, a datasheet page or a photo of the board
   into pins, size and parts; the picture stays as a file of the thing.
 - The text behind the picture can be corrected or typed on the thing's page; it goes to the trash and the

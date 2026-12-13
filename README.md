@@ -120,7 +120,8 @@ pick an existing object or create a new one; nothing is free text.
   bottom edge and pads on the face led out with lines, the underside as a second view. The pins come from the
   fact search – built in for common parts (ATmega328P, ATtiny85/84, STM32F103, Arduino Nano and Uno,
   Raspberry Pi Pico, RP2040-Zero, ESP32 DevKits, Wemos D1 mini, NodeMCU, the Raspberry Pi header), from the AI
-  web search for anything else, or from a picture of a pinout the AI reads – and can be corrected as plain text
+  web search for anything else, the open collections CircuitBase, esp32pin, Wokwi boards and the STM32 chip
+  database, or from a picture of a pinout the AI reads – and can be corrected as plain text
   on the thing's page. Boards with a size are drawn to scale with their connectors (USB, battery, Qwiic, DC),
   buttons, LEDs and chips.
 - **Crop photos.** *Crop* shows only a part of a photo (drag a frame); the whole picture is kept and can be
@@ -197,6 +198,10 @@ pick an existing object or create a new one; nothing is free text.
   | Nexar (Octopart) | part number, name | specs, **datasheet**, photo from all distributors (1000 parts a month free) | client id + secret |
   | LCSC | LCSC number (C14663) | values, **datasheet PDF**, photo | – |
   | Pinouts (built in) | name, part number | **pinout** of common microcontrollers and boards, also for parts found at other sources | – |
+  | CircuitBase | board name | **pinout** with every pin function (about 20 boards, CC BY 4.0) | – |
+  | esp32pin | board name | **pinout** of ESP32/ESP8266 boards with GPIO functions | – |
+  | Wokwi boards | board name | **pinout** with the place of every pin, to scale | – |
+  | STM32 chips | part number (STM32F103C8T6) | **pinout** by package, core, flash, RAM, clock | – |
   | Open Library | ISBN, title | author, publisher, year, pages, cover | – |
   | Discogs | barcode, title | records and CDs: label, year, format, genre, cover | free token |
   | TMDB | title | films and series: year, plot, poster | free API key |
