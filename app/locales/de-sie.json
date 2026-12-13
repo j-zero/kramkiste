@@ -15,5 +15,7 @@
  "Create the first account. It becomes the administrator.": "Legen Sie das erste Konto an. Es wird der Administrator.",
  "Type the code": "Code eingeben",
  "You have this already: {name}": "Das haben Sie schon: {name}",
- "You have this already:": "Das haben Sie schon:"
+ "You have this already:": "Das haben Sie schon:",
+ "Most things lie in other compartments than stored. If the box was re-sorted or its dividers moved, take the photo as it is with the button below; otherwise tick single changes.": "Die meisten Dinge liegen in anderen Fächern als gespeichert. Wurde die Kiste umsortiert oder wurden Zwischenwände versetzt, übernehmen Sie das Foto unten so, wie es ist; sonst haken Sie einzelne Änderungen an.",
+ "Tap the compartment it goes to.": "Tippen Sie auf das Fach, in das es kommt."
 }

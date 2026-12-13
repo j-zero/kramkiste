@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import row, picker, photo_input, icon_ai, tplbox with context %}
+{% from "_macros.html" import row, picker, photo_input, icon_ai, tplbox, move_dialog with context %}
 {% block title %}{{ item.name }} – {{ app_name }}{% endblock %}
 {% block content %}
 <p class="crumbs">
@@ -152,6 +152,7 @@
       {% if s.parent_id %}<a href="/i/{{ s.parent_id }}"><strong>{% if s.inside %}{% for part in s.inside_parts %}{{ " › " if not loop.first }}{{ part.name }}{% if part.code %} <span class="code row-ident">{{ part.code }}</span>{% endif %}{% endfor %}{% else %}{{ s.where }}{% endif %}</strong></a>
       {% if s.inside %}<small class="muted">{% if s.where %}{{ _("stands in") }} {{ s.where }}{% else %}<a href="/i/{{ s.container_id }}">{{ _("The container has no place yet") }}</a>{% endif %}</small>{% endif %}
       {% else %}<strong class="muted">{{ _("No place yet") }}</strong>{% endif %}
+      {% if s.parent_id in sortable %}<button type="button" class="move-within" data-move-thing="{{ item.id }}" data-box="{{ sortable[s.parent_id] }}" data-from="{{ s.parent_id }}" data-name="{{ item.name }}">{{ _("Move within the box") }}</button>{% endif %}
     </div>
     <form method="post" action="/i/{{ item.id }}/stock/{{ s.parent_id }}/set" class="inline" data-autosave><input name="quantity" value="{{ s.quantity }}" size="6" aria-label="{{ _('Quantity') }}" placeholder="{{ _('Quantity') }}"><button title="{{ _('Save') }}" data-save>✓</button></form>
     {% if s.parent_id %}<button type="button" class="icon-btn stock-change" title="{{ _('Change this place') }}" aria-label="{{ _('Change this place') }}" data-toggle-next>⇄</button>{% endif %}
@@ -325,7 +326,30 @@
   </figure>{% endfor %}
 </div>{% endif %}{% endif %}
 
-{% if proposal %}
+{% if proposal and proposal.plan is defined and proposal.plan is not none %}
+<form method="post" action="/i/{{ item.id }}/proposal" class="banner plan">
+  <strong>{{ _("Compared with the new photo") }}</strong>
+  {% if proposal.numbering is false %}<p class="muted">{{ _("Most things lie in other compartments than stored. If the box was re-sorted or its dividers moved, take the photo as it is with the button below; otherwise tick single changes.") }}</p>{% endif %}
+  {% if proposal.unseen and proposal.plan|selectattr("op", "equalto", "new")|list %}<p class="muted">{{ _("New things are not ticked: some stored things were not recognised and may be among them.") }}</p>{% endif %}
+  {% set groups = [("layout", _("Division")), ("move", _("Moved")), ("new", _("New")), ("rename", _("Label of a compartment"))] %}
+  {% for op, title in groups %}{% set rows = proposal.plan|selectattr("op", "equalto", op)|list %}{% if rows %}
+  <fieldset><legend>{{ title }}{% if op != "layout" %} ({{ rows|length }}){% endif %}</legend>
+    {% for ch in rows %}<label class="check"><input type="checkbox" name="pick" value="{{ ch.key }}"{{ " checked" if ch.on }}>
+      <span>{% if op == "layout" %}{{ _("Compartments as on the photo") }} <small class="muted">{{ ch.grid }}{% if ch.joined %} · {{ _("joined") }}: {{ ch.joined|join(", ") }}{% endif %}{% if ch.split %} · {{ _("split") }}: {{ ch.split|join(", ") }}{% endif %}</small>
+      {% elif op == "move" %}<a href="/i/{{ ch.item_id }}">{{ ch.name }}</a> <small class="muted">{{ ch.from_name }} → <strong>{{ ch.to_name }}</strong>{% if ch.seen_as|lower != ch.name|lower %} · {{ _("seen as") }} „{{ ch.seen_as }}“{% endif %}</small>
+      {% elif op == "new" %}{{ (ch.quantity ~ "× ") if ch.quantity }}{{ ch.name }} <small class="muted">→ {{ ch.to_name }}</small>
+      {% else %}{{ ch.name }} → <strong>{{ ch.label }}</strong>{% endif %}</span></label>{% endfor %}
+  </fieldset>{% endif %}{% endfor %}
+  {% if proposal.unseen %}<details><summary>{{ _("Not seen on the photo") }} ({{ proposal.unseen|length }})</summary>
+    <p class="muted">{{ _("Perhaps covered or taken out: nothing is changed.") }}</p>
+    <ul>{% for u in proposal.unseen %}<li><a href="/i/{{ u.id }}">{{ u.name }}</a> <small class="muted">{{ u.where }}</small></li>{% endfor %}</ul></details>{% endif %}
+  {% if proposal.same %}<p class="muted">{{ _("{n} things are where they are stored.", n=proposal.same) }}</p>{% endif %}
+  <details><summary>{{ _("What the AI saw") }}</summary><pre>{{ proposal.contents }}</pre></details>
+  <div class="actions">{% if proposal.plan %}<button class="primary" name="action" value="apply">{{ _("Make the ticked changes") }}</button>{% endif %}
+    {% if proposal.numbering is false %}<button name="action" value="photo">{{ _("Take the photo as it is") }}</button>{% endif %}
+    <button name="action" value="discard">{{ _("Discard") if proposal.plan else _("OK") }}</button></div>
+</form>
+{% elif proposal %}
 <div class="banner proposal">
   <div class="grow"><strong>{{ _("The AI recognised {n} things in here.", n=proposal.things) }}</strong>
     <pre>{{ proposal.contents }}</pre></div>
@@ -399,7 +423,7 @@
 {% endif %}
 
 {% if children %}
-<details class="contents-box" open>
+<details class="contents-box" id="contents" open>
 <summary><h2>{{ _("Contents") }} <small class="muted">{{ children|length }}</small></h2></summary>
 <div class="list">
   {% for k in children %}
@@ -408,6 +432,7 @@
       <div class="row-main">{{ row(k) }}</div>
       {% if k.kind == "thing" %}<form method="post" action="/i/{{ k.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ item.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
       {% if vtemplates and k.kind == "thing" and k.vtemplate_id %}<button type="button" class="icon-btn copy" data-tpl-add="{{ item.id }}" data-tpl-title="{{ item.name }}" data-tpl-copy='{{ {"tpl": k.vtemplate_id, "values": copyprops.get(k.id, {})}|tojson|forceescape }}' title="{{ _('Copy with other values') }}" aria-label="{{ _('Copy with other values') }}">⧉</button>{% endif %}
+      {% if k.kind == "thing" and compartment_count %}<button type="button" class="icon-btn move" data-move-thing="{{ k.id }}" data-box="{{ item.id }}" data-from="{{ item.id }}" data-name="{{ k.name }}" title="{{ _('Move') }}" aria-label="{{ _('Move') }}">⇄</button>{% endif %}
       <button type="button" class="icon-btn edit" title="{{ _('Rename') }}" aria-label="{{ _('Rename') }}">✎</button>
       <form method="post" action="/i/{{ k.id }}/delete"{% if k.child_count %} data-confirm="{{ _('Delete {name} and everything inside it?', name=k.name) }}"{% endif %}>
         <button class="icon-btn del" title="{{ _('Delete') }}" aria-label="{{ _('Delete') }}">×</button>
@@ -425,6 +450,7 @@
         <a href="/i/{{ g.id }}">{{ kind_icon[g.kind] }} {{ g.name }}{% if g.ident %} <span class="code row-ident">{{ g.ident }}</span>{% endif %}{% if g.quantity %} <span class="pill">{{ g.quantity }}</span>{% endif %}</a>
         {% if g.kind == "thing" %}<form method="post" action="/i/{{ g.id }}/adjust" class="quick" data-quick><input type="hidden" name="place" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button name="direction" value="-" aria-label="−1">−</button><button name="direction" value="+" aria-label="+1">+</button></form>{% endif %}
         {% if vtemplates and g.kind == "thing" and g.vtemplate_id %}<button type="button" class="icon-btn copy" data-tpl-add="{{ k.id }}" data-tpl-title="{{ k.name }}" data-tpl-copy='{{ {"tpl": g.vtemplate_id, "values": copyprops.get(g.id, {})}|tojson|forceescape }}' title="{{ _('Copy with other values') }}" aria-label="{{ _('Copy with other values') }}">⧉</button>{% endif %}
+<button type="button" class="icon-btn move" data-move-thing="{{ g.id }}" data-box="{{ item.id }}" data-from="{{ k.id }}" data-name="{{ g.name }}" title="{{ _('Move') }}" aria-label="{{ _('Move') }}">⇄</button>
         <form method="post" action="/i/{{ g.id }}/leave"><input type="hidden" name="parent_id" value="{{ k.id }}"><input type="hidden" name="back" value="{{ item.id }}"><button class="icon-btn del" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">×</button></form>
       </div>
       {% endfor %}
@@ -445,6 +471,10 @@
   {% endfor %}
 </div>
 </details>
+{% endif %}
+
+{% if compartment_count %}
+{{ move_dialog(item.id, children|selectattr("kind", "equalto", "compartment")|list, layout, grandkids, item.id) }}
 {% endif %}
 
 {% if vtemplates and item.kind != "thing" %}
@@ -485,6 +515,7 @@
     </div>
   </form>
 </details>
+{% for box_id, box in sort_boxes.items() %}{{ move_dialog(box_id, box.compartments, box.layout, box.inside, "") }}{% endfor %}
 {% set placebox %}{% if item.kind != "thing" %}
 {# Place of a box, compartment or place: where it is, ⇄ to change it (also by scanning the box it goes into). #}
 <h2>{{ _("Place") }}</h2>

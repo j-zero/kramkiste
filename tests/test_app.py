@@ -1021,7 +1021,8 @@ def test_object_from_template_links_and_ai_uses_templates(client, monkeypatch):
                               parts=[ai.Part(name="Vvfound pot", template="vvpot", values=["Resistance: 100k", "Curve: A"])])
     monkeypatch.setattr(ai, "recognize", fake)
     client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
-    client.post(f"/i/{box}/proposal", data={"action": "apply"})
+    assert 'value="new:1">' in client.get(f"/i/{box}").text      # things are stored here: compared, the new one is offered
+    client.post(f"/i/{box}/proposal", data={"action": "apply", "pick": "new:1"})
     found = db.connect().execute("SELECT * FROM item WHERE name='Vvpoti A100k'").fetchone()
     assert "Vvpot" in seen["templates"] and found is not None and found["vtemplate_id"] == tid and found["quantity"] == "3"
 
@@ -3371,8 +3372,152 @@ def test_strip_labels_two_side_by_side(client):
     for layout in labels.LAYOUTS:
         assert labels.per_page(strip, layout) == 36
         assert labels.sheet_pdf(strip, [("ABCD", "Widerstände 10 kΩ, 0.25 W")], "HOME42", 0, layout).startswith(b"%PDF")
+    # as a layout of its own: on any cut sheet two strips side by side, 36 on A4
+    cut = dict(con.execute("SELECT * FROM label_format WHERE cut_lines=1 ORDER BY id").fetchone())
+    packed = labels.pack(cut, "strip")
+    assert (packed["cols"], packed["rows"], packed["width"], packed["height"]) == (2, 18, 90, 15)
+    assert b"DYMO" in client.get("/labels/preview.svg?layout=strip&mark=k").content
+    assert 'value="strip"' in client.get("/labels").text
+    r = client.post("/labels/pdf", data={"format_id": str(cut["id"]), "pages": "1", "source": "new", "layout": "strip", "mark": "k"})
+    assert r.content.startswith(b"%PDF")
     # deleted, it does not come back at the next start
     con.execute("DELETE FROM label_format WHERE id=?", (strip["id"],))
     con.commit()
     db.init()
     assert not db.connect().execute("SELECT 1 FROM label_format WHERE name=?", (strip["name"],)).fetchone()
+
+
+def test_photo_of_a_stored_box_is_compared(client, monkeypatch):
+    """A new photo of a box with things in it: what the photo shows is paired with what is stored, the grid is
+    taken over, and only the ticked differences (moved, new, a label) are made; nothing is doubled."""
+    from app import ai
+    con = db.connect()
+    box = db.create(con, "container", "Zzmikrokiste")
+    comps = [db.create(con, "compartment", f"Fach {i}", box) for i in range(1, 5)]
+    esp = db.create(con, "thing", "ESP32-C3 SuperMini Board", comps[0], "", "4")
+    pico = db.create(con, "thing", "Raspberry Pi Pico", comps[1], "", "1")
+    nano = db.create(con, "thing", "Arduino Nano", comps[2], "", "2")
+    con.commit()
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="container", compartments=4, columns=2, rows=2, name="Mikrocontroller", description="", quantity="",
+        contents="Compartment 1: 4x ESP32-C3 Super Mini\nCompartment 2 = Picos: Pi Pico\nCompartment 4: Arduino Nano; Zzdigispark",
+        visible_text="", search_terms=[], tags=[], values=[]))
+    asked = {}
+
+    def reconcile(seen, stored):
+        asked["seen"], asked["stored"] = seen, stored
+        by_name = {"ESP32-C3 Super Mini": esp, "Pi Pico": pico, "Arduino Nano": nano}
+        return {s["n"]: by_name[s["name"]] for s in seen if s["name"] in by_name}
+    monkeypatch.setattr(ai, "reconcile", reconcile)
+    r = client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    assert "Compared" in unquote(r.headers["location"])
+    con = db.connect()
+    assert db.item(con, box)["grid"] == "2x2"                                       # the grid from the photo
+    assert [s["compartment"] for s in asked["stored"]] == [1, 2]                  # the Nano was paired by its name
+    assert {s["name"]: s["compartment"] for s in asked["seen"]} == {"ESP32-C3 Super Mini": 1, "Pi Pico": 2, "Zzdigispark": 4}
+    assert con.execute("SELECT COUNT(*) FROM item WHERE kind='thing'").fetchone()[0] >= 3
+    page = client.get(f"/i/{box}").text
+    assert "Compared with the new photo" in page
+    assert 'value="move:%d:%d" checked' % (nano, comps[2]) in page and 'value="new:4" checked' in page
+    assert 'value="rename:%d" checked' % comps[1] in page and "2 things are where they are stored." in page
+    # only what is ticked: the Nano moves, the Digispark is new, the label is not taken
+    r = client.post(f"/i/{box}/proposal", data={"action": "apply", "pick": [f"move:{nano}:{comps[2]}", "new:4"]})
+    assert "2 changes made" in unquote(r.headers["location"])
+    con = db.connect()
+    assert db.item(con, nano)["parent_id"] == comps[3] and db.item(con, comps[1])["name"] == "Fach 2"
+    digi = con.execute("SELECT * FROM item WHERE name='Zzdigispark'").fetchone()
+    assert digi["parent_id"] == comps[3] and digi["quantity"] == "1"
+    assert con.execute("SELECT COUNT(*) FROM item WHERE name IN ('ESP32-C3 Super Mini', 'Pi Pico')").fetchone()[0] == 0   # nothing doubled
+    assert "Compared with the new photo" not in client.get(f"/i/{box}").text
+
+
+def test_box_compare_when_the_numbers_do_not_fit(client, monkeypatch):
+    """A board across two cells is seen once; when most things sit in other compartments than stored, the numbers
+    of the photo do not fit and nothing is ticked to move; new things are not ticked while stored ones went unseen."""
+    from app import ai
+    con = db.connect()
+    box = db.create(con, "container", "Zzvariokiste")
+    comps = [db.create(con, "compartment", f"Fach {i}", box) for i in range(1, 9)]
+    a = db.create(con, "thing", "Zzboard A", comps[0]); b = db.create(con, "thing", "Zzboard B", comps[1])
+    d = db.create(con, "thing", "Zzboard D", comps[2]); e = db.create(con, "thing", "Zzboard E", comps[3])
+    con.commit()
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="container", compartments=8, columns=4, rows=2, name="x", description="", quantity="", visible_text="",
+        contents="Compartment 1: A\nCompartment 2: A\nCompartment 3: B\nCompartment 4: D\nCompartment 6: blue board",
+        search_terms=[], tags=[], values=[]))
+    monkeypatch.setattr(ai, "reconcile", lambda seen, stored: {s["n"]: {"A": a, "B": b, "D": d}[s["name"]] for s in seen if s["name"] in "ABD"})
+    client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    page = client.get(f"/i/{box}").text
+    assert "Most things lie in other compartments" in page and 'value="photo"' in page
+    assert 'value="move:%d:%d">' % (b, comps[1]) in page and 'value="move:%d:%d">' % (d, comps[2]) in page   # not ticked
+    assert 'value="new:5">' in page and "Zzboard E" in page                     # the blue board might be E
+    assert page.count('name="pick"') == 3                                        # A seen twice: once, in its place
+
+
+def test_box_photo_takes_moved_dividers(client, monkeypatch):
+    """The dividers were moved: the photo shows a compartment over two cells ("3+4") and things elsewhere.
+    "Take the photo as it is" joins the cells (what lay in the other goes along) and moves every thing."""
+    from app import ai, boxphoto
+    assert boxphoto.split_spans("Fach 3+4: a\n  Fach 5+9 = Picos\nFach 6: b") == ("Fach 3: a\n  Fach 5+9 = Picos\nFach 6: b", {3: [3, 4]})
+    con = db.connect()
+    box = db.create(con, "container", "Zzvario")
+    comps = [db.create(con, "compartment", f"Fach {i}", box) for i in range(1, 9)]
+    db.set_grid(con, box, "4x2")
+    names = ["Zznodemcu", "Zzpico", "Zznano", "Zzblue"]
+    ids = [db.create(con, "thing", n, comps[i]) for i, n in enumerate(names)]
+    con.commit()
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    asked = {}
+    K = lambda w, *things, label="": ai.BoxCompartment(width=w, label=label, things=list(things))
+
+    def box_rows(images, language, columns, rows, known, note=""):
+        asked.update(columns=columns, rows=rows, known=known)
+        return ai.BoxView(rows=[ai.BoxRow(compartments=[K(1), K(1), K(2, "Zznodemcu")]),
+                                ai.BoxRow(compartments=[K(1, "Zzpico"), K(1, "Zznano"), K(2, "Zzblue")])])
+    monkeypatch.setattr(ai, "box_rows", box_rows)
+    monkeypatch.setattr(ai, "recognize", lambda *a, **k: (_ for _ in ()).throw(AssertionError("not asked")))
+    monkeypatch.setattr(ai, "reconcile", lambda seen, stored: {})
+    client.post(f"/i/{box}/recognize", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))])
+    assert asked == {"columns": 4, "rows": 2, "known": sorted(names)}
+    page = client.get(f"/i/{box}").text
+    assert "Compartments as on the photo" in page and "3+4, 7+8" in page and "Fach 3+4" in page and 'value="photo"' in page
+    assert 'value="layout">' in page                                       # re-sorted: not ticked
+    r = client.post(f"/i/{box}/proposal", data={"action": "photo"})
+    assert "5 changes made" in unquote(r.headers["location"])
+    con = db.connect()
+    left = boxphoto.compartments(con, box)
+    assert [k["name"] for k in left] == ["Fach 1", "Fach 2", "Fach 3", "Fach 5", "Fach 6", "Fach 7"]
+    assert {k["name"]: k["cell"] for k in left}["Fach 3"] == "3,1,2,1" and {k["name"]: k["cell"] for k in left}["Fach 7"] == "3,2,2,1"
+    where = {n: db.item(con, i)["parent_id"] for n, i in zip(names, ids)}
+    by_name = {k["name"]: k["id"] for k in left}
+    assert where == {"Zznodemcu": by_name["Fach 3"], "Zzpico": by_name["Fach 5"], "Zznano": by_name["Fach 6"], "Zzblue": by_name["Fach 7"]}
+
+
+def test_move_a_thing_within_its_box(client):
+    """In a box with compartments every thing has a button that opens the compartments; a tap moves it,
+    also a second place of a thing, and the box page shows again."""
+    con = db.connect()
+    box = db.create(con, "container", "Zzschiebe")
+    a, b = db.create(con, "compartment", "Fach 1", box), db.create(con, "compartment", "Fach 2", box)
+    thing = db.create(con, "thing", "Zzschraube", a, "", "5")
+    drawer = db.create(con, "container", "Zzlade")
+    other = db.create(con, "thing", "Zzmutter", drawer, "", "1")
+    db.add_stock(con, other, a, "3")
+    con.commit()
+    page = client.get(f"/i/{box}").text
+    assert f'data-move-thing="{thing}" data-box="{box}" data-from="{a}"' in page and f'id="move-in-{box}"' in page
+    r = client.post(f"/i/{thing}/stock/move", data={"parent_id": a, "target_id": b, "back": box})
+    assert r.headers["location"].startswith(f"/i/{box}?msg=") and r.headers["location"].endswith("#contents")
+    assert "Zzschraube → Fach 2" in unquote(r.headers["location"])
+    client.post(f"/i/{other}/stock/move", data={"parent_id": a, "target_id": box, "back": box})
+    con = db.connect()
+    assert db.item(con, thing)["parent_id"] == b and db.item(con, thing)["quantity"] == "5"
+    assert [tuple(r) for r in con.execute("SELECT parent_id, quantity FROM stock WHERE item_id=?", (other,))] == [(box, "3")]
+    assert db.item(con, other)["parent_id"] == drawer
+    own = client.get(f"/i/{thing}").text                                    # the same on the page of the thing
+    assert "Move within the box" in own and f'id="move-in-{box}"' in own and f'data-from="{b}"' in own
+    r = client.post(f"/i/{thing}/stock/move", data={"parent_id": b, "target_id": a})
+    assert r.headers["location"].startswith(f"/i/{thing}?msg=") and db.item(db.connect(), thing)["parent_id"] == a
+    assert "Move within the box" not in client.get(f"/i/{box}").text

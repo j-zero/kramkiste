@@ -2468,3 +2468,24 @@ document.querySelectorAll("form[data-autosave]").forEach((form) => {
     addEventListener("pagehide", () => { if (timer) { clearTimeout(timer); timer = null; navigator.sendBeacon(form.action, new FormData(form)); } });
   }
 });
+
+// Moving a thing within its box: a button beside it opens the compartments of that box; a tap moves it.
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest?.("[data-move-thing]");
+  const dialog = btn && document.getElementById(`move-in-${btn.dataset.box}`);
+  if (!dialog) return;
+  e.preventDefault();
+  const form = dialog.querySelector("form");
+  form.action = `/i/${btn.dataset.moveThing}/stock/move`;
+  form.elements.parent_id.value = btn.dataset.from;
+  dialog.querySelector("[data-move-name]").textContent = btn.dataset.name;
+  const elsewhere = dialog.querySelector("[data-move-elsewhere]");
+  if (elsewhere) elsewhere.href = `/i/${btn.dataset.moveThing}`;
+  dialog.querySelectorAll(".cell-pick").forEach((b) => {
+    const here = b.value === btn.dataset.from;
+    b.classList.toggle("here", here);
+    b.disabled = here;
+  });
+  dialog.querySelector("[data-close]").onclick = () => dialog.close();
+  dialog.showModal();
+});

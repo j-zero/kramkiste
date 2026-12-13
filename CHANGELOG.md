@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Move within a box
+- On the page of a box with compartments every thing has a ⇄ button: it shows the compartments as laid out in
+  the box (empty ones dashed), a tap moves the thing there; also "loose in the box" or somewhere else.
+- The page of a thing that lies in such a box has "Move within the box" at that place, which opens the same
+  compartments.
+
+### Box photo compared
+- A new contents photo of a box with compartments is compared with what is stored. For a box with a grid the
+  AI describes it row by row: every compartment from left to right with its width in cells (the widths of a
+  row add up), its label and what lies in it, using the names of the things stored there when it is sure.
+- The box page lists the differences to tick: the layout (cells joined or split, as dividers were moved),
+  moved things, new things, the label of a compartment; things not seen are only listed, nothing is deleted.
+  Only the ticked changes are made, nothing is doubled.
+- When most things lie in other compartments than stored, nothing that moves is ticked; "Take the photo as it
+  is" takes the layout and every move at once. Joined cells become one compartment (what lay in the others
+  goes along), new ones are made for split cells.
+- A box with compartments but no grid takes the grid from the photo, when the counts agree.
+
 ### Pinouts
 - Microcontrollers, chips and boards show their pin assignment as a picture: name next to the pin,
   functions in columns, coloured by kind, a legend below. Pins on the bottom and top edge and pads on the
@@ -28,6 +46,8 @@
   JSON export with the thing.
 
 ### Strip labels
+- New layout *Strips 90 × 15 mm*: on any cut sheet two low strips side by side (36 on A4), the QR code at
+  full height, the name beside it, the code at the right end.
 - New label format *A4 cut sheet, 90 × 15 mm (2 × 18)*: two low strips side by side, so that a row of Dymo
   tape still fits beside one on a drawer front. Existing installations get it once. Strip formats (cells
   under 25 mm high) keep their size for every layout; on them the compartment label uses larger letters and

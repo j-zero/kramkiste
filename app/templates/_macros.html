@@ -117,3 +117,21 @@
 {% endmacro %}
 
 {# Collection chips: narrow a list and its search to one collection. base: the address without col #}
+
+{# Moving a thing within a box: its compartments as laid out, empty ones dashed. With back the box page shows again. #}
+{% macro move_dialog(box_id, comps, layout, inside, back) %}
+<dialog class="chooser move-dialog" id="move-in-{{ box_id }}">
+  <form method="post" class="stack">
+    <h2>{{ _("Move") }} <small class="muted" data-move-name></small></h2>
+    <input type="hidden" name="parent_id"><input type="hidden" name="back" value="{{ back }}">
+    <p class="muted">{{ _("Tap the compartment it goes to.") }}</p>
+    {% if layout %}<div class="compgrid" style="--cols: {{ layout.cols }};">{% else %}<div class="move-list">{% endif %}
+    {% for k in comps %}{% set cell = layout.cells[k.id] if layout else none %}
+      <button name="target_id" value="{{ k.id }}" class="cell-pick{{ ' empty' if not inside.get(k.id) }}" title="{{ k.name }}{% if inside.get(k.id) %}: {{ inside[k.id]|map(attribute='name')|join(', ') }}{% endif %}"{% if cell %} style="grid-column: {{ cell[0] }} / span {{ cell[2] }}; grid-row: {{ cell[1] }} / span {{ cell[3] }};"{% endif %}>{{ k.name }}</button>
+    {% endfor %}</div>
+    <div class="actions"><button name="target_id" value="{{ box_id }}" class="cell-pick">{{ _("Loose in the box") }}</button>
+      {% if back %}<a class="button" data-move-elsewhere href="#">{{ _("Somewhere else…") }}</a>{% endif %}
+      <button type="button" data-close>{{ _("Cancel") }}</button></div>
+  </form>
+</dialog>
+{% endmacro %}

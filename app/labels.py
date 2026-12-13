@@ -14,7 +14,7 @@ TEXT_FONT = "Helvetica"
 
 EC = "h"            # highest error correction leaves room for the K mark in the middle
 MARK_RATIO = 0.28   # side of the K box relative to the QR code
-LAYOUTS = ("notes", "compact", "qr", "tiny", "side")
+LAYOUTS = ("notes", "compact", "qr", "tiny", "side", "strip")
 SCHEME = "kramkiste"
 
 
@@ -68,6 +68,15 @@ def preview_svg(layout: str, mark: bool = True) -> bytes:
         "side": img(2, 4, 15) + f'<text x="9.5" y="24" font-size="4" text-anchor="middle" {font}>F83G</text>'
                 '<text x="19" y="13" font-size="3.4" font-family="Helvetica,Arial,sans-serif">Kiste</text>'
                 '<text x="19" y="17.5" font-size="3.4" font-family="Helvetica,Arial,sans-serif">Outdoor</text>',
+        # two strips one above the other, the second with a strip of Dymo tape beside it
+        "strip": '<rect x="1" y="4" width="38" height="8" fill="none" stroke="#bbb" stroke-width=".3" stroke-dasharray="1 1"/>'
+                 + img(1.6, 4.6, 6.8) + '<text x="10" y="9.4" font-size="3.2" font-family="Helvetica,Arial,sans-serif">M3 Schrauben</text>'
+                 f'<text x="38" y="9.2" font-size="2.2" text-anchor="end" {font}>F83G</text>'
+                 '<rect x="1" y="14" width="38" height="8" fill="none" stroke="#bbb" stroke-width=".3" stroke-dasharray="1 1"/>'
+                 + img(1.6, 14.6, 6.8) + '<text x="10" y="19.4" font-size="3.2" font-family="Helvetica,Arial,sans-serif">LED rot 5 mm</text>'
+                 f'<text x="38" y="19.2" font-size="2.2" text-anchor="end" {font}>K2PX</text>'
+                 '<rect x="1" y="24" width="30" height="4.5" rx=".6" fill="#1d1d1d"/>'
+                 '<text x="16" y="27.3" font-size="2.6" text-anchor="middle" fill="#fff" font-family="Helvetica,Arial,sans-serif">DYMO</text>',
     }[layout]
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30" width="160" height="120">'
             f'<rect width="40" height="30" fill="#fff"/>{body}</svg>').encode()
@@ -255,7 +264,7 @@ def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
         return _draw_label_notes(c, x, y, w, h, url, code, name, mark)
     if layout == "tiny":
         return _draw_label_tiny(c, x, y, w, h, url, code, name, mark)
-    if layout == "side":
+    if layout in ("side", "strip"):                  # a strip is a low "side" label: code at its right end
         return _draw_label_side(c, x, y, w, h, url, code, name, mark)
     if layout == "qr":
         pad = min(w, h) * 0.08  # keeps a quiet zone around the code
@@ -281,9 +290,10 @@ def _draw_label(c: canvas.Canvas, x: float, y: float, w: float, h: float,
 # (the user cuts them out anyway) they are packed tighter to save paper. Sizes in mm.
 # The compartment label (tiny) and the label with text beside the code (side) have a size of their own on
 # cut sheets: 32 x 10 mm (5 x 27 on A4) and 66 x 33 mm (three side by side, 3 x 8).
-PACKED_SIZE = {"compact": (20, 27), "qr": (20, 20), "tiny": (32, 10), "side": (66, 33)}
+# Strips are 90 x 15 mm, two side by side (36 on A4), low enough for a row of Dymo tape beside one.
+PACKED_SIZE = {"compact": (20, 27), "qr": (20, 20), "tiny": (32, 10), "side": (66, 33), "strip": (90, 15)}
 PACK_MARGIN = {"side": 6}       # mm around the grid; 10 unless named here
-OWN_SIZE = ("tiny", "side")     # these always take their size, the others only when more fit
+OWN_SIZE = ("tiny", "side", "strip")     # these always take their size, the others only when more fit
 
 
 def pack(fmt, layout: str) -> dict:

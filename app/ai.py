@@ -425,6 +425,85 @@ def match(found: Recognition, candidates: list[dict], language: str) -> Match:
     return result
 
 
+class BoxCompartment(BaseModel):
+    width: int             # cells it covers in its row
+    label: str             # readable label on it, else empty
+    things: list[str]      # "2x name"; empty list for an empty compartment
+
+
+class BoxRow(BaseModel):
+    compartments: list[BoxCompartment]
+
+
+class BoxView(BaseModel):
+    rows: list[BoxRow]
+
+
+def box_rows(images: list[tuple[bytes, str]], language: str, columns: int, rows: int, known: list[str], note: str = "") -> BoxView:
+    """A photo of a box whose dividers sit on a grid of columns x rows cells: every row from the top, its
+    compartments from left to right with their width in cells, label and things."""
+    system = (
+        f"You see a photo of a sorting box with a grid of {columns} columns and {rows} rows of cells. Its dividers can be "
+        "moved, so a compartment covers one or more neighbouring cells of its row. Describe the box row by row from the "
+        "top of the photo; in every row its compartments from left to right:\n"
+        f"- width: the number of cells it covers; the widths of one row add up to exactly {columns}. Judge them by the "
+        "slots for dividers along the walls, which mark every cell\n"
+        "- label: text of a label stuck or written on it, else empty\n"
+        "- things: what lies in it, one entry per kind of thing, '2x name' when you can count several; empty for an "
+        "empty compartment. Empty compartments are listed too, so the widths add up\n"
+        f"Give exactly {rows} rows. Name things short and specific (type, board, value)"
+        + (". These things are stored in this box; when you are sure a thing is one of them (printed name, distinctive "
+           "board), call it exactly by that name, but use every name at most once and describe all other things "
+           "plainly (type, colour, connector):\n- " + "\n- ".join(known[:120]) if known else "") + f"\nWrite the names in {language}."
+    )
+    content: list = []
+    for image, media_type in images[:MAX_PHOTOS]:
+        content.append({"type": "image", "source": {"type": "base64", "media_type": media_type,
+                                                    "data": base64.standard_b64encode(image).decode()}})
+    content.append({"type": "text", "text": "Describe the compartments." + (f"\nNote from the user: {note.strip()[:2000]}" if note.strip() else "")})
+    return _ask(BoxView, system, content)
+
+
+class Pairing(BaseModel):
+    seen: int              # number of the thing on the photo
+    item_id: int           # the stored thing it is; 0: none of them
+
+
+class Pairings(BaseModel):
+    pairs: list[Pairing]
+
+
+def reconcile(seen: list[dict], stored: list[dict]) -> dict[int, int]:
+    """Which of the things seen on a photo of a box are which of the things stored in it: {seen number: item id}.
+    seen: [{"n", "name", "compartment"}], stored: [{"id", "name", "compartment", "description"}]. A stored
+    thing is given to one seen thing at most; one that is not there is left out."""
+    system = (
+        "A box with compartments was photographed again. You get the things recognised on the photo (numbered, with "
+        "the compartment they were seen in) and the things stored in the box (with their id and the compartment they "
+        "are stored in). Pair each seen thing with the stored thing it is.\n"
+        "- the same thing: the same kind of part or board, also when the names differ in wording, language or detail "
+        "(\"ESP32-C3 Super Mini\" is \"ESP32-C3 SuperMini Entwicklungsboard\"); a similar but different part is not\n"
+        "- the compartment helps when two stored things look alike, but things may have been moved: never pair "
+        "only because the compartment is the same\n"
+        "- each stored id at most once; item_id 0 for a seen thing that is none of the stored ones\n"
+        "Return one pair for every seen thing."
+    )
+    text = ("Seen on the photo:\n" + "\n".join(
+        f"{s['n']} | compartment {s['compartment'] or '-'} | {s['name']}" for s in seen)
+        + "\n\nStored in the box:\n" + "\n".join(
+        f"id {s['id']} | compartment {s['compartment'] or '-'} | {s['name']}" + (f" | {s['description'][:100]}" if s.get("description") else "")
+        for s in stored))
+    result = _ask(Pairings, system, text)
+    ids, numbers = {s["id"] for s in stored}, {s["n"] for s in seen}
+    out: dict[int, int] = {}
+    taken: set[int] = set()
+    for p in result.pairs:
+        if p.seen in numbers and p.seen not in out and p.item_id in ids and p.item_id not in taken:
+            out[p.seen] = p.item_id
+            taken.add(p.item_id)
+    return out
+
+
 def answer(question: str, listing: str, language: str) -> Answer:
     """Answer a question about the inventory from a listing of its items."""
     system = (

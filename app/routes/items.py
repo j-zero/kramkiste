@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from .. import ai, db, i18n, outline, sources
+from .. import ai, boxphoto, db, i18n, outline, sources
 from .. import pinout as pin_text
 from ..web import (
     KIND_LABEL,
@@ -49,8 +49,9 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
     for k in [*kids, *(g for gs in grandkids.values() for g in gs)]:
         if k["kind"] == "thing" and k["collection_id"] and k["collection_id"] != c.collection["id"]:
             k["other_collection"] = col_names.get(k["collection_id"], "")
+    sortable, sort_boxes = _sort_boxes(c, stocks)
     return c.render(
-        "item.html", item=it, path=db.path(c.con, item_id)[:-1], on_list=db.shop_open(c.con) if it["kind"] == "thing" else {}, children=kids, grandkids=grandkids, col_name=col_name, col_fields=col_fields, files=[dict(f, thumb=file_thumb(f["stored"], f["type"]) is not None) for f in db.attachments_of(c.con, item_id)], col_groups=col_groups, tables_filled=any(f["value"] for g in col_groups for r in g["rows"] for f in r),
+        "item.html", sortable=sortable, sort_boxes=sort_boxes, item=it, path=db.path(c.con, item_id)[:-1], on_list=db.shop_open(c.con) if it["kind"] == "thing" else {}, children=kids, grandkids=grandkids, col_name=col_name, col_fields=col_fields, files=[dict(f, thumb=file_thumb(f["stored"], f["type"]) is not None) for f in db.attachments_of(c.con, item_id)], col_groups=col_groups, tables_filled=any(f["value"] for g in col_groups for r in g["rows"] for f in r),
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
@@ -351,11 +352,25 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
             db.update(c.con, item_id, it["kind"], it["name"], text, it["quantity"])
         return c.redirect(after, "Photo added." if stored else "Note saved.")
     language = i18n.ai_language(c.locale)
+    box_groups = None
     try:
         if images or news:
             hint = text.strip() or (f"This is the photo of the contents of the item '{it['name']}'."
                                     if not it["draft"] else "")
-            found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c), templates=db.templates(c.con), tags=[t for t, _n in db.all_tags(c.con)])
+            hint = (hint + " " + boxphoto.hint(c.con, it)).strip()
+            comps = boxphoto.compartments(c.con, item_id) if it["kind"] != "thing" and not news else []
+            size = db.grid_of(it, len(comps)) if comps else None
+            if images and size:
+                # a box with a grid: its compartments row by row with their width in cells, the stored names
+                # given, so what is seen is compared with what is stored
+                known = sorted({x["name"] for x in boxphoto.stored_in(c.con, item_id, comps, boxphoto.Layout(it, comps, size))})
+                view = ai.box_rows(images[:ai.MAX_PHOTOS], language, size[0], size[1], known, text)
+                contents, box_groups = boxphoto.from_rows(view, *size)
+                found = ai.Recognition(kind=it["kind"], name=it["name"], description="", quantity="", visible_text="",
+                                       search_terms=[], tags=[], values=[], contents=contents, compartments=len(comps),
+                                       columns=size[0], rows=size[1])
+            else:
+                found = ai.recognize(images[:ai.MAX_PHOTOS], language, hint, value_names=_value_names(c), templates=db.templates(c.con), tags=[t for t, _n in db.all_tags(c.con)])
         else:
             found = ai.structure(text[:6000], language)
     except ai.AIError as e:
@@ -397,18 +412,35 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
             parts.append(c.t("You have this already: {name}", name=known["name"]) if known["verdict"] == "same"
                          else c.t("Something similar is there already: {name}", name=known["name"]))
     if kind != "thing":
-        existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         # Structure only: compartments and their labels. Things the AI believes to see are kept as a proposal
         # and are made with a button on the item page, so a wrong guess does not litter the inventory.
+        comps = boxphoto.compartments(c.con, item_id)
         nodes = outline.parse(outline.labels_only(found.contents))
-        if found.compartments > 0 and not existing:
-            nodes = outline.numbered_compartments(nodes, found.compartments, c.t("Compartment"))
-            if _ai_grid(found) and not it["grid"]:
-                db.set_grid(c.con, item_id, _ai_grid(found))
-        if nodes:
-            db.create_tree(c.con, nodes, item_id)
-            parts.append(c.t("Compartments added."))
-        seen = outline.count_things(outline.parse(found.contents))
+        if not comps:                                  # things lying in the box loose do not stop its compartments
+            if found.compartments > 0:
+                nodes = outline.numbered_compartments(nodes, found.compartments, c.t("Compartment"))
+                if _ai_grid(found) and not it["grid"]:
+                    db.set_grid(c.con, item_id, _ai_grid(found))
+            if nodes:
+                db.create_tree(c.con, nodes, item_id)
+                parts.append(c.t("Compartments added."))
+        elif not it["grid"] and _ai_grid(found) and found.columns * found.rows == len(comps):
+            db.set_grid(c.con, item_id, _ai_grid(found))      # the compartments are there: the photo gives their grid
+            parts.append(c.t("Grid taken over: {grid}", grid=_ai_grid(found)))
+        seen = outline.count_things(outline.parse(boxphoto.split_spans(found.contents)[0]))
+        if comps:
+            # a box with compartments: what the photo shows is compared with what is stored, the differences
+            # (layout, moved, new, a label changed, not seen) are proposed to tick
+            stored = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id IN (SELECT id FROM item WHERE parent_id=?) "
+                                   "OR parent_id=? AND kind='thing'", (item_id, item_id)).fetchone()[0]
+            plan = boxphoto.plan(c.con, db.item(c.con, item_id), found, language, c.t, box_groups)
+            if plan:
+                db.add_hints(c.con, item_id, contents=found.contents, things=seen, plan=plan["changes"], same=plan["same"],
+                             unseen=plan["unseen"], numbering=plan["numbering"], layout=plan["layout"], parts=[{"name": p.name, "template": p.template, "values": list(p.values)}
+                                                           for p in getattr(found, "parts", None) or []])
+                parts.append(c.t("Compared with the {n} things stored here: {k} changes proposed below.", n=stored, k=len(plan["changes"]))
+                             if plan["changes"] else c.t("Compared with the {n} things stored here: everything is in its place.", n=stored))
+                seen = 0
         if seen:
             c.con.execute("UPDATE item SET proposal=? WHERE id=?", (json.dumps({
                 "contents": found.contents, "things": seen,
@@ -445,24 +477,28 @@ def set_count(item_id: int, c: Ctx = Depends(ctx), value: str = Form(""), place:
 
 @router.post("/i/{item_id}/stock/move")
 def stock_move(item_id: int, c: Ctx = Depends(ctx), parent_id: int = Form(0), target_id: str = Form(""),
-               target_text: str = Form(""), to_top: str = Form(""), collection_choice: str = Form("")):
-    """Change one of the places a thing lies in (the quantity there goes with it)."""
+               target_text: str = Form(""), to_top: str = Form(""), collection_choice: str = Form(""), back: str = Form("")):
+    """Change one of the places a thing lies in (the quantity there goes with it). With back (a box the
+    thing was moved within) the box page shows again."""
     it = _get_item(c, item_id)
+    page = f"/i/{int(back)}#contents" if back.isdigit() and db.item(c.con, int(back)) else f"/i/{item_id}"
     target = None if to_top else _resolve_target(c, target_id, target_text)
     if not to_top and not target:
-        return c.redirect(f"/i/{item_id}", "The storage location was not found or is ambiguous.")
+        return c.redirect(page, "The storage location was not found or is ambiguous.")
     if target and (target == it["parent_id"] or c.con.execute(
             "SELECT 1 FROM stock WHERE item_id=? AND parent_id=?", (item_id, target)).fetchone()):
-        return c.redirect(f"/i/{item_id}", "The thing is already in this place.")
+        return c.redirect(page, "The thing is already in this place.")
+    done = c.t("{name} → {place}", name=it["name"], place=db.item(c.con, target)["name"]) if target and back else "Moved."
     if parent_id == (it["parent_id"] or 0):
         error = db.move(c.con, item_id, target, follow_box=collection_choice != "keep")
-        return c.redirect(f"/i/{item_id}", error or "Moved.")
+        return c.redirect(page, error or done)
     if not target:
-        return c.redirect(f"/i/{item_id}", "A thing needs at least one place. Use Move to change it.")
+        return c.redirect(page, "A thing needs at least one place. Use Move to change it.")
     c.con.execute("UPDATE stock SET parent_id=? WHERE item_id=? AND parent_id=?", (target, item_id, parent_id))
+    db.log(c.con, item_id, "moved", db.path_text(c.con, target, True))
     if collection_choice == "move":
         db.follow_collection(c.con, item_id, target)
-    return c.redirect(f"/i/{item_id}", "Moved.")
+    return c.redirect(page, done)
 
 
 @router.post("/i/{item_id}/stock/add")
@@ -740,6 +776,36 @@ def use_known(item_id: int, c: Ctx = Depends(ctx), action: str = Form(""), place
     return c.redirect(f"/i/{other['id']}", c.t("{name}: {old} → {new}", name=other["name"], old=result[0] or "0", new=result[1]))
 
 
+def _sort_boxes(c: Ctx, stocks: list) -> tuple[dict, dict]:
+    """The places of a thing that are in a box with several compartments (or loose in one): there it can be
+    moved within the box. {place id: box id}, {box id: its compartments, layout and what is in each}."""
+    sortable: dict[int, int] = {}
+    boxes: dict[int, dict] = {}
+    for s in stocks:
+        place = db.item(c.con, s["parent_id"]) if s["parent_id"] else None
+        if not place:
+            continue
+        box = db.item(c.con, place["parent_id"]) if place["kind"] == "compartment" and place["parent_id"] else place
+        if not box or box["kind"] == "place":
+            continue
+        comps = boxphoto.compartments(c.con, box["id"])
+        if len(comps) < 2:
+            continue
+        sortable[place["id"]] = box["id"]
+        if box["id"] not in boxes:
+            boxes[box["id"]] = {"compartments": comps, "layout": db.grid_layout(box, comps),
+                                "inside": {k["id"]: db.children(c.con, k["id"], all_things=True) for k in comps}}
+    return sortable, boxes
+
+
+def _compartment_word(c: Ctx, box_id: int) -> str:
+    """The word the compartments of a box are named with ("Fach" of "Fach 7")."""
+    for k in boxphoto.compartments(c.con, box_id):
+        if boxphoto.GENERIC.match(k["name"].strip()):
+            return re.sub(r"\s*\d+$", "", k["name"].strip()) or c.t("Compartment")
+    return c.t("Compartment")
+
+
 def _proposal(it) -> dict | None:
     try:
         data = json.loads(it["proposal"] or "{}")
@@ -749,16 +815,24 @@ def _proposal(it) -> dict | None:
 
 
 @router.post("/i/{item_id}/proposal")
-def use_proposal(item_id: int, c: Ctx = Depends(ctx), action: str = Form("")):
-    """The things the AI recognised in a container: "apply" makes them (in their compartments), anything else drops them."""
+def use_proposal(item_id: int, c: Ctx = Depends(ctx), action: str = Form(""), pick: list[str] = Form([])):
+    """The things the AI recognised in a container: "apply" makes them (in their compartments), anything else drops them.
+    Compared with what is stored (a plan): only the ticked changes (pick) are made."""
     it = _get_item(c, item_id)
     try:
         data = json.loads(it["proposal"] or "{}")
     except ValueError:
         data = {}
-    c.con.execute("UPDATE item SET proposal='' WHERE id=?", (item_id,))
-    if action != "apply" or not data.get("contents"):
+    db.add_hints(c.con, item_id, contents=None, things=None, plan=None, same=None, unseen=None, numbering=None, layout=None, parts=None)
+    if action not in ("apply", "photo") or not data.get("contents"):
         return c.redirect(f"/i/{item_id}")
+    if data.get("plan") is not None:
+        picked = set(pick)
+        if action == "photo":                          # re-sorted: the layout of the photo and every move
+            picked |= {ch["key"] for ch in data["plan"] if ch["op"] in ("layout", "move")}
+        done = boxphoto.apply(c.con, it, data, picked, _compartment_word(c, item_id),
+                              lambda new_id, template, values: _use_template(c, new_id, template, values, True))
+        return c.redirect(f"/i/{item_id}", c.t("{n} changes made.", n=done))
     comps = [k for k in db.children(c.con, item_id) if k["kind"] == "compartment"]
     for n in outline.parse(data["contents"]):
         target = None
