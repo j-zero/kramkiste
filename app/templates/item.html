@@ -179,6 +179,22 @@
 </div>
 </details>
 {% endif %}
+{% if item.pinout %}
+<details class="pinout-box" id="pinout" open>
+  <summary>{{ _("Pinout") }}</summary>
+  <a class="pinout-pic" href="/i/{{ item.id }}/pinout.svg" target="_blank" rel="noopener" title="{{ _('Open large') }}"><img src="/i/{{ item.id }}/pinout.svg" alt="{{ _('Pinout') }} {{ item.name }}" loading="lazy"></a>
+  <details class="pinout-edit">
+    <summary>{{ _("Correct the pins") }}</summary>
+    <form method="post" action="/i/{{ item.id }}/pinout" class="stack">
+      <textarea name="text" rows="12" spellcheck="false" autocomplete="off">{{ item.pinout }}</textarea>
+      <small class="muted">{{ _("One pin per line: “number: NAME / function / function”. A chip: “package: DIP-28” and the pins by number. A board: the pins under [left], [right], [top], [bottom], pads on the face under [pads], the underside under [back] (e.g. [back pads]).") }}</small>
+      <button class="primary">{{ _("Save") }}</button>
+    </form>
+    <form method="post" action="/i/{{ item.id }}/pinout" data-confirm="{{ _('Remove the pinout?') }}"><input type="hidden" name="text" value="">
+      <button class="danger">{{ _("Remove the pinout") }}</button></form>
+  </details>
+</details>
+{% endif %}
 {% if col_groups %}<details class="tables-box"{{ " open" if tables_filled }}>
   <summary>{{ _("Tables") }}</summary>
   <form method="post" action="/i/{{ item.id }}/props" class="col-values" data-colvalues>

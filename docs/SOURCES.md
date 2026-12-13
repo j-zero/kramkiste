@@ -67,6 +67,7 @@ user sees *Your source: short reason*, other sources still answer. If a secret i
 | `files` | `[(file name, URL)]`; PDFs, pictures or archives, attached when ticked |
 | `url` | its page at the service; offered as a link |
 | `barcode` | stored as *Barcode* value |
+| `pinout` | pin assignment of a chip or board as text (format in `app/pinout.py`), drawn as a picture at the thing |
 
 ## Helpers
 

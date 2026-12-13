@@ -228,6 +228,7 @@ def init() -> None:
                                ("item", "kindset", "INTEGER NOT NULL DEFAULT 0"),
                                ("item", "warning", "TEXT NOT NULL DEFAULT ''"),
                                ("item", "ctype", "TEXT NOT NULL DEFAULT ''"),
+                               ("item", "pinout", "TEXT NOT NULL DEFAULT ''"),
                                ("collection", "container_types", "TEXT NOT NULL DEFAULT ''"),
                                ("photo", "main", "INTEGER NOT NULL DEFAULT 0"),
                                ("collection", "fields", "TEXT NOT NULL DEFAULT ''"),

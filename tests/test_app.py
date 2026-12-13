@@ -2987,3 +2987,118 @@ def test_sign_in_by_a_header(client, monkeypatch):
     assert plain.post("/logout", headers={**ok, "Remote-User": "carl.x@example.org"}).headers["location"] == "/login"
     con.execute("DELETE FROM users WHERE name='carl.x'")
     con.commit()
+
+
+def test_pinout_text_and_drawing():
+    from app import pinout
+    p = pinout.parse("package: DIP-8\n1: PB5 / RESET\n2: PB3\n3: PB4\n4: GND\n5: PB0 / MOSI\n6: PB1\n7: PB2 / SCK\n8: VCC")
+    front = p.views["front"]
+    assert [x.label for x in front.sides["left"]] == ["1", "2", "3", "4"]
+    assert [x.label for x in front.sides["right"]] == ["8", "7", "6", "5"]          # up the right side
+    assert not p.board and p.count == 8
+    q = pinout.parse("package: QFN-8\n" + "\n".join(f"{i}: P{i}" for i in range(1, 10)))
+    assert [x.name for x in q.views["front"].sides["pads"]] == ["P9"]                # the exposed pad lies on the face
+    assert [x.name for x in q.views["front"].sides["top"]] == ["P8", "P7"]
+    # a board with pins on both faces: edges and pads
+    b = pinout.parse("package: board\n[left]\n5V\n29: GP29 / ADC3\n[right]\n0: GP0 / UART0 TX\n[bottom]\n13: GP13\n"
+                     "[back pads]\nGP17\nGP18\n[back]\n[right]\nGP20")
+    assert b.board and list(b.views) == ["front", "back"]
+    assert [x.name for x in b.views["back"].sides["pads"]] == ["GP17", "GP18"]
+    assert [x.name for x in b.views["back"].sides["right"]] == ["GP20"]
+    assert b.views["front"].sides["left"][1].label == "29" and b.views["front"].sides["left"][1].functions == ["ADC3"]
+    assert pinout.kind_of("GND", True)[0] == "ground" and pinout.kind_of("3V3", True)[0] == "power"
+    assert pinout.kind_of("I2C0 SDA")[0] == "i2c" and pinout.kind_of("UART0 TX")[0] == "uart" and pinout.kind_of("flash")[0] == "other"
+    svg = pinout.render(b, "RP2040-Zero <test>", {"back": "Rückseite"})
+    assert svg.startswith("<svg") and "Rückseite" in svg and "&lt;test&gt;" in svg and "<script" not in svg
+    assert pinout.parse("just words") is not None and pinout.parse("") is None
+    # every built-in pinout parses and is drawn; part numbers pick the package
+    for e in pinout.LIBRARY:
+        assert pinout.svg(e["text"], e["name"]).startswith("<svg"), e["name"]
+    assert [e["name"] for e in pinout.match("ATMEGA328P-PU")] == ["ATmega328P (DIP-28)"]
+    assert [e["name"] for e in pinout.match("ATmega328P-AU")] == ["ATmega328P (TQFP-32)"]
+    assert pinout.match("RP2040-Zero")[0]["name"] == "RP2040-Zero" and not pinout.match("NE555")
+
+
+def test_pinout_from_the_fact_search(client, monkeypatch):
+    from app import sources
+    con = db.connect()
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelectro')").lastrowid
+    con.commit(); con.close()
+    client.post(f"/collections/{elec}/sources", data={"source": ["pinouts"]})
+    client.post("/collections/switch", data={"cid": str(elec), "back": "/"})
+    client.post("/new", data={"kind": "thing", "name": "RP2040-Zero"})
+    thing = db.connect().execute("SELECT id FROM item WHERE name='RP2040-Zero'").fetchone()[0]
+    page = client.get(f"/i/{thing}/facts").text
+    assert 'value="pinout"' in page and "data:image/svg+xml;base64," in page
+    assert client.get(f"/i/{thing}/pinout.svg").status_code == 404
+    r = client.post(f"/i/{thing}/facts", data={"source": "pinouts", "ref": "RP2040-Zero", "q": "RP2040-Zero", "take": ["pinout"]})
+    assert r.status_code == 303
+    text = db.item(db.connect(), thing)["pinout"]
+    assert "[back pads]" in text and "GP29 / ADC3" in text
+    assert 'id="pinout"' in client.get(f"/i/{thing}").text
+    r = client.get(f"/i/{thing}/pinout.svg")
+    assert r.headers["content-type"].startswith("image/svg+xml") and "GP17" in r.text and "default-src 'none'" in r.headers["content-security-policy"]
+    # corrected by hand; text without pins is refused; empty removes it
+    client.post(f"/i/{thing}/pinout", data={"text": "package: DIP-8\n1: A\n2: B"})
+    assert db.item(db.connect(), thing)["pinout"].startswith("package: DIP-8")
+    client.post(f"/i/{thing}/pinout", data={"text": "package: DIP-8"})
+    assert db.item(db.connect(), thing)["pinout"].startswith("package: DIP-8\n1: A")
+    client.post(f"/i/{thing}/pinout", data={"text": ""})
+    assert db.item(db.connect(), thing)["pinout"] == ""
+    # a part found at a distributor gets the built-in pinout that fits its part number
+    found = sources.with_pinouts([sources.Candidate(source="mouser", ref="ATMEGA328P-PU", title="8-bit MCU")], lambda s, **k: s)
+    assert "package: DIP-28" in found[0].pinout
+    # it survives the trash
+    client.post(f"/i/{thing}/pinout", data={"text": "1: X\n2: Y"})
+    con = db.connect(); db.delete(con, thing); con.commit()
+    tid = con.execute("SELECT id FROM trash ORDER BY id DESC").fetchone()[0]
+    new = db.restore(con, tid); con.commit()
+    assert db.item(con, new)["pinout"] == "1: X\n2: Y"
+
+
+def test_ai_draft_gets_facts_name_and_pinout(client, monkeypatch):
+    from app import ai, sources
+    con = db.connect()
+    elec = con.execute("INSERT INTO collection(name) VALUES('Zzelectro')").lastrowid
+    con.commit(); con.close()
+    client.post(f"/collections/{elec}/sources", data={"source": ["mouser"], "key_mouser_api_key": "k"})
+    client.post("/collections/switch", data={"cid": str(elec), "back": "/"})
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="Mikrocontroller im DIP-Gehäuse", description="Ein Chip",
+        quantity="1", visible_text="ATMEGA328P-PU 1932", search_terms=["chip"], tags=[], values=["Pins: 28"]))
+    monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="new", item_id=0, reason="x"))
+    asked = []
+
+    def fake_mouser(query, settings, t, lang):
+        asked.append(query)
+        if "ATMEGA328P" not in query.upper():
+            return []
+        return [sources.Candidate(source="mouser", ref="ATMEGA328P-PU", title="Microchip ATMEGA328P-PU",
+                                  facts=[("Manufacturer", "Microchip"), ("Pins", "28 (DIP)"), ("Flash", "32 kB")])]
+    monkeypatch.setitem(sources.CATALOG, "mouser", sources.CATALOG["mouser"].__class__(
+        **{**sources.CATALOG["mouser"].__dict__, "lookup": fake_mouser}))
+    sources._CACHE.clear()
+    jpg = ("photo", ("a.jpg", JPEG, "image/jpeg"))
+    page = client.post("/assistant", files=[jpg]).text
+    item_id = int(re.findall(r'/i/(\d+)/recognize', page)[0])
+    client.post(f"/i/{item_id}/recognize", data={"finish": "1"})
+    it = db.item(db.connect(), item_id)
+    props = {p["name"]: p["value"] for p in db.props_of(db.connect(), item_id)}
+    assert asked[0] == "ATMEGA328P-PU"                                     # the part number read on the chip first
+    assert it["name"] == "Microchip ATMEGA328P-PU"                         # the name of the facts
+    assert props["Flash"] == "32 kB" and props["Pins"] == "28"             # new values added, the AI's kept
+    assert "package: DIP-28" in it["pinout"]
+    # "Recognise a thing": the form gets the name, the values and the pinout, saved with the thing
+    sources._CACHE.clear()
+    page = client.post("/identify", files=[jpg]).text
+    assert 'value="Microchip ATMEGA328P-PU"' in page and "Flash: 32 kB" in page and 'name="pinout"' in page
+    # nothing fits at the sources: the name of the AI stays, the built-in pinout is still found
+    monkeypatch.setattr(ai, "recognize", lambda images, language, text="", **kw: ai.Recognition(
+        kind="thing", compartments=0, contents="", name="RP2040-Zero", description="", quantity="1", visible_text="",
+        search_terms=[], tags=[], values=[]))
+    page = client.post("/assistant", files=[jpg]).text
+    other = int(re.findall(r'/i/(\d+)/recognize', page)[0])
+    client.post(f"/i/{other}/recognize", data={"finish": "1"})
+    it = db.item(db.connect(), other)
+    assert it["name"] == "RP2040-Zero" and "[back pads]" in it["pinout"]

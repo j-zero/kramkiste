@@ -26,7 +26,7 @@ PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp)$")
 KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
 
 LOG_LABEL = {"created": "created", "edited": "changed", "quantity": "quantity", "moved": "moved", "deleted": "deleted",
-             "restored": "restored", "shopping": "put on the shopping list"}
+             "restored": "restored", "shopping": "put on the shopping list", "pinout": "pinout"}
 
 
 def _svg(body: str) -> Markup:

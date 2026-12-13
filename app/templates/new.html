@@ -61,6 +61,10 @@
     <textarea name="values" hidden>{{ form.get('values', '') }}</textarea>
   </div>
   </div>
+  {% if form.get("facts_from") %}<p class="muted">{{ _("Name and values from {source}.", source=form.facts_from) }}</p>{% endif %}
+  {% if form.get("pinout") %}<div class="field">{{ _("Pinout") }} <small class="muted">{{ _("is saved with the thing") }}</small>
+    <textarea name="pinout" hidden>{{ form.pinout }}</textarea>
+    {% if form.get("pinout_img") %}<img class="pinout-preview" src="{{ form.pinout_img }}" alt="{{ _('Pinout') }}">{% endif %}</div>{% endif %}
   <div class="field">{{ _("Tags") }}<input name="tags" value="{{ form.tags }}" autocomplete="off" data-taginput data-new="{{ _('new tag') }}" data-remove="{{ _('Remove') }}"></div>
   <div>{{ _("Photos") }}{{ photo_input(_) }}</div>
   <label>{{ _("Description") }}<textarea name="description" rows="3">{{ form.description }}</textarea></label>

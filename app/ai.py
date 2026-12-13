@@ -435,6 +435,7 @@ class WebItem(BaseModel):
     datasheet_url: str = ""
     image_url: str = ""
     page_url: str = ""
+    pinout: str = ""                # chips and boards: pin assignment in the text form of app/pinout.py
 
 
 class WebFacts(BaseModel):
@@ -455,8 +456,17 @@ def web_lookup(query: str, language: str) -> WebFacts:
               '{"items": [{"title": str, "manufacturer": str, "description": str (2-3 sentences), '
               '"values": ["Name: value", ...] (at most 12 key values with units), "datasheet_url": str (direct link to the '
               'datasheet, manual or spec sheet, PDF if there is one), "image_url": str (direct link to a product picture), '
-              '"page_url": str (the product page)}]}. At most 3 items, the best match first. Only give URLs you actually '
-              "found; leave a field empty if unsure. No items if nothing fits.")
+              '"page_url": str (the product page), "pinout": str}]}. At most 3 items, the best match first. Only give URLs you actually '
+              "found; leave a field empty if unsure. No items if nothing fits. "
+              "pinout only for a microcontroller, chip, module or development board, taken from its datasheet or the "
+              "maker's pinout diagram, else empty. One pin per line as 'label: NAME / function / function' (label: the pin "
+              "number or the mark printed next to it, may be left out with its colon). A chip: first the line "
+              "'package: DIP-28' (or SOIC-8, TQFP-32, QFN-32 …), then all pins by number. A board: first 'package: board' "
+              "and 'note: <how it lies, e.g. USB at the top, seen from above>', then the pins under the lines [left], [right] "
+              "(each from top to bottom), [top], [bottom] (each from left to right); pads on the underside under "
+              "[back left], [back right], [back top], [back bottom] or [back pads] (seen from below), pads on the face of "
+              "the top side under [pads]. Names as the maker writes them (GP0, PB5, GPIO21, 3V3, GND); functions short "
+              "(ADC0, SPI0 RX, I2C0 SDA, UART0 TX, PWM). Never guess pins: leave pinout empty if you did not find them.")
     prompt = f"Find facts about: {query}"
     text = _web_gemini(system, prompt) if PROVIDER == "gemini" else _web_anthropic(system, prompt)
     try:

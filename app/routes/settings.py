@@ -379,7 +379,7 @@ def _export_rows(c: Ctx) -> list[dict]:
             "places": [{"parent_id": s["parent_id"], "path": s["path"], "quantity": s["quantity"]} for s in db.stocks(c.con, r["id"])]
             if r["kind"] == "thing" else [],
             "codes": db.codes_of(c.con, r["id"]), "belongs_to": [h["id"] for h in db.links_of(c.con, r["id"])],
-            "template": r["vtemplate_id"],
+            "template": r["vtemplate_id"], **({"pinout": r["pinout"]} if r["pinout"] else {}),
             "photos": [p["file"] for p in c.con.execute("SELECT file FROM photo WHERE item_id=? ORDER BY main DESC, id", (r["id"],))],
             "created": r["created"], "updated": r["updated"],
         })

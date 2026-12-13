@@ -27,6 +27,8 @@
   <label class="check"><input type="checkbox" name="take" value="fact:{{ loop.index0 }}" {{ "checked" if not now }}> <span>{{ n }}: <strong>{{ v|truncate(80) }}</strong>{% if now and now != v %} <small class="muted">{{ _("now: {value}", value=now) }}</small>{% endif %}</span></label>
   {% endfor %}
   {% if f.tags %}<label class="check"><input type="checkbox" name="take" value="tags" checked> {{ _("Tags") }}: {{ f.tags|join(", ") }}</label>{% endif %}
+  {% if card.pinout %}<label class="check pinout-take"><input type="checkbox" name="take" value="pinout" {{ "checked" if not has_pinout }}> <span>{{ _("Pinout") }}{% if has_pinout %} <small class="muted">{{ _("replaces the one there") }}</small>{% endif %}
+    <img src="{{ card.pinout }}" alt="{{ _('Pinout') }}" loading="lazy"></span></label>{% endif %}
   {% if f.image_url %}<label class="check"><input type="checkbox" name="take" value="photo" {{ "checked" if not has_photo }}> {{ _("Photo") }}</label>{% endif %}
   {% for name, url in f.files %}<label class="check"><input type="checkbox" name="take" value="file:{{ loop.index0 }}" checked> {{ _("Attach file") }}: {{ name }}</label>{% endfor %}
   <button class="primary">{{ _("Take over") }}</button>

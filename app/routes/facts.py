@@ -3,14 +3,16 @@ a thing looks itself up by barcode or name and takes over what the user ticks. A
 collection a new thing belongs to."""
 from __future__ import annotations
 
+import base64
 import re
 import uuid
 from collections import defaultdict
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Form
+from fastapi.responses import Response
 
-from .. import db, sources
+from .. import db, pinout, sources
 from ..web import MAX_FILE, MAX_PHOTO, Ctx, _file_kind, _get_item, _sniff, ctx
 
 router = APIRouter()
@@ -117,6 +119,10 @@ def apply_candidate(c: Ctx, item_id: int, cand: sources.Candidate, take: set[str
     if pairs:
         db.set_props(c.con, item_id, pairs)
         taken += len(pairs)
+    if "pinout" in take and cand.pinout:
+        c.con.execute("UPDATE item SET pinout=? WHERE id=?", (cand.pinout, item_id))
+        db.log(c.con, item_id, "pinout", sources.CATALOG[cand.source].name)
+        taken += 1
     if "tags" in take and cand.tags:
         db.add_tags(c.con, item_id, cand.tags)
         taken += 1
@@ -141,6 +147,90 @@ def apply_candidate(c: Ctx, item_id: int, cand: sources.Candidate, take: set[str
     return taken
 
 
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").casefold())
+
+
+def fits(query: str, cand: sources.Candidate) -> bool:
+    """Whether a result really is the thing asked for, so it may be taken over without asking: the same barcode,
+    a part number from the query in its name or number, or its name in the query."""
+    if sources.is_barcode(query):
+        return cand.barcode == query or cand.ref == query
+    have = _norm(f"{cand.ref} {cand.title}")
+    numbers = [_norm(w) for w in re.findall(r"[\w\-/.]+", query) if re.search(r"\d", w) and len(_norm(w)) >= 4]
+    return any(n in have for n in numbers) or (len(_norm(cand.title)) >= 4 and _norm(cand.title) in _norm(query))
+
+
+def fitting_candidate(c: Ctx, collection_id: int | None, queries: list[str]) -> tuple[sources.Candidate | None, str]:
+    """The first result of the collection's sources that fits one of the queries (barcode first), else a built-in
+    pinout for them: (candidate, the query it fits). Never fails: the facts are a bonus to the AI's result."""
+    queries = [q for q in dict.fromkeys(" ".join((q or "").split())[:120] for q in queries) if q][:3]
+    entries = db.collection_sources(c.con, collection_id or c.collection["id"])
+    try:
+        for q in queries:
+            found, _problems = sources.find(entries, q, c.t, lang_of(c)) if entries else ([], [])
+            cand = next((f for f in found if fits(q, f)), None)
+            if cand:
+                return cand, q
+        for q in queries:                          # no source knew it: perhaps the built-in pinouts do
+            if pinout.lookup(q):
+                found = sources.lookup("pinouts", q, {}, c.t, lang_of(c))
+                if found:
+                    return sources.Candidate(source="pinouts", ref=found[0].ref, title="", pinout=found[0].pinout), q
+    except Exception as e:                         # noqa: BLE001 – a source must never break the AI's result
+        import logging
+        logging.getLogger("kramkiste").warning("facts for %s: %s", queries, e)
+    return None, ""
+
+
+def auto_facts(c: Ctx, item_id: int, names: list[str]) -> str:
+    """After the AI recognised a new thing: the sources of its collection are asked (by its barcode, else by the
+    part numbers the AI read and the name it gave) and the first result that fits is taken over: its name, the
+    values not yet there, tags, datasheets and the pinout. Returns a message or ""."""
+    it = db.item(c.con, item_id)
+    if not it or it["kind"] != "thing":
+        return ""
+    barcode = item_query(c, it)
+    cand, _q = fitting_candidate(c, it["collection_id"], ([barcode] if sources.is_barcode(barcode) else []) + names)
+    if not cand:
+        return ""
+    have = {p["name"].casefold() for p in db.props_of(c.con, item_id)}
+    take = {"name", "tags"} | {f"fact:{i}" for i, (n, _v) in enumerate(shown_facts(c, cand)) if n.casefold() not in have}
+    take |= {f"file:{i}" for i in range(len(cand.files))}
+    if not it["pinout"]:
+        take.add("pinout")
+    try:
+        n = apply_candidate(c, item_id, cand, take)
+    except Exception as e:                         # noqa: BLE001 – e.g. a datasheet that cannot be fetched
+        import logging
+        logging.getLogger("kramkiste").warning("facts for item %s: %s", item_id, e)
+        return ""
+    if not n:
+        return ""
+    return c.t("Taken over from {source}: {n}", source=sources.CATALOG[cand.source].name, n=n)
+
+
+def facts_into_form(c: Ctx, form: dict, names: list[str], keep_name: bool = False) -> None:
+    """The same for the form of a new thing ("Recognise a thing"): name, values, tags and pinout of the first
+    fitting result go into the form, before it is saved."""
+    barcode = next((v.replace(" ", "") for _n, v in db.parse_props(form.get("values", "")) if sources.is_barcode(v.replace(" ", ""))), "")
+    col = int(form["collection_id"]) if str(form.get("collection_id", "")).isdigit() else None
+    cand, _q = fitting_candidate(c, col, ([barcode] if barcode else []) + names)
+    if not cand:
+        return
+    if cand.title and not keep_name:
+        form["name"] = cand.title[:200]
+    have = {n.casefold() for n, _v in db.parse_props(form.get("values", ""))} | {n.casefold() for n in form.get("tplcurrent", {})}
+    extra = [f"{n}: {v}" for n, v in shown_facts(c, cand) if n.casefold() not in have]
+    form["values"] = "\n".join([form.get("values", "").strip(), *extra]).strip()
+    if cand.tags:
+        form["tags"] = ", ".join(dict.fromkeys([t for t in db.parse_tags(form.get("tags", ""))] + cand.tags))
+    if cand.pinout:
+        form["pinout"] = cand.pinout
+        form["pinout_img"] = pinout_data_url(c, cand.pinout, form.get("name", ""))
+    form["facts_from"] = sources.CATALOG[cand.source].name
+
+
 @router.get("/i/{item_id}/facts")
 def facts_page(item_id: int, c: Ctx = Depends(ctx), q: str = "", text: str = ""):
     it = _get_item(c, item_id)
@@ -148,8 +238,10 @@ def facts_page(item_id: int, c: Ctx = Depends(ctx), q: str = "", text: str = "")
     q = " ".join((q or text).split())[:200] or item_query(c, it)        # text: the words from "Fill in with new information"
     found, problems = sources.find(entries, q, c.t, lang_of(c)) if entries else ([], [])
     have = {p["name"].casefold(): p["value"] for p in db.props_of(c.con, item_id)}
-    cards = [{"c": f, "facts": shown_facts(c, f), "source": sources.CATALOG[f.source].name} for f in found[:8]]
+    cards = [{"c": f, "facts": shown_facts(c, f), "source": sources.CATALOG[f.source].name,
+              "pinout": pinout_data_url(c, f.pinout, f.title)} for f in found[:8]]
     return c.render("facts.html", item=it, q=q, cards=cards, problems=problems, have=have,
+                    has_pinout=bool(it["pinout"]),
                     used=[sources.CATALOG[e["source"]].name for e in entries if e["source"] in sources.CATALOG],
                     has_photo=bool(c.con.execute("SELECT 1 FROM photo WHERE item_id=?", (item_id,)).fetchone()))
 
@@ -170,6 +262,7 @@ async def facts_apply(item_id: int, c: Ctx = Depends(ctx)):
         return c.redirect(f"/i/{item_id}/facts?q={quote(q)}", f"{sources.CATALOG[source].name}: {c.t(str(e))}")
     if not cand:
         return c.redirect(f"/i/{item_id}/facts?q={quote(q)}", "Not found.")
+    sources.with_pinouts([cand], c.t)
     n = apply_candidate(c, item_id, cand, set(form.getlist("take")))
     return c.redirect(f"/i/{item_id}", c.t("Taken over from {source}: {n}", source=sources.CATALOG[source].name, n=n))
 
@@ -194,3 +287,43 @@ async def collection_sources_save(cid: int, c: Ctx = Depends(ctx)):
         chosen.append((sid, settings))
     db.set_collection_sources(c.con, cid, chosen)
     return c.redirect("/collections", "Saved.")
+
+
+# ------------------------------------------------- pinouts: drawn from the text at the thing
+
+def pinout_words(c: Ctx) -> dict:
+    return {"front": c.t("Front"), "back": c.t("Back"),
+            **{f"legend:{k}": c.t(v) for k, v in pinout.LEGEND.items()}}
+
+
+def pinout_svg(c: Ctx, text: str, title: str) -> str | None:
+    return pinout.svg(text, title, pinout_words(c))
+
+
+def pinout_data_url(c: Ctx, text: str, title: str) -> str:
+    """A preview on the facts page, as a data address (the candidate is not stored anywhere)."""
+    svg = pinout_svg(c, text, title) if text else None
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode() if svg else ""
+
+
+@router.get("/i/{item_id}/pinout.svg")
+def item_pinout(item_id: int, c: Ctx = Depends(ctx)):
+    it = _get_item(c, item_id)
+    svg = pinout_svg(c, it["pinout"], it["name"])
+    if not svg:
+        return Response(status_code=404)
+    return Response(svg, media_type="image/svg+xml",
+                    headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"})
+
+
+@router.post("/i/{item_id}/pinout")
+def item_pinout_save(item_id: int, c: Ctx = Depends(ctx), text: str = Form("")):
+    """The pinout typed or corrected by hand; empty removes it."""
+    _get_item(c, item_id)
+    text = text.strip()[:pinout.MAX_TEXT]
+    if text and not pinout.parse(text):
+        return c.redirect(f"/i/{item_id}#pinout", "No pins found in the text.")
+    c.con.execute("UPDATE item SET pinout=? WHERE id=?", (text, item_id))
+    db.log(c.con, item_id, "pinout", "")
+    return c.redirect(f"/i/{item_id}#pinout", "Saved." if text else "Pinout removed.")

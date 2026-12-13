@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from .. import ai, db, i18n, outline, sources
+from .. import pinout as pin_text
 from . import facts
 from ..web import (
     KIND_LABEL,
@@ -137,7 +138,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
              compartments: str = Form(""), parent_id: str = Form(""), parent_text: str = Form(""),
              collection_id: str = Form(""), code: str = Form(""), pending_photo: str = Form(""),
              again: str = Form(""), draft: str = Form(""), rows_mode: str = Form(""), objects: str = Form(""), grid: str = Form(""), parent_code: str = Form(""), tags: str = Form(""), values: str = Form(""), tplvalues: str = Form(""), tplname: str = Form(""), tplid: str = Form(""), photo: list[UploadFile] = File(default=[]),
-             collection_choice: str = Form("")):
+             collection_choice: str = Form(""), pinout: str = Form("")):
     kind_sent = kind
     kind, ctype = db.split_kind(kind)
     kind = kind if kind in db.KINDS else "thing"
@@ -160,7 +161,7 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         new_place_code = ""
     typed = {"name": name, "description": description, "quantity": quantity, "contents": contents, "compartments": compartments, "grid": grid,
              "tags": tags, "collection_id": collection_id, "objects": objects, "tplid": int(tplid) if tplid.isdigit() else 0,
-             "values": values, "tplcurrent": dict(db.parse_props(tplvalues))}
+             "values": values, "tplcurrent": dict(db.parse_props(tplvalues)), "pinout": pinout}
 
     def fail(message: str) -> Response:
         """Show the form again with everything that was typed; photos already uploaded are kept."""
@@ -215,6 +216,8 @@ def new_item(c: Ctx = Depends(ctx), kind: str = Form("thing"), name: str = Form(
         c.con.execute("UPDATE item SET draft=1 WHERE id=?", (new_id,))
     db.add_tags(c.con, new_id, db.parse_tags(tags))
     db.set_props(c.con, new_id, db.parse_props(values) + db.parse_props(tplvalues))
+    if kind == "thing" and pinout.strip() and pin_text.parse(pinout):
+        c.con.execute("UPDATE item SET pinout=? WHERE id=?", (pinout.strip()[:pin_text.MAX_TEXT], new_id))
     if tplid.isdigit() and c.con.execute("SELECT 1 FROM vtemplate WHERE id=?", (int(tplid),)).fetchone():
         db.link_template(c.con, new_id, int(tplid), auto_named)
         db.apply_pattern(c.con, new_id)
@@ -382,6 +385,13 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     if kind == "thing" and getattr(found, "template", "") and not it["vtemplate_id"]:
         if _use_template(c, item_id, found.template, [], is_generic):
             parts.append(c.t("Template: {name}", name=found.template))
+    if kind == "thing" and (it["draft"] or is_generic):
+        # a new thing: the fact sources and the built-in pinouts are asked right away, by the name of the AI
+        # and the part number it read; a result that fits gives the name, values, datasheet and pinout
+        read = [w for w in re.findall(r"[A-Za-z0-9][\w\-/.+]*\d[\w\-/.+]*", getattr(found, "visible_text", "") or "") if len(w) >= 4]
+        message = facts.auto_facts(c, item_id, [*read[:2], name])
+        if message:
+            parts.append(message)
     if kind != "thing":
         existing = c.con.execute("SELECT COUNT(*) FROM item WHERE parent_id=?", (item_id,)).fetchone()[0]
         # Structure only: compartments and their labels. Things the AI believes to see are kept as a proposal

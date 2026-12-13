@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 from urllib.parse import quote
 
-from . import version
+from . import pinout, version
 
 TIMEOUT = 15.0
 USER_AGENT = f"Kramkiste/{version.RELEASE} (self-hosted home inventory)"
@@ -45,6 +45,7 @@ class Candidate:
     files: list[tuple[str, str]] = field(default_factory=list)      # (name, URL of a PDF)
     url: str = ""                   # its page at the source
     barcode: str = ""
+    pinout: str = ""                # pin assignment as text (app/pinout.py), for chips and boards
 
 
 @dataclass
@@ -417,9 +418,37 @@ def _aiweb(query: str, settings: dict, t, lang: str) -> list[Candidate]:
         sheet = it.datasheet_url.strip()
         out.append(Candidate(source="aiweb", ref=it.title.strip()[:120], title=it.title.strip(), brand=it.manufacturer,
                              description=it.description, facts=facts, image_url=it.image_url.strip(),
+                             pinout=it.pinout.strip()[:pinout.MAX_TEXT] if pinout.parse(it.pinout) else "",
                              files=[(f"{it.title.strip()[:80]}.pdf", sheet)] if sheet.startswith("http") else [],
                              url=it.page_url.strip()))
     return out
+
+
+# ------------------------------------------------- built-in pinouts of common microcontrollers and boards
+
+def _pinouts(query: str, settings: dict, t, lang: str) -> list[Candidate]:
+    out = []
+    for e in pinout.match(query)[:3]:
+        p = pinout.parse(e["text"])
+        facts = [(t("Manufacturer"), e["maker"]), (t("Package"), p.package if not p.board else t(e["kind"])), (t("Pins"), str(p.count))]
+        out.append(Candidate(source="pinouts", ref=e["name"], title=e["name"], brand=e["maker"], facts=facts,
+                             tags=[t(e["kind"])], pinout=localized_pinout(e["text"], t)))
+    return out
+
+
+def localized_pinout(text: str, t) -> str:
+    """The note of a built-in pinout in the user's language."""
+    return re.sub(r"(?m)^note: (.*)$", lambda m: "note: " + t(m.group(1)), text)
+
+
+def with_pinouts(found: list[Candidate], t) -> list[Candidate]:
+    """A part found at a distributor (ATMEGA328P-PU at Mouser) gets the built-in pinout that fits it."""
+    for cand in found:
+        if not cand.pinout and cand.source != "pinouts":
+            text = pinout.lookup(f"{cand.ref} {cand.title}") or pinout.lookup(cand.title)
+            if text:
+                cand.pinout = localized_pinout(text, t)
+    return found
 
 
 # ------------------------------------------------- iFixit: repair guides and teardowns
@@ -753,6 +782,8 @@ CATALOG: dict[str, Source] = {s.id: s for s in (
     Source("nexar", "Nexar (Octopart)", "Electronic parts of all distributors: specs, datasheet, photo. 1000 parts a month free.",
            by_barcode=False, by_name=True, lookup=_nexar, group="Electronics",
            secrets=(("client_id", "Client ID of an app at portal.nexar.com"), ("client_secret", "Client secret"))),
+    Source("pinouts", "Pinouts", "Pin assignment of common microcontrollers and boards (ATmega, ATtiny, STM32, Arduino, Raspberry Pi Pico, RP2040-Zero, ESP32, ESP8266), drawn as a picture. Built in, works offline.",
+           by_barcode=False, by_name=True, lookup=_pinouts, group="Electronics"),
     Source("lcsc", "LCSC", "Parts by LCSC number (C14663, e.g. from a JLCPCB order): values, datasheet, photo. Free.",
            by_barcode=False, by_name=True, lookup=_lcsc, accepts=lambda q: bool(LCSC_CODE.match(q.strip())), group="Electronics"),
     # media and hobby
@@ -858,7 +889,7 @@ def find(source_settings: list[dict], query: str, t, lang: str) -> tuple[list[Ca
         if not src:
             continue
         try:
-            found += lookup(src.id, query, entry.get("settings") or {}, t, lang)
+            found += with_pinouts(lookup(src.id, query, entry.get("settings") or {}, t, lang), t)
         except SourceError as e:
             problems.append(f"{src.name}: {t(str(e))}")
     return found, problems

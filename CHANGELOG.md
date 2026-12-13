@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Pinouts
+- Microcontrollers, chips and boards show their pin assignment as a picture: name next to the pin,
+  functions in columns, coloured by kind, a legend below. Pins on the bottom and top edge and pads on the
+  face are led out with lines; the underside is a second view ([back]).
+- The pins come from the fact search: the new built-in source *Pinouts* (ATmega328P in DIP and TQFP,
+  ATtiny85/84, STM32F103C8, Arduino Nano and Uno, Raspberry Pi Pico, RP2040-Zero, ESP32 DevKitC and
+  DevKit V1, Wemos D1 mini, NodeMCU, Raspberry Pi header), the AI web search for other parts, and parts found
+  at Mouser, DigiKey and others get the built-in pinout that fits their part number.
+- The text behind the picture can be corrected on the thing's page; it goes to the trash and the JSON
+  export with the thing.
+
+### New things with the AI look up facts
+- When the AI fills in a new thing (draft or *Recognise a thing*), the fact sources of the collection are
+  asked right away, by the barcode, the part number read on the thing and the AI's name. A result that fits
+  gives the name, the values not yet there, tags, datasheets and the pinout.
+
 ## 0.2.1
 
 ### Sign-in by proxy
