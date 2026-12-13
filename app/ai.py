@@ -17,6 +17,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
+from . import pinout
+
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "gemini": "gemini-3.6-flash", "openai": ""}
 
@@ -373,6 +375,28 @@ def read_bom(images: list[tuple[bytes, str]], language: str) -> list[dict]:
     return [l.model_dump() for l in _ask(BomList, system, content).lines if l.name.strip()]
 
 
+class PinoutReading(BaseModel):
+    name: str = ""                  # the part or board the picture is about
+    pinout: str = ""
+
+
+def read_pinout(images: list[tuple[bytes, str]], language: str, hint: str = "") -> PinoutReading:
+    """Read a pinout diagram (a picture from the maker, a datasheet page, a photo of a board with printed pin
+    names) into the text form of app/pinout.py."""
+    system = ("You turn a pinout diagram into text: a maker's pinout picture, a datasheet page with the pin "
+              "assignment, or a photo of a board or chip with its pin names printed on it. Read every pin you can see, "
+              "in order, with all functions the picture gives it, and the board's size, connectors, buttons, LEDs and "
+              "chips. Write it in this form: " + pinout.FORMAT + " Copy names exactly as printed. If the picture shows "
+              "the top and the underside, write both. name: the part or board as printed in the picture. Leave pinout "
+              f"empty if the pictures show no pins. Write the note in {language}.")
+    content: list = []
+    for image, media_type in images[:MAX_PHOTOS]:
+        content.append({"type": "image", "source": {"type": "base64", "media_type": media_type,
+                                                    "data": base64.standard_b64encode(image).decode()}})
+    content.append({"type": "text", "text": "Read this pinout." + (f" It is: {hint.strip()[:200]}" if hint.strip() else "")})
+    return _ask(PinoutReading, system, content)
+
+
 def match(found: Recognition, candidates: list[dict], language: str) -> Match:
     """Decide whether a recognised object is already in the inventory."""
     system = (
@@ -459,14 +483,8 @@ def web_lookup(query: str, language: str) -> WebFacts:
               '"page_url": str (the product page), "pinout": str}]}. At most 3 items, the best match first. Only give URLs you actually '
               "found; leave a field empty if unsure. No items if nothing fits. "
               "pinout only for a microcontroller, chip, module or development board, taken from its datasheet or the "
-              "maker's pinout diagram, else empty. One pin per line as 'label: NAME / function / function' (label: the pin "
-              "number or the mark printed next to it, may be left out with its colon). A chip: first the line "
-              "'package: DIP-28' (or SOIC-8, TQFP-32, QFN-32 …), then all pins by number. A board: first 'package: board' "
-              "and 'note: <how it lies, e.g. USB at the top, seen from above>', then the pins under the lines [left], [right] "
-              "(each from top to bottom), [top], [bottom] (each from left to right); pads on the underside under "
-              "[back left], [back right], [back top], [back bottom] or [back pads] (seen from below), pads on the face of "
-              "the top side under [pads]. Names as the maker writes them (GP0, PB5, GPIO21, 3V3, GND); functions short "
-              "(ADC0, SPI0 RX, I2C0 SDA, UART0 TX, PWM). Never guess pins: leave pinout empty if you did not find them.")
+              "maker's pinout diagram, else empty, as text in this form: " + pinout.FORMAT + " Never guess pins: leave "
+              "pinout empty if you did not find them.")
     prompt = f"Find facts about: {query}"
     text = _web_gemini(system, prompt) if PROVIDER == "gemini" else _web_anthropic(system, prompt)
     try:

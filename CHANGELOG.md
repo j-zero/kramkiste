@@ -10,8 +10,13 @@
   ATtiny85/84, STM32F103C8, Arduino Nano and Uno, Raspberry Pi Pico, RP2040-Zero, ESP32 DevKitC and
   DevKit V1, Wemos D1 mini, NodeMCU, Raspberry Pi header), the AI web search for other parts, and parts found
   at Mouser, DigiKey and others get the built-in pinout that fits their part number.
-- The text behind the picture can be corrected on the thing's page; it goes to the trash and the JSON
-  export with the thing.
+- Boards are drawn to scale ("size: 18 x 23.5 mm", pins 2.54 mm apart, gaps and offsets in a row) with
+  their parts: USB-C, Micro-, Mini-USB, USB-A/B, DC jack, battery connector (JST), Qwiic, SD, antenna,
+  buttons, LEDs, chips and modules. The built-in boards bring their size and parts along.
+- *Read a pinout picture*: the AI reads the maker's pinout diagram, a datasheet page or a photo of the board
+  into pins, size and parts; the picture stays as a file of the thing.
+- The text behind the picture can be corrected or typed on the thing's page; it goes to the trash and the
+  JSON export with the thing.
 
 ### New things with the AI look up facts
 - When the AI fills in a new thing (draft or *Recognise a thing*), the fact sources of the collection are

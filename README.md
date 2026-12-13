@@ -120,7 +120,9 @@ pick an existing object or create a new one; nothing is free text.
   bottom edge and pads on the face led out with lines, the underside as a second view. The pins come from the
   fact search – built in for common parts (ATmega328P, ATtiny85/84, STM32F103, Arduino Nano and Uno,
   Raspberry Pi Pico, RP2040-Zero, ESP32 DevKits, Wemos D1 mini, NodeMCU, the Raspberry Pi header), from the AI
-  web search for anything else – and can be corrected as plain text on the thing's page.
+  web search for anything else, or from a picture of a pinout the AI reads – and can be corrected as plain text
+  on the thing's page. Boards with a size are drawn to scale with their connectors (USB, battery, Qwiic, DC),
+  buttons, LEDs and chips.
 - **Crop photos.** *Crop* shows only a part of a photo (drag a frame); the whole picture is kept and can be
   shown again, marks on the photo move along.
 - **Files.** Datasheets, manuals, drawings and archives (PDF, pictures, ZIP/7z/RAR/tar…, up to 100 MB each)

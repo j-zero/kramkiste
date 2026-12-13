@@ -1085,5 +1085,14 @@
  "odd pins left, even pins right; pin 1 at the top, next to the SD card side": "ungerade Pins links, gerade rechts; Pin 1 oben, auf der Seite der SD-Karte",
  "Name and values from {source}.": "Name und Werte von {source}.",
  "is saved with the thing": "wird mit dem Ding gespeichert",
- "Pinout added.": "Pinbelegung hinzugefügt."
+ "Pinout added.": "Pinbelegung hinzugefügt.",
+ "Reading the pinout…": "Pinbelegung wird gelesen…",
+ "Read a pinout picture": "Pinbelegung aus Bild lesen",
+ "Read again from a picture": "Neu aus Bild lesen",
+ "The maker's pinout diagram, a datasheet page or a photo of the board: the AI reads pins, size and parts, the picture is kept as a file.": "Pinout-Bild des Herstellers, eine Datenblattseite oder ein Foto der Platine: die KI liest Pins, Größe und Bauteile, das Bild bleibt als Datei am Ding.",
+ "Type the pins": "Pins eintippen",
+ "“size: 18 x 23.5 mm” draws the board to scale; parts: “part: usb-c @ top”, “part: jst BAT @ bottom right”, “part: button BOOT @ 5, 11”.": "„size: 18 x 23.5 mm“ zeichnet das Board maßstabsgetreu; Bauteile: „part: usb-c @ top“, „part: jst BAT @ bottom right“, „part: button BOOT @ 5, 11“.",
+ "No pins found in the picture.": "Im Bild sind keine Pins zu erkennen.",
+ "from a picture": "aus einem Bild",
+ "Pinout read: {n} pins.": "Pinbelegung gelesen: {n} Pins."
 }

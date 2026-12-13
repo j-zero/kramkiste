@@ -3011,6 +3011,16 @@ def test_pinout_text_and_drawing():
     svg = pinout.render(b, "RP2040-Zero <test>", {"back": "Rückseite"})
     assert svg.startswith("<svg") and "Rückseite" in svg and "&lt;test&gt;" in svg and "<script" not in svg
     assert pinout.parse("just words") is not None and pinout.parse("") is None
+    # size, pitch, a first pin away from the corner, gaps in a row and parts on the board
+    u = pinout.parse("package: board\nsize: 68.6 x 53.3 mm\npart: usb-b @ 0, 15\npart: jst BAT 6x4.5 @ bottom right\n"
+                     "part: chip ATmega328P 35x7.5 @ center\n[top 18.8]\nD9\nD8\n- 0.6\nD7\n[back]\npart: button RESET @ 5, 5\n[pads]\nTP1")
+    top = u.views["front"].sides["top"]
+    assert u.size == (68.6, 53.3) and u.views["front"].start["top"] == 18.8 and [x.pos for x in top] == [0, 1, 2.6]
+    assert [(x.kind, x.label) for x in u.views["front"].parts] == [("usb-b", ""), ("jst", "BAT"), ("chip", "ATmega328P")]
+    assert u.views["front"].parts[1].size == (6.0, 4.5) and u.views["back"].parts[0].where == "5, 5"
+    drawn = pinout.render(u, "Uno")
+    assert 'width="648.2" height="503.6"' in drawn                     # 68.6 × 53.3 mm to scale
+    assert "USB-B" in drawn and ">BAT<" in drawn and "68.6 × 53.3 mm" in drawn
     # every built-in pinout parses and is drawn; part numbers pick the package
     for e in pinout.LIBRARY:
         assert pinout.svg(e["text"], e["name"]).startswith("<svg"), e["name"]
@@ -3034,7 +3044,7 @@ def test_pinout_from_the_fact_search(client, monkeypatch):
     r = client.post(f"/i/{thing}/facts", data={"source": "pinouts", "ref": "RP2040-Zero", "q": "RP2040-Zero", "take": ["pinout"]})
     assert r.status_code == 303
     text = db.item(db.connect(), thing)["pinout"]
-    assert "[back pads]" in text and "GP29 / ADC3" in text
+    assert "[back]" in text and "part: usb-c @ top" in text and "GP29 / ADC3" in text
     assert 'id="pinout"' in client.get(f"/i/{thing}").text
     r = client.get(f"/i/{thing}/pinout.svg")
     assert r.headers["content-type"].startswith("image/svg+xml") and "GP17" in r.text and "default-src 'none'" in r.headers["content-security-policy"]
@@ -3101,4 +3111,27 @@ def test_ai_draft_gets_facts_name_and_pinout(client, monkeypatch):
     other = int(re.findall(r'/i/(\d+)/recognize', page)[0])
     client.post(f"/i/{other}/recognize", data={"finish": "1"})
     it = db.item(db.connect(), other)
-    assert it["name"] == "RP2040-Zero" and "[back pads]" in it["pinout"]
+    assert it["name"] == "RP2040-Zero" and "[back]" in it["pinout"]
+
+
+def test_pinout_read_from_a_picture(client, monkeypatch):
+    from app import ai
+    client.post("/new", data={"kind": "thing", "name": "Mystery board"})
+    thing = db.connect().execute("SELECT id FROM item WHERE name='Mystery board'").fetchone()[0]
+    monkeypatch.setattr(ai, "enabled", lambda: True)
+    assert "Read a pinout picture" in client.get(f"/i/{thing}").text
+    seen = {}
+
+    def fake_read(images, language, hint=""):
+        seen.update(n=len(images), hint=hint)
+        return ai.PinoutReading(name="XIAO", pinout="package: board\nsize: 18 x 21 mm\npart: usb-c @ top\n[left]\nD0 / A0\nD1\n[right]\n5V\nGND")
+    monkeypatch.setattr(ai, "read_pinout", fake_read)
+    r = client.post(f"/i/{thing}/pinout/photo", files=[("photo", ("p.jpg", JPEG, "image/jpeg"))])
+    assert r.status_code == 303 and "4%20pins" in r.headers["location"]
+    con = db.connect()
+    assert "size: 18 x 21 mm" in db.item(con, thing)["pinout"] and seen == {"n": 1, "hint": "Mystery board"}
+    assert [f["name"] for f in db.attachments_of(con, thing)] == ["Pinout.jpg"]      # the picture stays
+    assert "USB-C" in client.get(f"/i/{thing}/pinout.svg").text
+    monkeypatch.setattr(ai, "read_pinout", lambda images, language, hint="": ai.PinoutReading(pinout=""))
+    r = client.post(f"/i/{thing}/pinout/photo", files=[("photo", ("p.jpg", JPEG, "image/jpeg"))])
+    assert "No%20pins" in r.headers["location"] and "size: 18 x 21 mm" in db.item(db.connect(), thing)["pinout"]

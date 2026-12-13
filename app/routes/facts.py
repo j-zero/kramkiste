@@ -9,10 +9,10 @@ import uuid
 from collections import defaultdict
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
 
-from .. import db, pinout, sources
+from .. import ai, db, i18n, pinout, sources
 from ..web import MAX_FILE, MAX_PHOTO, Ctx, _file_kind, _get_item, _sniff, ctx
 
 router = APIRouter()
@@ -327,3 +327,35 @@ def item_pinout_save(item_id: int, c: Ctx = Depends(ctx), text: str = Form("")):
     c.con.execute("UPDATE item SET pinout=? WHERE id=?", (text, item_id))
     db.log(c.con, item_id, "pinout", "")
     return c.redirect(f"/i/{item_id}#pinout", "Saved." if text else "Pinout removed.")
+
+
+@router.post("/i/{item_id}/pinout/photo")
+async def item_pinout_photo(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] = File(default=[])):
+    """A picture of a pinout (the maker's diagram, a datasheet page, a photo of the board): the AI reads it into
+    the pinout of the thing; the picture is kept as a file of the thing."""
+    it = _get_item(c, item_id)
+    if not ai.enabled():
+        return c.redirect(f"/i/{item_id}#pinout", "AI is not set up.")
+    images = []
+    for up in photo[:ai.MAX_PHOTOS]:
+        data = await up.read(MAX_PHOTO + 1)
+        kind = _sniff(data) if data and len(data) <= MAX_PHOTO else None
+        if kind:
+            images.append((data, kind[1], kind[0]))
+    if not images:
+        return c.redirect(f"/i/{item_id}#pinout", "The photo could not be read (JPEG, PNG or WebP, up to 15 MB).")
+    try:
+        found = ai.read_pinout([(d, m) for d, m, _e in images], i18n.ai_language(c.locale), it["name"])
+    except ai.AIError as e:
+        return c.redirect(f"/i/{item_id}#pinout", c.t(str(e)))
+    text = found.pinout.strip()[:pinout.MAX_TEXT]
+    if not pinout.parse(text):
+        return c.redirect(f"/i/{item_id}#pinout", "No pins found in the picture.")
+    c.con.execute("UPDATE item SET pinout=? WHERE id=?", (text, item_id))
+    for i, (data, media, ext) in enumerate(images, 1):
+        stored = f"{uuid.uuid4().hex}.{ext}"
+        (db.FILE_DIR / stored).write_bytes(data)
+        name = f"{c.t('Pinout')}{f' {i}' if len(images) > 1 else ''}.{ext}"
+        c.con.execute("INSERT INTO attachment(item_id,name,stored,size,type) VALUES(?,?,?,?,?)", (item_id, name, stored, len(data), media))
+    db.log(c.con, item_id, "pinout", c.t("from a picture"))
+    return c.redirect(f"/i/{item_id}#pinout", c.t("Pinout read: {n} pins.", n=pinout.parse(text).count))

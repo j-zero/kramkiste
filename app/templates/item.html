@@ -179,19 +179,24 @@
 </div>
 </details>
 {% endif %}
-{% if item.pinout %}
-<details class="pinout-box" id="pinout" open>
+{% if item.pinout or (item.kind == "thing" and ai) %}
+<details class="pinout-box" id="pinout"{{ " open" if item.pinout }}>
   <summary>{{ _("Pinout") }}</summary>
-  <a class="pinout-pic" href="/i/{{ item.id }}/pinout.svg" target="_blank" rel="noopener" title="{{ _('Open large') }}"><img src="/i/{{ item.id }}/pinout.svg" alt="{{ _('Pinout') }} {{ item.name }}" loading="lazy"></a>
-  <details class="pinout-edit">
-    <summary>{{ _("Correct the pins") }}</summary>
+  {% if item.pinout %}<a class="pinout-pic" href="/i/{{ item.id }}/pinout.svg" target="_blank" rel="noopener" title="{{ _('Open large') }}"><img src="/i/{{ item.id }}/pinout.svg" alt="{{ _('Pinout') }} {{ item.name }}" loading="lazy"></a>{% endif %}
+  {% if ai %}<form method="post" action="/i/{{ item.id }}/pinout/photo" enctype="multipart/form-data" class="pinout-photo" data-auto-submit data-busy="{{ _('Reading the pinout…') }}">
+    <label class="button">{{ icon_ai(18) }} {{ _("Read a pinout picture") if not item.pinout else _("Read again from a picture") }}
+      <input type="file" name="photo" accept="image/*" multiple hidden></label>
+    <small class="muted">{{ _("The maker's pinout diagram, a datasheet page or a photo of the board: the AI reads pins, size and parts, the picture is kept as a file.") }}</small>
+  </form>{% endif %}
+  <details class="pinout-edit"{{ " open" if not item.pinout and not ai }}>
+    <summary>{{ _("Correct the pins") if item.pinout else _("Type the pins") }}</summary>
     <form method="post" action="/i/{{ item.id }}/pinout" class="stack">
       <textarea name="text" rows="12" spellcheck="false" autocomplete="off">{{ item.pinout }}</textarea>
-      <small class="muted">{{ _("One pin per line: “number: NAME / function / function”. A chip: “package: DIP-28” and the pins by number. A board: the pins under [left], [right], [top], [bottom], pads on the face under [pads], the underside under [back] (e.g. [back pads]).") }}</small>
+      <small class="muted">{{ _("One pin per line: “number: NAME / function / function”. A chip: “package: DIP-28” and the pins by number. A board: the pins under [left], [right], [top], [bottom], pads on the face under [pads], the underside under [back] (e.g. [back pads]).") }} {{ _("“size: 18 x 23.5 mm” draws the board to scale; parts: “part: usb-c @ top”, “part: jst BAT @ bottom right”, “part: button BOOT @ 5, 11”.") }}</small>
       <button class="primary">{{ _("Save") }}</button>
     </form>
-    <form method="post" action="/i/{{ item.id }}/pinout" data-confirm="{{ _('Remove the pinout?') }}"><input type="hidden" name="text" value="">
-      <button class="danger">{{ _("Remove the pinout") }}</button></form>
+    {% if item.pinout %}<form method="post" action="/i/{{ item.id }}/pinout" data-confirm="{{ _('Remove the pinout?') }}"><input type="hidden" name="text" value="">
+      <button class="danger">{{ _("Remove the pinout") }}</button></form>{% endif %}
   </details>
 </details>
 {% endif %}
