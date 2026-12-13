@@ -151,13 +151,26 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").casefold())
 
 
+# what is printed next to the pins of a board is not a part number: BOOT1, PC13, B11, GPIO21, A0, D13, TX0, 3V3 …
+PIN_MARK = re.compile(r"^(P?[A-K]\d{1,2}|P\d{1,2}[._]\d{1,2}|GPIO\d+|GP\d+|IO\d+|BOOT\d|[ADT]\d+|ADC\d*|DAC\d|TXD?\d?|RXD?\d?"
+                      r"|SCL\d?|SDA\d?|SWD\w*|USB\d?|VCC\d?|VDD\d?|\d+V\d*|V\d+|J\d+|[RCLUQYSKF]\d+|LED\d*|PWR\d*|SW\d+|TP\d+)$",
+                      re.IGNORECASE)
+
+
 def part_numbers(text: str) -> list[str]:
-    """Part numbers in the text read on a thing ("ATMEGA328P-PU 1932" -> ["ATMEGA328P-PU"]), at most two."""
-    words = re.findall(r"[A-Za-z0-9][\w\-/.+]*\d[\w\-/.+]*", text or "")
-    return [w for w in words if len(w) >= 4 and re.search(r"[A-Za-z]", w)][:2]
+    """Part numbers in the text read on a thing ("ATMEGA328P-PU 1932" -> ["ATMEGA328P-PU"]), at most two: letters
+    and digits (two letters and three digits at least: "STM32" is a family) and not a pin or component mark (BOOT1, PC13)."""
+    out = []
+    for w in re.findall(r"[A-Za-z0-9][\w\-/.+]*\d[\w\-/.+]*", text or ""):
+        w = w.strip(".-/+")
+        letters, digits = sum(ch.isalpha() for ch in w), sum(ch.isdigit() for ch in w)
+        if len(w) >= 5 and letters >= 2 and digits >= 3 and not PIN_MARK.match(w) and w not in out:
+            out.append(w)
+    return out[:2]
 
 
-NOT_THE_THING = {"ifixit"}         # finds guides about a thing, not the thing: only taken over when ticked
+# iFixit finds guides about a thing, Wikidata often only its family ("STM32"): taken over only when ticked
+NOT_THE_THING = {"ifixit", "wikidata"}
 
 
 def fits(query: str, cand: sources.Candidate) -> bool:
@@ -168,29 +181,32 @@ def fits(query: str, cand: sources.Candidate) -> bool:
     have = _norm(f"{cand.ref} {cand.title}")
     # a part number has letters and digits ("ATMEGA328P", "N16R8"); a year or a plain number ("2020") says nothing
     numbers = [n for n in (_norm(w) for w in re.findall(r"[\w\-/.]+", query)) if len(n) >= 4 and re.search(r"\d", n) and re.search(r"[a-z]", n)]
-    return any(n in have for n in numbers) or (len(_norm(cand.title)) >= 4 and _norm(cand.title) in _norm(query))
+    title, asked = _norm(cand.title), _norm(query)
+    # its whole name in the query, and not just a family name in a long description ("STM32" in "Blue Pill STM32F103 …")
+    return any(n in have for n in numbers) or (len(title) >= 4 and title in asked and len(title) * 2 >= len(asked))
 
 
-def fitting_candidate(c: Ctx, collection_id: int | None, queries: list[str]) -> tuple[sources.Candidate | None, str]:
+def fitting_candidate(c: Ctx, collection_id: int | None, queries: list[str]) -> tuple[sources.Candidate | None, list[str]]:
     """The first result of the collection's sources that fits one of the queries (barcode first), else a built-in
-    pinout for them: (candidate, the query it fits). Never fails: the facts are a bonus to the AI's result."""
+    pinout for them: (candidate, the names of all results that fit, to choose from). Never fails: the facts are
+    a bonus to the AI's result."""
     queries = [q for q in dict.fromkeys(" ".join((q or "").split())[:120] for q in queries) if q][:3]
     entries = db.collection_sources(c.con, collection_id or c.collection["id"])
     try:
         for q in queries:
             found, _problems = sources.find(entries, q, c.t, lang_of(c)) if entries else ([], [])
-            cand = next((f for f in found if f.source not in NOT_THE_THING and fits(q, f)), None)
-            if cand:
-                return cand, q
+            fitting = [f for f in found if f.source not in NOT_THE_THING and fits(q, f)]
+            if fitting:
+                return fitting[0], list(dict.fromkeys(" ".join(f.title.split())[:200] for f in fitting if f.title.strip()))
         for q in queries:                          # no source knew it: perhaps the built-in pinouts do
             if pinout.lookup(q):
                 found = sources.lookup("pinouts", q, {}, c.t, lang_of(c))
                 if found:
-                    return sources.Candidate(source="pinouts", ref=found[0].ref, title="", pinout=found[0].pinout), q
+                    return sources.Candidate(source="pinouts", ref=found[0].ref, title="", pinout=found[0].pinout), []
     except Exception as e:                         # noqa: BLE001 – a source must never break the AI's result
         import logging
         logging.getLogger("kramkiste").warning("facts for %s: %s", queries, e)
-    return None, ""
+    return None, []
 
 
 def auto_facts(c: Ctx, item_id: int, names: list[str]) -> str:
@@ -201,7 +217,7 @@ def auto_facts(c: Ctx, item_id: int, names: list[str]) -> str:
     if not it or it["kind"] != "thing":
         return ""
     barcode = item_query(c, it)
-    cand, _q = fitting_candidate(c, it["collection_id"], ([barcode] if sources.is_barcode(barcode) else []) + names)
+    cand, titles = fitting_candidate(c, it["collection_id"], ([barcode] if sources.is_barcode(barcode) else []) + names)
     if not cand:
         return ""
     have = {p["name"].casefold() for p in db.props_of(c.con, item_id)}
@@ -211,6 +227,9 @@ def auto_facts(c: Ctx, item_id: int, names: list[str]) -> str:
         take.add("pinout")
     try:
         n = apply_candidate(c, item_id, cand, take)
+        choices = list(dict.fromkeys([it["name"], *titles]))
+        if len(choices) > 1:                       # the AI's name and every name found: chosen on the item's page
+            db.add_hints(c.con, item_id, names=choices)
     except Exception as e:                         # noqa: BLE001 – e.g. a datasheet that cannot be fetched
         import logging
         logging.getLogger("kramkiste").warning("facts for item %s: %s", item_id, e)
@@ -225,7 +244,7 @@ def facts_into_form(c: Ctx, form: dict, names: list[str], keep_name: bool = Fals
     fitting result go into the form, before it is saved."""
     barcode = next((v.replace(" ", "") for _n, v in db.parse_props(form.get("values", "")) if sources.is_barcode(v.replace(" ", ""))), "")
     col = int(form["collection_id"]) if str(form.get("collection_id", "")).isdigit() else None
-    cand, _q = fitting_candidate(c, col, ([barcode] if barcode else []) + names)
+    cand, _titles = fitting_candidate(c, col, ([barcode] if barcode else []) + names)
     if not cand:
         return
     if cand.title and not keep_name:

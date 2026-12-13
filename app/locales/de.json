@@ -1101,5 +1101,14 @@
  "Something similar is there already:": "Ähnliches gibt es schon:",
  "Count it there (+{n})": "Dort mitzählen (+{n})",
  "It is a different one": "Ist ein anderes",
- "Saved as draft: choose its place.": "Als Entwurf gespeichert: jetzt den Ort wählen."
+ "Saved as draft: choose its place.": "Als Entwurf gespeichert: jetzt den Ort wählen.",
+ "“{name}” was counted here.": "„{name}“ wurde hier mitgezählt.",
+ "“{name}” is in the trash.": "„{name}“ liegt im Papierkorb.",
+ "counted at another thing": "bei einem anderen Ding mitgezählt",
+ "The thing has no place yet.": "Das Ding hat noch keinen Ort.",
+ "Take over the place": "Ort übernehmen",
+ "The draft stays a thing of its own and lies there too": "Der Entwurf bleibt ein eigenes Ding und liegt mit dort",
+ "It is the same thing: its quantity grows, the draft goes to the trash": "Es ist dasselbe Ding: die Anzahl dort steigt, der Entwurf kommt in den Papierkorb",
+ "Choose the name": "Namen wählen",
+ "Use this name": "Diesen Namen nehmen"
 }

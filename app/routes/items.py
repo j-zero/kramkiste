@@ -54,7 +54,7 @@ def item_page(item_id: int, c: Ctx = Depends(ctx)):
         compartment_count=sum(1 for k in kids if k["kind"] == "compartment"),
         layout=db.grid_layout(it, [k for k in kids if k["kind"] == "compartment"]) if it["kind"] != "place" else None,
         shelf=db.shelf_layout(it, [k for k in kids if k["kind"] != "thing" and not k.get("extra")]),
-        proposal=_proposal(it), known=_known(c, it) if it["draft"] else None, place_hints=db.place_hints(c.con, item_id), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
+        proposal=_proposal(it), known=_known(c, it) if it["draft"] else None, names=_names(it), place_hints=db.place_hints(c.con, item_id), ident=db.ident(c.con, item_id) if it["kind"] == "thing" else "",
         copyprops={t["id"]: {p["name"]: p["value"] for p in db.props_of(c.con, t["id"])}
                    for t in [*kids, *(g for gs in grandkids.values() for g in gs)] if t["kind"] == "thing" and t["vtemplate_id"]},
         pieces={kid: db.piece_count([g["quantity"] for g in gs]) for kid, gs in grandkids.items()},
@@ -393,7 +393,7 @@ def recognize_item(item_id: int, c: Ctx = Depends(ctx), photo: list[UploadFile] 
     if kind == "thing" and it["draft"] and isinstance(found, ai.Recognition):
         known = _known_already(c, item_id, found, language)
         if known:
-            c.con.execute("UPDATE item SET proposal=? WHERE id=?", (json.dumps({"known": known}), item_id))
+            db.add_hints(c.con, item_id, known=known)
             parts.append(c.t("You have this already: {name}", name=known["name"]) if known["verdict"] == "same"
                          else c.t("Something similar is there already: {name}", name=known["name"]))
     if kind != "thing":
@@ -655,6 +655,8 @@ def rename_item(item_id: int, c: Ctx = Depends(ctx), name: str = Form(""), stay:
         db.update(c.con, item_id, it["kind"], name, it["description"], it["quantity"])
         if name.strip() != it["name"]:
             c.con.execute("UPDATE item SET autoname=0 WHERE id=?", (item_id,))
+        if _names(it):                              # chosen (or typed): no more choice offered
+            db.add_hints(c.con, item_id, names=None)
     if c.request.headers.get("x-fetch") == "1":          # renamed in place: no page to load
         c.con.commit()
         return JSONResponse({"ok": True})
@@ -684,6 +686,17 @@ def _known_already(c: Ctx, item_id: int, found, language: str) -> dict | None:
     return {"id": hit["id"], "name": hit["name"], "verdict": m.verdict, "reason": m.reason}
 
 
+def _names(it) -> list[str]:
+    """The names found for a new thing – the AI's and those of the fact sources – to choose from; the current
+    name first. Empty when there is nothing to choose."""
+    try:
+        names = json.loads(it["proposal"] or "{}").get("names") or []
+    except (ValueError, AttributeError):
+        return []
+    names = list(dict.fromkeys([it["name"], *[str(n) for n in names if str(n).strip()]]))
+    return names if len(names) > 1 else []
+
+
 def _known(c: Ctx, it) -> dict | None:
     """The stored thing a draft probably is, with where it lies, for the banner on the draft's page."""
     try:
@@ -700,20 +713,27 @@ def _known(c: Ctx, it) -> dict | None:
 
 @router.post("/i/{item_id}/known")
 def use_known(item_id: int, c: Ctx = Depends(ctx), action: str = Form(""), place: int = Form(0)):
-    """The draft is one more of a stored thing: "add" puts its quantity there (the draft goes to the trash),
-    anything else keeps the draft as a thing of its own."""
+    """The draft is one more of a stored thing: "add" puts its quantity there (the draft goes to the trash).
+    "beside" gives the draft the place of the stored thing (similar things in one box). Anything else keeps
+    the draft as it is."""
     it = _get_item(c, item_id)
     known = _known(c, it)
-    c.con.execute("UPDATE item SET proposal='' WHERE id=?", (item_id,))
-    if action != "add" or not known:
+    db.add_hints(c.con, item_id, known=None)
+    if not known or action not in ("add", "beside"):
         return c.redirect(f"/i/{item_id}")
     other = known["item"]
+    places = [s["parent_id"] for s in known["stocks"]]
+    if action == "beside":
+        target = place if place in places else (places[0] if places else None)
+        error = db.move(c.con, item_id, target) if target else "The thing has no place yet."
+        return c.redirect(f"/i/{item_id}", error or "Moved.")
     q = db.parse_qty(it["quantity"] or "")
     amount = q[1] if q and q[1] > 0 else 1
     stock = place if place and place != (other["parent_id"] or 0) else None
     result = db.adjust_quantity(c.con, other["id"], amount, stock)
     if result is None:
         return c.redirect(f"/i/{other['id']}", "The quantity of this item is not a number. Change it with Edit.")
+    db.log(c.con, item_id, "counted", f"#{other['id']} {other['name']}")
     db.delete(c.con, item_id)
     return c.redirect(f"/i/{other['id']}", c.t("{name}: {old} → {new}", name=other["name"], old=result[0] or "0", new=result[1]))
 

@@ -3099,6 +3099,12 @@ def test_ai_draft_gets_facts_name_and_pinout(client, monkeypatch):
     assert it["name"] == "Microchip ATMEGA328P-PU"                         # the name of the facts
     assert props["Flash"] == "32 kB" and props["Pins"] == "28"             # new values added, the AI's kept
     assert "package: DIP-28" in it["pinout"]
+    # the AI's name can be taken back
+    page = client.get(f"/i/{item_id}").text
+    assert "Choose the name" in page and 'value="Mikrocontroller im DIP-Gehäuse"' in page and 'value="Microchip ATMEGA328P-PU" checked' in page
+    client.post(f"/i/{item_id}/rename", data={"name": "Mikrocontroller im DIP-Gehäuse", "stay": "1"})
+    assert db.item(db.connect(), item_id)["name"] == "Mikrocontroller im DIP-Gehäuse"
+    assert "Choose the name" not in client.get(f"/i/{item_id}").text
     # "Recognise a thing": the form gets the name, the values and the pinout, saved with the thing
     sources._CACHE.clear()
     page = client.post("/identify", files=[jpg]).text
@@ -3164,6 +3170,22 @@ def test_new_draft_that_is_stored_already(client, monkeypatch):
     assert r.headers["location"].startswith(f"/i/{old}")
     con = db.connect()
     assert db.item(con, old)["quantity"] == "3" and db.item(con, draft) is None
+    # the draft's old page (back button) leads to the thing it was counted at; its number is never given again
+    r = client.get(f"/i/{draft}/facts")
+    assert r.headers["location"].startswith(f"/i/{old}?msg=") and "counted" in unquote(r.headers["location"])
+    r = client.post("/new", data={"kind": "thing", "name": "Another"})
+    assert int(re.search(r"/i/(\d+)", r.headers["location"]).group(1)) > draft
+    # only similar: the draft takes over the place (a thing of its own), or is counted there after all
+    monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="similar", item_id=old, reason="Auch ein Board"))
+    page = client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
+    other = int(re.findall(r'/i/(\d+)/recognize', page)[0])
+    client.post(f"/i/{other}/recognize", data={"finish": "1"})
+    page = client.get(f"/i/{other}").text
+    assert "Something similar is there already:" in page and 'value="add"' in page
+    assert re.search(r'class="primary" name="action" value="beside"', page)
+    client.post(f"/i/{other}/known", data={"action": "beside"})
+    assert db.item(db.connect(), other)["parent_id"] == box and db.item(db.connect(), old)["quantity"] == "3"
+    monkeypatch.setattr(ai, "match", lambda f, c, l: ai.Match(verdict="same", item_id=old, reason="Gleiches Board"))
     # "a different one" keeps the draft and drops the hint
     page = client.post("/assistant", files=[("photo", ("a.jpg", JPEG, "image/jpeg"))]).text
     draft = int(re.findall(r'/i/(\d+)/recognize', page)[0])
@@ -3179,6 +3201,11 @@ def test_facts_fit_only_real_part_numbers():
     assert not facts.fits("2020", guide) and not facts.fits("Raspberry Pi Pico 2020", guide)
     part = sources.Candidate(source="mouser", ref="ATMEGA328P-PU", title="Microchip ATMEGA328P-PU")
     assert facts.fits("ATmega328P-PU", part) and facts.fits("Chip ATMEGA328P-PU 1932", part)
+    # the marks printed next to the pins of a board are no part numbers
+    assert facts.part_numbers("G G 3.3 R B11 B10 B1 B0 A7 PC13 BOOT1 BOOT0 RESET STM32 Y2 PWR GPIO21 TX0") == []
+    assert facts.part_numbers("ATMEGA328P-PU 1932 NE555 N16R8") == ["ATMEGA328P-PU", "NE555"]
+    family = sources.Candidate(source="mouser", ref="", title="STM32")
+    assert not facts.fits("Blue Pill STM32F103C8T6 Mikrocontroller-Board", family) and facts.fits("STM32", family)
 
 
 def test_scanned_thing_not_stored_becomes_a_draft_with_facts(client, monkeypatch):

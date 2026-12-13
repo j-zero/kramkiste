@@ -256,6 +256,11 @@ def init() -> None:
             FORMATS,
         )
     purge_trash(con)
+    # the highest number an item ever had, deleted ones included (they are in the log)
+    used = max(con.execute("SELECT COALESCE(MAX(id),0) FROM item").fetchone()[0],
+               con.execute("SELECT COALESCE(MAX(item_id),0) FROM log").fetchone()[0])
+    if used > int(setting(con, "item_id_max", "0") or 0):
+        set_setting(con, "item_id_max", str(used))
     if not setting(con, "display_names"):
         # users get a name to be shown, from their login name with a capital letter ("johannes" -> "Johannes")
         for r in con.execute("SELECT id, name FROM users WHERE display_name=''").fetchall():
@@ -507,6 +512,27 @@ def categories_to_tags(con) -> None:
 def setting(con, key: str, default: str = "") -> str:
     r = con.execute("SELECT value FROM setting WHERE key=?", (key,)).fetchone()
     return r["value"] if r else default
+
+
+def add_hints(con, item_id: int, **values) -> None:
+    """Notes for the item's page kept with it (in the proposal field): the stored thing a draft probably is,
+    the name the AI gave before a fact source renamed it. None removes one."""
+    row = con.execute("SELECT proposal FROM item WHERE id=?", (item_id,)).fetchone()
+    try:
+        data = json.loads(row["proposal"] or "{}") if row else {}
+    except ValueError:
+        data = {}
+    data.update(values)
+    data = {k: v for k, v in data.items() if v is not None}
+    con.execute("UPDATE item SET proposal=? WHERE id=?", (json.dumps(data, ensure_ascii=False) if data else "", item_id))
+
+
+def next_item_id(con) -> int:
+    """A number no item ever had: SQLite would give the number of a deleted last item again, and an old link
+    (a page from before, a printed list, the log) would then open a different thing."""
+    used = max(int(setting(con, "item_id_max", "0") or 0), con.execute("SELECT COALESCE(MAX(id),0) FROM item").fetchone()[0])
+    set_setting(con, "item_id_max", str(used + 1))
+    return used + 1
 
 
 def set_setting(con, key: str, value: str) -> None:
@@ -1232,9 +1258,9 @@ def create(con, kind: str, name: str, parent_id: int | None = None, description:
         "SELECT COALESCE(MAX(pos),0)+1 FROM item WHERE parent_id IS ?", (parent_id,)
     ).fetchone()[0]
     cur = con.execute(
-        "INSERT INTO item(kind,name,description,quantity,search,parent_id,collection_id,pos,ctype) "
-        "VALUES(?,?,?,?,?,?,?,?,?)",
-        (kind, name, description.strip(), quantity.strip(),
+        "INSERT INTO item(id,kind,name,description,quantity,search,parent_id,collection_id,pos,ctype) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+        (next_item_id(con), kind, name, description.strip(), quantity.strip(),
          _search_text(name, description, quantity), parent_id or None, collection_id, pos, ctype if kind == "container" else ""),
     )
     log(con, cur.lastrowid, "created", path_text(con, parent_id, True) if parent_id else "", name)
@@ -1544,6 +1570,7 @@ def restore(con, trash_id: int) -> int | None:
                 values["collection_id"] = None
             elif not values.get("collection_id"):
                 values["collection_id"] = current_collection(con)
+            values = {"id": next_item_id(con), **values}
             cur = con.execute(f"INSERT INTO item({','.join(values)}) VALUES({','.join('?' * len(values))})", list(values.values()))
             new[it["id"]] = cur.lastrowid
         if len(rest) == len(pending):

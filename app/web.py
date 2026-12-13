@@ -26,7 +26,7 @@ PHOTO_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp)$")
 KIND_LABEL = {"place": "Place", "container": "Container", "compartment": "Compartment", "thing": "Thing"}
 
 LOG_LABEL = {"created": "created", "edited": "changed", "quantity": "quantity", "moved": "moved", "deleted": "deleted",
-             "restored": "restored", "shopping": "put on the shopping list", "pinout": "pinout"}
+             "restored": "restored", "shopping": "put on the shopping list", "pinout": "pinout", "counted": "counted at another thing"}
 
 
 def _svg(body: str) -> Markup:
@@ -507,7 +507,17 @@ def _resolve_target(c: Ctx, target_id: str, target_text: str) -> int | None:
 def _get_item(c: Ctx, item_id: int):
     it = db.item(c.con, item_id)
     if not it:
-        raise Redirect("/?msg=" + quote("This item does not exist."))
+        # an old page (the browser's back button): a draft counted at another thing opens that one, a
+        # deleted item the trash
+        rows = c.con.execute("SELECT action, detail, name FROM log WHERE item_id=? ORDER BY id DESC LIMIT 2", (item_id,)).fetchall()
+        last = rows[0] if rows else None
+        counted = next((r for r in rows if r["action"] == "counted"), None)       # logged right before "deleted"
+        m = re.match(r"#(\d+)", counted["detail"]) if counted else None
+        if m and db.item(c.con, int(m.group(1))):
+            raise Redirect(f"/i/{m.group(1)}?msg=" + quote(c.t("“{name}” was counted here.", name=counted["name"])))
+        if last and last["action"] == "deleted":
+            raise Redirect("/trash?msg=" + quote(c.t("“{name}” is in the trash.", name=last["name"])))
+        raise Redirect("/?msg=" + quote(c.t("This item does not exist.")))
     return it
 
 

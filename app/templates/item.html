@@ -65,6 +65,14 @@
     <button class="danger">{{ _("Delete draft") }}</button>
   </form>
 </div>
+{% if names %}
+<form method="post" action="/i/{{ item.id }}/rename" class="banner names stack">
+  <input type="hidden" name="stay" value="1">
+  <strong>{{ _("Choose the name") }}</strong>
+  {% for n in names %}<label class="check"><input type="radio" name="name" value="{{ n }}"{{ " checked" if loop.first }}> {{ n }}</label>{% endfor %}
+  <div class="actions"><button class="primary">{{ _("Use this name") }}</button></div>
+</form>
+{% endif %}
 {% if known %}
 <div class="banner known" role="alert">
   {% if known.photo %}<a href="/i/{{ known.item.id }}"><img src="/media/{{ known.photo }}" alt="" loading="lazy"></a>{% endif %}
@@ -76,7 +84,8 @@
   </div>
   <form method="post" action="/i/{{ item.id }}/known" class="stack">
     {% if known.stocks|length > 1 %}<select name="place" aria-label="{{ _('Place') }}">{% for s in known.stocks %}<option value="{{ s.parent_id }}">{{ s.path.split(" › ")[-1] }}</option>{% endfor %}</select>{% endif %}
-    <button class="{{ 'primary' if known.verdict == 'same' }}" name="action" value="add">{{ _("Count it there (+{n})", n=item.quantity or "1") }}</button>
+    {% if known.stocks %}<button class="{{ 'primary' if known.verdict != 'same' }}" name="action" value="beside" title="{{ _('The draft stays a thing of its own and lies there too') }}">{{ _("Take over the place") }}</button>{% endif %}
+    <button class="{{ 'primary' if known.verdict == 'same' }}" name="action" value="add" title="{{ _('It is the same thing: its quantity grows, the draft goes to the trash') }}">{{ _("Count it there (+{n})", n=item.quantity or "1") }}</button>
     <button name="action" value="keep">{{ _("It is a different one") }}</button>
   </form>
 </div>
